@@ -1,0 +1,3 @@
+# Combined / derived financial exports
+*.csv
+!statements/.gitkeep

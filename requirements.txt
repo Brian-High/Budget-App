@@ -1,0 +1,4 @@
+matplotlib>=3.8
+streamlit>=1.28
+# If pip tries to build pyarrow from source and fails:
+#   python3 -m pip install --only-binary=:all: pyarrow streamlit

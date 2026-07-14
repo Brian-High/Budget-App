@@ -1,0 +1,3 @@
+# Credit card CSVs (do not commit financial data)
+data/statements/*
+!data/statements/.gitkeep
