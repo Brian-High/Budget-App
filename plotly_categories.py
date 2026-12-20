@@ -111,7 +111,10 @@ def plot_categories_plotly(
     fig.update_layout(
         title=dict(text=title, x=0.01, xanchor="left"),
         barmode="stack",
-        template="plotly_white",
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#e7ecf3"),
         hovermode="closest",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         height=780,
@@ -247,7 +250,10 @@ def plot_category_averages_plotly(
     grand_avg = sum(totals.values()) / n_months
     fig.update_layout(
         title=dict(text=title, x=0.01, xanchor="left"),
-        template="plotly_white",
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#e7ecf3"),
         hovermode="closest",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         height=780,

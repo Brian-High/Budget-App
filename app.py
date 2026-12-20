@@ -50,7 +50,7 @@ PRESET_LABELS = {
     "custom": "Custom",
 }
 
-PAGES = ("Statements", "By card", "By category", "Category averages")
+PAGES = ("By category", "By card", "Category averages", "Statements")
 
 
 def _show_plotly(fig, *, key: str) -> bytes | None:
@@ -77,8 +77,10 @@ def resolve_ui_date_range(
 
 
 def sidebar_nav() -> str:
-    st.sidebar.title("Budget App")
-    page = st.sidebar.radio("Page", PAGES, index=0)
+    st.sidebar.markdown("### Budget")
+    if "nav_page" not in st.session_state:
+        st.session_state["nav_page"] = "By category"
+    page = st.sidebar.radio("Page", PAGES, key="nav_page", label_visibility="collapsed")
     st.sidebar.divider()
     return page
 
@@ -305,20 +307,58 @@ def _mapping_editor(
         st.caption("Map a date, a description, and an amount (or debit/credit).")
 
 
-def page_statements() -> None:
-    st.header("Statements")
-    st.caption(
-        "Open your statements folder and select all the CSV files. "
-        "They are used for this visit only. A refresh clears them, and nothing is saved."
-    )
+def _go_to_statements() -> None:
+    st.session_state["nav_page"] = "Statements"
 
+
+def page_welcome() -> None:
+    """First screen: one instruction and the uploader."""
+    st.markdown(
+        """
+        <style>
+          .welcome { padding: 10vh 0 1.5rem; max-width: 38rem; }
+          .welcome h1 {
+            font-size: 2.7rem;
+            line-height: 1.12;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            margin: 0 0 0.8rem;
+          }
+          .welcome p { color: #9aa6b2; font-size: 1.05rem; margin: 0; }
+        </style>
+        <div class="welcome">
+          <h1>Upload your credit card or debit card statements.</h1>
+          <p>CSV files from your bank. This visit only — nothing is saved.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     nonce = st.session_state.get("upload_nonce", 0)
     uploaded = st.file_uploader(
-        "Statement CSVs",
+        "Credit card or debit card statements",
         type=["csv"],
         accept_multiple_files=True,
         key=f"statement_upload_{nonce}",
-        help="Select every CSV in the folder. Columns are guessed. You'll be asked only if a date, description, or amount can't be found.",
+        label_visibility="collapsed",
+        help="Select every CSV in the folder. You’ll only be asked if a column can’t be identified.",
+    )
+    if uploaded:
+        _remember_uploads(uploaded)
+        st.session_state["open_category"] = True
+        st.rerun()
+
+
+def page_statements() -> None:
+    st.header("Statements")
+    st.caption("Add files, or correct a column guess. Nothing is saved.")
+
+    nonce = st.session_state.get("upload_nonce", 0)
+    uploaded = st.file_uploader(
+        "Credit card or debit card statements",
+        type=["csv"],
+        accept_multiple_files=True,
+        key=f"statement_upload_{nonce}",
+        help="Select every CSV in the folder. You’ll only be asked if a column can’t be identified.",
     )
     if uploaded:
         _remember_uploads(uploaded)
@@ -366,7 +406,7 @@ def page_statements() -> None:
             use_container_width=True,
             hide_index=True,
         )
-        st.caption("Columns were guessed. Change them below if a file looks wrong.")
+        st.caption("Columns were guessed. Change one below if a file looks wrong.")
         edit_names = [report.name for report in recognized]
         editing = st.selectbox(
             "Edit columns",
@@ -376,7 +416,6 @@ def page_statements() -> None:
         if editing != "—":
             chosen = next(report for report in recognized if report.name == editing)
             _mapping_editor(chosen.name, chosen.headers, chosen.mapping)
-        st.info("Open **By card** or **By category** to see the charts.")
 
     empty = [report for report in result.reports if report.status == "empty"]
     if empty:
@@ -828,13 +867,33 @@ def tab_category_averages(filters: dict) -> None:
         st.error(str(exc))
 
 
+def _unread_reports():
+    result = st.session_state.get("import_result")
+    if result is None:
+        return []
+    return [
+        report
+        for report in result.reports
+        if report.status in {"unrecognized", "error"}
+    ]
+
+
 def main() -> None:
     st.set_page_config(
-        page_title="Budget App",
+        page_title="Budget",
         page_icon="💳",
         layout="wide",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="collapsed",
     )
+
+    files = st.session_state.get("statement_files") or []
+    if not files:
+        page_welcome()
+        return
+
+    if st.session_state.pop("open_category", False):
+        parsed = _statement_rows()
+        st.session_state["nav_page"] = "By category" if parsed else "Statements"
 
     page = sidebar_nav()
 
@@ -844,10 +903,17 @@ def main() -> None:
 
     rows = _statement_rows()
     if not rows:
-        st.info("No statements yet. Open **Statements** and select your CSV files.")
+        st.info("No spending yet. Open **Statements** to choose the columns.")
+        page_statements()
         return
 
     filters = chart_filters(rows)
+    unread = _unread_reports()
+    if unread:
+        names = ", ".join(report.name for report in unread)
+        st.warning(f"Couldn’t read {names}.")
+        st.button("Fix those files", on_click=_go_to_statements)
+
     st.caption(
         f"{filters['row_count']:,} transactions · "
         f"cards: {', '.join(filters['cards']) or '—'}"
@@ -860,7 +926,7 @@ def main() -> None:
         st.header("Spending by category")
         tab_by_category(filters)
     else:
-        st.header("Category averages (per month)")
+        st.header("Category averages")
         tab_category_averages(filters)
 
 
