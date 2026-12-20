@@ -1,0 +1,93 @@
+{
+  "version": 2,
+  "mappings": {
+    "capital_one": {
+      "id": "capital_one",
+      "label": "Capital One",
+      "default_card": null,
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "files": [
+        "2024 08-12 Journey.csv",
+        "2024 Journey.csv",
+        "2024 Quicksilver.csv",
+        "2025 Journey.csv",
+        "2025 Quicksilver.csv",
+        "2026 Quicksilver.csv",
+        "quicksilver.csv",
+        "2026-08-18_transaction_download.csv"
+      ],
+      "file_cards": {
+        "2024 08-12 Journey.csv": "Journey",
+        "2024 Journey.csv": "Journey",
+        "2024 Quicksilver.csv": "Quicksilver",
+        "2025 Journey.csv": "Journey",
+        "2025 Quicksilver.csv": "Quicksilver",
+        "2026 Quicksilver.csv": "Quicksilver",
+        "quicksilver.csv": "Quicksilver",
+        "2026-08-18_transaction_download.csv": "Unknown"
+      },
+      "sample_file": "2024 08-12 Journey.csv",
+      "invert_amount": false
+    },
+    "discover": {
+      "id": "discover",
+      "label": "Discover",
+      "default_card": "Discover",
+      "amount_mode": "single",
+      "columns": {
+        "transaction_date": "Trans. Date",
+        "posted_date": "Post Date",
+        "description": "Description",
+        "amount": "Amount",
+        "debit": null,
+        "credit": null,
+        "category": "Category",
+        "card_last4": null
+      },
+      "spend_only": true,
+      "files": [
+        "2026 Discover.csv",
+        "discover.csv",
+        "Discover-Last12Months-20260818.csv"
+      ],
+      "file_cards": {},
+      "sample_file": "2026 Discover.csv",
+      "invert_amount": false
+    },
+    "amex": {
+      "id": "amex",
+      "label": "Amex",
+      "default_card": "Amex",
+      "amount_mode": "single",
+      "columns": {
+        "transaction_date": "Date",
+        "posted_date": null,
+        "description": "Description",
+        "amount": "Amount",
+        "debit": null,
+        "credit": null,
+        "category": "Category",
+        "card_last4": null
+      },
+      "spend_only": true,
+      "files": [
+        "amex.csv",
+        "2026 Amex.csv"
+      ],
+      "file_cards": {},
+      "sample_file": "amex.csv",
+      "invert_amount": false
+    }
+  }
+}

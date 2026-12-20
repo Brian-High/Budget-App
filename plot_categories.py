@@ -195,6 +195,17 @@ def load_transactions(
             tx_date = row["transaction_date"]
             if date_range is not None and not date_range.contains_iso(tx_date):
                 continue
+            try:
+                from import_mapping import should_drop_venmo_payback
+
+                if should_drop_venmo_payback(
+                    amount,
+                    card=card,
+                    source_file=row.get("source_file") or "",
+                ):
+                    continue
+            except ImportError:
+                pass
             raw_cat = (row.get("category") or "").strip()
             description = row.get("description") or ""
             if use_merchant_rules and normalize:
@@ -339,13 +350,15 @@ def pick_plot_categories(
 ) -> tuple[list[str], list[str]]:
     """Choose named series vs remainder (Other).
 
-    Core categories are always kept as named series, even if outside top_n or $0.
+    ``top_n`` is the max number of named categories (including core).
+    Core categories are always kept even if that exceeds top_n slightly
+    when top_n < len(core) — then only core are named.
     """
     always_set = set(always)
     core = [c for c in always if c in totals or c in stack_order]
     # Fill remaining slots from non-core by spend order
     non_core = [c for c in stack_order if c not in always_set]
-    slots_left = max(0, top_n - len(core))
+    slots_left = max(0, int(top_n) - len(core))
     top_rest = non_core[:slots_left]
     remainder = non_core[slots_left:]
 
@@ -355,6 +368,71 @@ def pick_plot_categories(
     top_rest_sorted = sorted(top_rest, key=lambda c: -totals.get(c, 0.0))
     plot_named = core_ordered + top_rest_sorted
     return plot_named, remainder
+
+
+def categories_rolled_into_other(
+    categories: list[str],
+    totals: dict[str, float],
+    top_n: int,
+    always: tuple[str, ...] = CORE_CATEGORIES,
+) -> tuple[list[str], list[str], list[dict[str, float | str]]]:
+    """Return (named_categories, remainder_names, remainder_rows for tables).
+
+    remainder_rows: [{category, total}, ...] sorted by spend desc.
+    """
+    stack_order = order_stack_categories(categories, totals)
+    top, remainder = pick_plot_categories(stack_order, totals, top_n, always=always)
+    detail = [
+        {"category": c, "total": round(float(totals.get(c, 0.0)), 2)}
+        for c in remainder
+    ]
+    detail.sort(key=lambda r: -float(r["total"]))
+    return top, remainder, detail
+
+
+def fold_remainder_into_other(
+    top: list[str],
+    remainder: list[str],
+    totals: dict[str, float],
+    monthly: dict[str, dict[str, float]],
+    months: list[str],
+) -> tuple[list[str], dict[str, float], dict[str, dict[str, float]], bool]:
+    """Collapse remainder into a single ``Other`` series (no duplicate name).
+
+    If a real category named ``Other`` is already in ``top``, remainder dollars
+    are merged into it rather than adding a second ``Other`` series.
+
+    Returns (plot_cats, bar_totals, monthly_plot, used_other_bucket).
+    """
+    if not remainder:
+        plot_cats = list(top)
+        bar_totals = {c: totals.get(c, 0.0) for c in plot_cats}
+        monthly_plot = {
+            m: {c: monthly[m].get(c, 0.0) for c in plot_cats} for m in months
+        }
+        return plot_cats, bar_totals, monthly_plot, False
+
+    top_without_other = [c for c in top if c != "Other"]
+    other_was_named = "Other" in top
+
+    other_total = sum(totals.get(c, 0.0) for c in remainder)
+    if other_was_named:
+        other_total += totals.get("Other", 0.0)
+
+    plot_cats = top_without_other + ["Other"]
+    bar_totals = {c: totals.get(c, 0.0) for c in top_without_other}
+    bar_totals["Other"] = other_total
+
+    monthly_plot: dict[str, dict[str, float]] = {}
+    for m in months:
+        bucket = {c: monthly[m].get(c, 0.0) for c in top_without_other}
+        other_m = sum(monthly[m].get(c, 0.0) for c in remainder)
+        if other_was_named:
+            other_m += monthly[m].get("Other", 0.0)
+        bucket["Other"] = other_m
+        monthly_plot[m] = bucket
+
+    return plot_cats, bar_totals, monthly_plot, True
 
 
 def plot_categories(
@@ -373,24 +451,9 @@ def plot_categories(
     stack_order = order_stack_categories(categories, totals)
     top, remainder = pick_plot_categories(stack_order, totals, top_n)
 
-    # Collapse remainder into Other for the monthly stack (and bar chart if needed)
-    plot_cats = list(top)
-    other_total = sum(totals.get(c, 0.0) for c in remainder)
-    if remainder:
-        plot_cats.append("Other")
-        # rebuild monthly with Other
-        monthly_plot: dict[str, dict[str, float]] = {}
-        for m in months:
-            bucket: dict[str, float] = {c: monthly[m].get(c, 0.0) for c in top}
-            bucket["Other"] = sum(monthly[m].get(c, 0.0) for c in remainder)
-            monthly_plot[m] = bucket
-        bar_totals = {c: totals.get(c, 0.0) for c in top}
-        bar_totals["Other"] = other_total
-    else:
-        monthly_plot = {
-            m: {c: monthly[m].get(c, 0.0) for c in plot_cats} for m in months
-        }
-        bar_totals = {c: totals.get(c, 0.0) for c in plot_cats}
+    plot_cats, bar_totals, monthly_plot, used_other = fold_remainder_into_other(
+        top, remainder, totals, monthly, months
+    )
 
     # Ranked list for horizontal bars (by amount desc)
     bar_cats = sorted(bar_totals.keys(), key=lambda c: bar_totals[c])
@@ -481,7 +544,7 @@ def plot_categories(
     ax_stack.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
     ax_stack.set_title(
         f"Monthly spend by category (top {min(top_n, len(top))} + Other)"
-        if remainder
+        if used_other
         else "Monthly spend by category",
         fontsize=12,
         fontweight="semibold",

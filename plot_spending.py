@@ -28,24 +28,44 @@ DEFAULT_INPUT = Path(__file__).resolve().parent / "data" / "combined_transaction
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "data" / "monthly_spending.png"
 
 # Stable display order / colors (unknown cards get extras from the palette)
-CARD_ORDER = ["Amex", "Discover", "Journey", "Quicksilver"]
+CARD_ORDER = ["Amex", "Discover", "Journey", "Quicksilver", "Venmo", "Venmo paybacks"]
 CARD_COLORS = {
     "Amex": "#1f77b4",
     "Discover": "#ff7f0e",
     "Journey": "#2ca02c",
     "Quicksilver": "#9467bd",
+    "Venmo": "#008CFF",
+    "Venmo paybacks": "#10b981",  # green for money received / net reduction
 }
 EXTRA_COLORS = ["#d62728", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"]
 AVG_COLOR = "#94a3b8"
 MA_COLOR = "#f59e0b"
+
+# Display name for money received on Venmo (shown as negative spend)
+VENMO_PAYBACKS_CARD = "Venmo paybacks"
+# Source card name(s) in combined CSV that can split into spend vs paybacks
+VENMO_SOURCE_CARDS = frozenset({"venmo"})
 
 
 def load_monthly_by_card(
     path: Path,
     cards: set[str] | None = None,
     date_range: DateRange | None = None,
+    *,
+    venmo_paybacks: bool = False,
 ) -> tuple[list[str], list[str], dict[str, dict[str, float]]]:
-    """Return (months, card_names, data[month][card] = spend)."""
+    """Return (months, card_names, data[month][card] = amount).
+
+    By default only positive amounts (spend) are included.
+
+    When ``venmo_paybacks`` is True, rows on a Venmo-named card are split:
+    - amount > 0 → card \"Venmo\" (money you sent, after invert-on-import)
+    - amount < 0 → \"Venmo paybacks\" (money received; stays negative so it
+      reduces monthly totals / averages)
+
+    Requires the combined CSV to still contain those negative rows
+    (Venmo mapping: invert amount on, spend only off).
+    """
     if not path.is_file():
         raise FileNotFoundError(
             f"No combined CSV at {path}. Run: python3 combine_statements.py"
@@ -54,20 +74,55 @@ def load_monthly_by_card(
     data: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     seen_cards: set[str] = set()
 
+    # If user filtered cards, still allow paybacks series when Venmo is included
+    want_venmo = cards is None or any(c.lower() in VENMO_SOURCE_CARDS for c in cards)
+    if cards and VENMO_PAYBACKS_CARD in cards:
+        want_venmo = True
+
     with path.open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             card = (row.get("card") or "").strip()
             if not card:
                 continue
-            if cards and card not in cards:
-                continue
             amount = float(row["amount"])
-            if amount <= 0:
-                continue
             tx_date = row["transaction_date"]
             if date_range is not None and not date_range.contains_iso(tx_date):
                 continue
+            # Silent Venmo filter: drop ~$440–$550 paybacks (money paid to user)
+            try:
+                from import_mapping import should_drop_venmo_payback
+
+                if should_drop_venmo_payback(
+                    amount, card=card, source_file=row.get("source_file") or ""
+                ):
+                    continue
+            except ImportError:
+                pass
             month = tx_date[:7]
+            is_venmo = card.lower() in VENMO_SOURCE_CARDS
+
+            if venmo_paybacks and is_venmo and want_venmo:
+                if amount > 0:
+                    # Optional filter: if cards set without Venmo, skip spend side
+                    if cards is not None and not any(
+                        c.lower() in VENMO_SOURCE_CARDS for c in cards
+                    ):
+                        pass
+                    else:
+                        data[month]["Venmo"] += amount
+                        seen_cards.add("Venmo")
+                elif amount < 0:
+                    data[month][VENMO_PAYBACKS_CARD] += amount
+                    seen_cards.add(VENMO_PAYBACKS_CARD)
+                continue
+
+            # Default: spend only (ignore credits / paybacks)
+            if cards and card not in cards:
+                # allow case-insensitive Venmo match
+                if not (is_venmo and any(c.lower() in VENMO_SOURCE_CARDS for c in cards)):
+                    continue
+            if amount <= 0:
+                continue
             data[month][card] += amount
             seen_cards.add(card)
 

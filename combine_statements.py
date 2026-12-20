@@ -55,22 +55,70 @@ class Transaction:
 
 
 def parse_date(value: str) -> str:
+    """Normalize many bank date formats to YYYY-MM-DD.
+
+    Supports ISO datetimes (Venmo: 2024-04-01T14:39:46), US slashes, etc.
+    """
     value = (value or "").strip()
     if not value:
         return ""
-    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y"):
+    # ISO date or datetime (with optional timezone Z / offset)
+    try:
+        iso = value.replace("Z", "+00:00")
+        if "T" in iso or (len(iso) >= 10 and iso[4] == "-" and iso[7] == "-"):
+            return datetime.fromisoformat(iso[:19] if "T" in iso else iso[:10]).date().isoformat()
+    except ValueError:
+        pass
+    for fmt in (
+        "%Y-%m-%d",
+        "%Y-%m-%d %H:%M:%S",
+        "%m/%d/%Y",
+        "%m/%d/%y",
+        "%m-%d-%Y",
+        "%d/%m/%Y",
+    ):
         try:
             return datetime.strptime(value, fmt).date().isoformat()
         except ValueError:
             continue
+    # Last resort: date part before space / T
+    for sep in ("T", " "):
+        if sep in value:
+            try:
+                return parse_date(value.split(sep, 1)[0])
+            except ValueError:
+                break
     raise ValueError(f"Unrecognized date format: {value!r}")
 
 
 def parse_money(value: str) -> float | None:
-    value = (value or "").strip().replace("$", "").replace(",", "")
+    """Parse currency strings from banks / Venmo.
+
+    Handles: 12.34, $12.34, - $520.00, + $50.00, (12.34), 1,234.56
+    """
+    value = (value or "").strip()
     if not value:
         return None
-    return float(value)
+    # Unicode minus / en-dash
+    value = value.replace("\u2212", "-").replace("\u2013", "-")
+    neg = False
+    if value.startswith("(") and value.endswith(")"):
+        neg = True
+        value = value[1:-1].strip()
+    value = value.replace("$", "").replace(",", "")
+    value = re.sub(r"\s+", "", value)
+    if value.startswith("+"):
+        value = value[1:]
+    if value.startswith("-"):
+        neg = True
+        value = value[1:]
+    if not value:
+        return None
+    try:
+        amount = float(value)
+    except ValueError:
+        return None
+    return -amount if neg else amount
 
 
 def format_amount(value: float) -> str:
@@ -195,10 +243,17 @@ def load_statement(path: Path) -> list[Transaction]:
             "Expected Journey, Quicksilver, Amex, or Discover in the name."
         )
 
-    with path.open(newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        fmt = detect_format(reader.fieldnames)
-        return PARSERS[fmt](path, card, reader)
+    # Skip leading blank lines (same as import_mapping.open_statement_csv)
+    from import_mapping import open_statement_csv
+
+    reader = open_statement_csv(path)
+    fieldnames = [
+        h.strip() if isinstance(h, str) else h for h in (reader.fieldnames or [])
+    ]
+    # Re-bind reader rows with stripped keys via a thin wrapper is hard;
+    # detect_format only needs names.
+    fmt = detect_format(fieldnames)
+    return PARSERS[fmt](path, card, reader)
 
 
 def is_spend(row: Transaction) -> bool:
@@ -206,37 +261,11 @@ def is_spend(row: Transaction) -> bool:
     return float(row.amount) > 0
 
 
-def combine_statements(
-    input_dir: Path,
-    *,
-    spend_only: bool = True,
-) -> tuple[list[Transaction], dict[str, int], dict[str, int]]:
-    """Load, optionally filter to spend, and de-dupe.
-
-    Returns (rows, per_file_raw_counts, stats).
-    """
-    files = sorted(p for p in input_dir.glob("*.csv") if p.is_file())
-    if not files:
-        raise FileNotFoundError(f"No CSV files found in {input_dir}")
-
-    all_rows: list[Transaction] = []
-    per_file: dict[str, int] = {}
-    for path in files:
-        rows = load_statement(path)
-        per_file[path.name] = len(rows)
-        all_rows.extend(rows)
-
-    raw_count = len(all_rows)
-    if spend_only:
-        all_rows = [row for row in all_rows if is_spend(row)]
-    spend_filtered = raw_count - len(all_rows)
-
-    # De-dupe while preserving first-seen order (prefer earlier filename sort).
-    # If a later export has the same identity but a non-empty category and the
-    # kept row is blank, upgrade the category (helps rich Amex replace old Amex).
+def dedupe_transactions(rows: list[Transaction]) -> list[Transaction]:
+    """De-dupe; prefer non-empty category when merging duplicates."""
     seen: dict[tuple[str, ...], int] = {}
     unique: list[Transaction] = []
-    for row in all_rows:
+    for row in rows:
         key = row.dedupe_key()
         if key in seen:
             idx = seen[key]
@@ -255,8 +284,37 @@ def combine_statements(
             continue
         seen[key] = len(unique)
         unique.append(row)
-
     unique.sort(key=lambda t: (t.transaction_date, t.card, t.description, t.amount))
+    return unique
+
+
+def combine_statements(
+    input_dir: Path,
+    *,
+    spend_only: bool = True,
+) -> tuple[list[Transaction], dict[str, int], dict[str, int]]:
+    """Load via legacy format sniffers, optionally filter to spend, and de-dupe.
+
+    Returns (rows, per_file_raw_counts, stats).
+    Prefer ``import_mapping.combine_with_mappings`` when column maps exist.
+    """
+    files = sorted(p for p in input_dir.glob("*.csv") if p.is_file())
+    if not files:
+        raise FileNotFoundError(f"No CSV files found in {input_dir}")
+
+    all_rows: list[Transaction] = []
+    per_file: dict[str, int] = {}
+    for path in files:
+        rows = load_statement(path)
+        per_file[path.name] = len(rows)
+        all_rows.extend(rows)
+
+    raw_count = len(all_rows)
+    if spend_only:
+        all_rows = [row for row in all_rows if is_spend(row)]
+    spend_filtered = raw_count - len(all_rows)
+
+    unique = dedupe_transactions(all_rows)
     stats = {
         "raw": raw_count,
         "credits_removed": spend_filtered,
@@ -280,7 +338,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Combine credit-card statement CSVs into one normalized CSV. "
-            "By default only spending (charges) is kept; payments/credits are dropped."
+            "Uses data/import_mappings.json when present; otherwise legacy sniffers. "
+            "By default only spending (charges) is kept."
         )
     )
     parser.add_argument(
@@ -302,26 +361,63 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Keep payments/credits/refunds (amount <= 0) as well as spend.",
     )
+    parser.add_argument(
+        "--legacy",
+        action="store_true",
+        help="Force legacy format sniffers (ignore import_mappings.json).",
+    )
+    parser.add_argument(
+        "--mappings",
+        type=Path,
+        default=None,
+        help="Path to import_mappings.json (default: data/import_mappings.json)",
+    )
     args = parser.parse_args(argv)
 
     try:
-        rows, per_file, stats = combine_statements(
-            args.input_dir,
-            spend_only=not args.include_credits,
-        )
+        if not args.legacy:
+            from import_mapping import (
+                combine_with_mappings,
+                ensure_seed_mappings,
+                load_mappings,
+            )
+
+            mappings_path = args.mappings
+            store = ensure_seed_mappings(args.input_dir, mappings_path)
+            if args.include_credits:
+                for m in store.mappings.values():
+                    m.spend_only = False
+            rows, per_file, stats, warnings = combine_with_mappings(
+                args.input_dir, store, dedupe=True
+            )
+            for w in warnings:
+                print(f"warning: {w}", file=sys.stderr)
+            write_combined(rows, args.output)
+            print(f"Mode: named mappings ({len(store.mappings)} mapping(s))")
+            print(f"Read {len(per_file)} file(s), {stats['raw_parsed']} parsed row(s):")
+            for name, count in per_file.items():
+                print(f"  {name}: {count} kept")
+            print(f"Removed payments/credits: {stats['spend_filtered']}")
+            print(f"Removed duplicates: {stats['duplicates_removed']}")
+            print(f"Final spend transactions: {stats['final']}")
+        else:
+            rows, per_file, stats = combine_statements(
+                args.input_dir,
+                spend_only=not args.include_credits,
+            )
+            write_combined(rows, args.output)
+            print("Mode: legacy format sniffers")
+            print(f"Read {len(per_file)} file(s), {stats['raw']} raw row(s):")
+            for name, count in per_file.items():
+                print(f"  {name}: {count}")
+            if not args.include_credits:
+                print(f"Removed payments/credits: {stats['credits_removed']}")
+            print(f"Removed duplicates: {stats['duplicates_removed']}")
+            print(f"Final spend transactions: {stats['final']}")
     except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    write_combined(rows, args.output)
-
-    print(f"Read {len(per_file)} file(s), {stats['raw']} raw row(s):")
-    for name, count in per_file.items():
-        print(f"  {name}: {count}")
-    if not args.include_credits:
-        print(f"Removed payments/credits: {stats['credits_removed']}")
-    print(f"Removed duplicates: {stats['duplicates_removed']}")
-    print(f"Final spend transactions: {stats['final']}")
     print(f"Wrote {args.output}")
 
     by_card: dict[str, int] = {}

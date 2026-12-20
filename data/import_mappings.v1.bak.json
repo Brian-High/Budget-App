@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "files": {
+    "2024 08-12 Journey.csv": {
+      "card": "Journey",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    },
+    "2024 Journey.csv": {
+      "card": "Journey",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    },
+    "2024 Quicksilver.csv": {
+      "card": "Quicksilver",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    },
+    "2025 Journey.csv": {
+      "card": "Journey",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    },
+    "2025 Quicksilver.csv": {
+      "card": "Quicksilver",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    },
+    "2026 Discover.csv": {
+      "card": "Discover",
+      "amount_mode": "single",
+      "columns": {
+        "transaction_date": "Trans. Date",
+        "posted_date": "Post Date",
+        "description": "Description",
+        "amount": "Amount",
+        "debit": null,
+        "credit": null,
+        "category": "Category",
+        "card_last4": null
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Trans. Date|Post Date|Description|Amount|Category"
+    },
+    "2026 Quicksilver.csv": {
+      "card": "Quicksilver",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    },
+    "amex.csv": {
+      "card": "Amex",
+      "amount_mode": "single",
+      "columns": {
+        "transaction_date": "Date",
+        "posted_date": null,
+        "description": "Description",
+        "amount": "Amount",
+        "debit": null,
+        "credit": null,
+        "category": "Category",
+        "card_last4": null
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Date|Description|Amount|Extended Details|Appears On Your Statement As|Address|City/State|Zip Code|Country|Reference|Category"
+    },
+    "discover.csv": {
+      "card": "Discover",
+      "amount_mode": "single",
+      "columns": {
+        "transaction_date": "Trans. Date",
+        "posted_date": "Post Date",
+        "description": "Description",
+        "amount": "Amount",
+        "debit": null,
+        "credit": null,
+        "category": "Category",
+        "card_last4": null
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Trans. Date|Post Date|Description|Amount|Category"
+    },
+    "journey.csv": {
+      "card": "Journey",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": false,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    },
+    "quicksilver.csv": {
+      "card": "Quicksilver",
+      "amount_mode": "debit_credit",
+      "columns": {
+        "transaction_date": "Transaction Date",
+        "posted_date": "Posted Date",
+        "description": "Description",
+        "amount": null,
+        "debit": "Debit",
+        "credit": "Credit",
+        "category": "Category",
+        "card_last4": "Card No."
+      },
+      "spend_only": true,
+      "enabled": true,
+      "fingerprint": "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit"
+    }
+  },
+  "profiles": {
+    "Transaction Date|Posted Date|Card No.|Description|Category|Debit|Credit": {
+      "label": "Journey",
+      "defaults": {
+        "card": "Journey",
+        "amount_mode": "debit_credit",
+        "columns": {
+          "transaction_date": "Transaction Date",
+          "posted_date": "Posted Date",
+          "description": "Description",
+          "amount": null,
+          "debit": "Debit",
+          "credit": "Credit",
+          "category": "Category",
+          "card_last4": "Card No."
+        },
+        "spend_only": true,
+        "enabled": true
+      }
+    },
+    "Trans. Date|Post Date|Description|Amount|Category": {
+      "label": "Discover",
+      "defaults": {
+        "card": "Discover",
+        "amount_mode": "single",
+        "columns": {
+          "transaction_date": "Trans. Date",
+          "posted_date": "Post Date",
+          "description": "Description",
+          "amount": "Amount",
+          "debit": null,
+          "credit": null,
+          "category": "Category",
+          "card_last4": null
+        },
+        "spend_only": true,
+        "enabled": true
+      }
+    },
+    "Date|Description|Amount|Extended Details|Appears On Your Statement As|Address|City/State|Zip Code|Country|Reference|Category": {
+      "label": "Amex",
+      "defaults": {
+        "card": "Amex",
+        "amount_mode": "single",
+        "columns": {
+          "transaction_date": "Date",
+          "posted_date": null,
+          "description": "Description",
+          "amount": "Amount",
+          "debit": null,
+          "credit": null,
+          "category": "Category",
+          "card_last4": null
+        },
+        "spend_only": true,
+        "enabled": true
+      }
+    }
+  }
+}
