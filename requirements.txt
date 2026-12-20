@@ -1,6 +1,7 @@
 matplotlib>=3.8
 streamlit>=1.28
 plotly>=5.18
+pyarrow>=14
 # Optional: PNG export from Plotly (app download buttons)
 # kaleido>=0.2
 # If pip tries to build pyarrow from source and fails:

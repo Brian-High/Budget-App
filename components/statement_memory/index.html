@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Statement memory</title>
+</head>
+<body>
+<script>
+(function () {
+  "use strict";
+
+  // Same-origin only. The parent is the Streamlit page; a cookie is not used.
+  var parentOrigin = window.location.origin;
+  var DB_NAME = "budget-statement-memory";
+  var STORE = "bundle";
+  var KEY = "current";
+  var MAX_FILES = 50;
+  var MAX_NAME = 180;
+  var MAX_FILE_B64 = 7000000;
+  var MAX_TOTAL_B64 = 28000000;
+
+  var queue = [];
+  var running = false;
+  var lastSent = "";
+
+  function post(type, extra) {
+    var payload = { isStreamlitMessage: true, type: type };
+    if (extra) {
+      for (var key in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, key)) {
+          payload[key] = extra[key];
+        }
+      }
+    }
+    window.parent.postMessage(payload, parentOrigin);
+  }
+
+  function sendValue(value) {
+    var encoded;
+    try {
+      encoded = JSON.stringify(value);
+    } catch (err) {
+      return;
+    }
+    if (encoded === lastSent) return;
+    lastSent = encoded;
+    post("streamlit:setComponentValue", { value: value, dataType: "json" });
+  }
+
+  function safeName(name) {
+    if (typeof name !== "string") return false;
+    if (name !== name.trim()) return false;
+    if (name.length < 5 || name.length > MAX_NAME) return false;
+    if (!name.toLowerCase().endsWith(".csv")) return false;
+    if (name.indexOf("/") !== -1 || name.indexOf("\\") !== -1) return false;
+    if (name === "." || name === "..") return false;
+    for (var i = 0; i < name.length; i++) {
+      if (name.charCodeAt(i) < 32) return false;
+    }
+    return true;
+  }
+
+  function validB64(value) {
+    if (typeof value !== "string") return false;
+    if (value.length === 0) return true;
+    if (value.length > MAX_FILE_B64 || value.length % 4 !== 0) return false;
+    return /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+  }
+
+  function validFiles(files) {
+    if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES) {
+      return false;
+    }
+    var seen = Object.create(null);
+    var total = 0;
+    for (var i = 0; i < files.length; i++) {
+      var item = files[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+      if (!safeName(item.name) || seen[item.name]) return false;
+      if (!validB64(item.b64)) return false;
+      seen[item.name] = true;
+      total += item.b64.length;
+      if (total > MAX_TOTAL_B64) return false;
+    }
+    return true;
+  }
+
+  function plainMaps(maps) {
+    if (!maps || typeof maps !== "object" || Array.isArray(maps)) return {};
+    return maps;
+  }
+
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) {
+        reject(new Error("no-idb"));
+        return;
+      }
+      var req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error("idb")); };
+    });
+  }
+
+  function withStore(mode, fn) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE, mode);
+        var done = false;
+        function finish(err, value) {
+          if (done) return;
+          done = true;
+          try { db.close(); } catch (ignore) {}
+          if (err) reject(err);
+          else resolve(value);
+        }
+        tx.oncomplete = function () { finish(null, tx._result); };
+        tx.onerror = function () { finish(tx.error || new Error("tx")); };
+        tx.onabort = function () { finish(tx.error || new Error("abort")); };
+        try {
+          fn(tx.objectStore(STORE), tx);
+        } catch (err) {
+          finish(err);
+        }
+      });
+    });
+  }
+
+  function readBundle() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE, "readonly");
+        var value = null;
+        var req = tx.objectStore(STORE).get(KEY);
+        req.onsuccess = function () { value = req.result || null; };
+        tx.oncomplete = function () {
+          try { db.close(); } catch (ignore) {}
+          resolve(value);
+        };
+        tx.onerror = function () {
+          try { db.close(); } catch (ignore) {}
+          reject(tx.error || new Error("read"));
+        };
+      });
+    });
+  }
+
+  function writeBundle(bundle) {
+    return withStore("readwrite", function (store, tx) {
+      var req = store.put(bundle, KEY);
+      req.onsuccess = function () { tx._result = true; };
+    });
+  }
+
+  function deleteBundle() {
+    return withStore("readwrite", function (store, tx) {
+      var req = store.delete(KEY);
+      req.onsuccess = function () { tx._result = true; };
+    });
+  }
+
+  function handle(args) {
+    var command = args && args.command;
+    if (command === "idle" || !command) return Promise.resolve();
+    if (command === "load") {
+      return readBundle().then(function (bundle) {
+        if (!bundle || !bundle.files) {
+          sendValue({ status: "empty" });
+          return;
+        }
+        if (!validFiles(bundle.files)) {
+          return deleteBundle().then(function () {
+            sendValue({ status: "rejected" });
+          });
+        }
+        var revision = Number.isInteger(bundle.revision) ? bundle.revision : 0;
+        sendValue({
+          status: "loaded",
+          revision: revision,
+          files: bundle.files,
+          maps: plainMaps(bundle.maps)
+        });
+      }).catch(function () {
+        sendValue({ status: "unsupported" });
+      });
+    }
+    if (command === "save") {
+      if (!validFiles(args.files)) {
+        sendValue({ status: "error" });
+        return Promise.resolve();
+      }
+      var bundle = {
+        revision: Number.isInteger(args.revision) ? args.revision : 0,
+        files: args.files,
+        maps: plainMaps(args.maps)
+      };
+      return writeBundle(bundle).then(function () {
+        sendValue({ status: "saved", revision: bundle.revision });
+      }).catch(function () {
+        sendValue({ status: "error" });
+      });
+    }
+    if (command === "forget") {
+      return deleteBundle().then(function () {
+        sendValue({ status: "forgotten" });
+      }).catch(function () {
+        sendValue({ status: "error" });
+      });
+    }
+    return Promise.resolve();
+  }
+
+  function drain() {
+    if (running) return;
+    running = true;
+    var step = function () {
+      if (!queue.length) {
+        running = false;
+        return;
+      }
+      var args = queue.shift();
+      Promise.resolve()
+        .then(function () { return handle(args); })
+        .catch(function () { sendValue({ status: "error" }); })
+        .then(step);
+    };
+    step();
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) return;
+    if (event.origin !== parentOrigin) return;
+    var data = event.data;
+    if (!data || data.type !== "streamlit:render") return;
+    post("streamlit:setFrameHeight", { height: 0 });
+    queue.push(data.args || {});
+    drain();
+  });
+
+  post("streamlit:componentReady", { apiVersion: 1 });
+  post("streamlit:setFrameHeight", { height: 0 });
+})();
+</script>
+</body>
+</html>

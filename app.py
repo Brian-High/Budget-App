@@ -4,14 +4,15 @@
 Run:
     streamlit run app.py
 
-Visitors select the CSV files from one statements folder. Files are parsed
-for this visit only and are not saved.
+Visitors select the CSV files from one statements folder. This browser
+keeps a copy so the next visit opens the charts. Nothing is written to
+server disk.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import streamlit as st
@@ -40,6 +41,7 @@ from plot_spending import (
 )
 from plotly_categories import plot_categories_plotly, plot_category_averages_plotly
 from plotly_spending import plot_monthly_plotly
+from statement_memory import bump_memory_revision, sync_statement_memory
 
 PRESET_LABELS = {
     "all": "All time",
@@ -169,7 +171,8 @@ def _pick(label: str, headers: list[str], current: str | None, key: str) -> str 
     return None if choice == NONE_LABEL else choice
 
 
-def _remember_uploads(uploaded) -> None:
+def _remember_uploads(uploaded) -> bool:
+    """Store the uploader's files. Returns True only when the bytes changed."""
     seen: dict[str, int] = {}
     records = []
     for item in uploaded:
@@ -181,12 +184,19 @@ def _remember_uploads(uploaded) -> None:
         else:
             seen[name] = 1
         records.append({"name": name, "data": item.getvalue()})
+    previous = st.session_state.get("statement_files") or []
+    changed = [(row["name"], row["data"]) for row in records] != [
+        (row["name"], row["data"]) for row in previous
+    ]
     st.session_state["statement_files"] = records
     kept = {record["name"] for record in records}
     manual = st.session_state.get("manual_maps") or {}
     st.session_state["manual_maps"] = {
         name: mapping for name, mapping in manual.items() if name in kept
     }
+    if changed:
+        bump_memory_revision(st.session_state)
+    return changed
 
 
 def _mapping_editor(
@@ -302,6 +312,7 @@ def _mapping_editor(
             manual = dict(st.session_state.get("manual_maps") or {})
             manual[name] = draft
             st.session_state["manual_maps"] = manual
+            bump_memory_revision(st.session_state)
             st.rerun()
     else:
         st.caption("Map a date, a description, and an amount (or debit/credit).")
@@ -311,24 +322,78 @@ def _go_to_statements() -> None:
     st.session_state["nav_page"] = "Statements"
 
 
-def page_welcome() -> None:
-    """First screen: one instruction and the uploader."""
+def _shift_months(day: date, months: int) -> date:
+    month_index = day.month - 1 + months
+    year = day.year + month_index // 12
+    month = month_index % 12 + 1
+    if month == 12:
+        following = date(year + 1, 1, 1)
+    else:
+        following = date(year, month + 1, 1)
+    last_day = (following - timedelta(days=1)).day
+    return date(year, month, min(day.day, last_day))
+
+
+def _latest_transaction_date(rows: list[dict]) -> date | None:
+    latest: date | None = None
+    for row in rows:
+        raw = str(row.get("transaction_date") or "")[:10]
+        try:
+            current = date.fromisoformat(raw)
+        except ValueError:
+            continue
+        if latest is None or current > latest:
+            latest = current
+    return latest
+
+
+def _format_long_date(day: date) -> str:
+    return f"{day.strftime('%B')} {day.day}, {day.year}"
+
+
+def _show_data_freshness(rows: list[dict]) -> None:
+    latest = _latest_transaction_date(rows)
+    if latest is None:
+        return
+    stale = latest < _shift_months(date.today(), -2)
+    note = ""
+    if stale:
+        note = (
+            '<p class="as-of-stale">More than two months old. '
+            "Upload a newer statement if you have one.</p>"
+        )
+    st.markdown(
+        f'<p class="as-of">Loading data up to {_format_long_date(latest)}</p>{note}',
+        unsafe_allow_html=True,
+    )
+
+
+def page_title() -> None:
     st.markdown(
         """
-        <style>
-          .welcome { padding: 10vh 0 1.5rem; max-width: 38rem; }
-          .welcome h1 {
-            font-size: 2.7rem;
-            line-height: 1.12;
-            font-weight: 600;
-            letter-spacing: -0.03em;
-            margin: 0 0 0.8rem;
-          }
-          .welcome p { color: #9aa6b2; font-size: 1.05rem; margin: 0; }
-        </style>
-        <div class="welcome">
-          <h1>Upload your credit card or debit card statements.</h1>
-          <p>CSV files from your bank. This visit only — nothing is saved.</p>
+        <div class="title-page">
+          <h1>Understanding<br>your spending.</h1>
+          <p>Credit and debit cards, in one chart.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if st.button("Get started", type="primary", key="get_started"):
+        st.session_state["show_upload"] = True
+        st.rerun()
+
+
+def page_upload() -> None:
+    st.markdown(
+        """
+        <div class="upload-page">
+          <h1>Upload any of your statements.</h1>
+          <p class="lede">A credit or debit card CSV is enough. Several files are fine. Columns are guessed, and you’re asked only if a file can’t be read.</p>
+          <ul>
+            <li><strong>Stays in this browser.</strong> Nothing is stored on the server, and the files are not kept in a cookie.</li>
+            <li><strong>Opens next time.</strong> This browser brings the chart back on its own. Forget the copy from Statements.</li>
+            <li><strong>This browser only.</strong> Anyone who uses it can open the app and see the statements.</li>
+          </ul>
         </div>
         """,
         unsafe_allow_html=True,
@@ -342,15 +407,46 @@ def page_welcome() -> None:
         label_visibility="collapsed",
         help="Select every CSV in the folder. You’ll only be asked if a column can’t be identified.",
     )
+    _memory_problem()
     if uploaded:
         _remember_uploads(uploaded)
         st.session_state["open_category"] = True
         st.rerun()
 
 
+def page_welcome() -> None:
+    """Title page, then the upload page. Charts open once files are in the browser."""
+    if not st.session_state.get("show_upload"):
+        page_title()
+        return
+    page_upload()
+
+
+def _memory_problem() -> None:
+    message = st.session_state.get("memory_error")
+    if message:
+        st.caption(message)
+
+
+def _forget_saved_statements() -> None:
+    nonce = st.session_state.get("upload_nonce", 0)
+    st.session_state.pop("statement_files", None)
+    st.session_state.pop("manual_maps", None)
+    st.session_state.pop("import_result", None)
+    st.session_state["upload_nonce"] = nonce + 1
+    st.session_state["forget_memory"] = True
+    st.session_state["memory_checked"] = True
+    st.session_state["show_upload"] = False
+    st.session_state.pop("memory_error", None)
+
+
 def page_statements() -> None:
     st.header("Statements")
-    st.caption("Add files, or correct a column guess. Nothing is saved.")
+    st.caption(
+        "Add files, or correct a column guess. "
+        "A copy stays in this browser until you forget it. "
+        "Anyone using this browser can open the app and see those statements."
+    )
 
     nonce = st.session_state.get("upload_nonce", 0)
     uploaded = st.file_uploader(
@@ -360,16 +456,23 @@ def page_statements() -> None:
         key=f"statement_upload_{nonce}",
         help="Select every CSV in the folder. You’ll only be asked if a column can’t be identified.",
     )
-    if uploaded:
-        _remember_uploads(uploaded)
+    if uploaded and _remember_uploads(uploaded):
+        st.rerun()
 
     files = st.session_state.get("statement_files") or []
-    if files and st.button("Clear statements"):
-        st.session_state.pop("statement_files", None)
-        st.session_state.pop("manual_maps", None)
-        st.session_state.pop("import_result", None)
-        st.session_state["upload_nonce"] = nonce + 1
+    if files and st.button("Forget saved statements"):
+        _forget_saved_statements()
         st.rerun()
+    _memory_problem()
+    if (
+        files
+        and not st.session_state.get("memory_error")
+        and not st.session_state.get("forget_memory")
+        and "memory_revision_saved" in st.session_state
+        and st.session_state.get("memory_revision")
+        == st.session_state.get("memory_revision_saved")
+    ):
+        st.caption("This browser will open these files next time.")
 
     if not files:
         st.info("No files yet. Select the CSVs from your statements folder to see the charts.")
@@ -880,11 +983,75 @@ def _unread_reports():
 
 def main() -> None:
     st.set_page_config(
-        page_title="Budget",
+        page_title="Spending",
         page_icon="💳",
         layout="wide",
         initial_sidebar_state="collapsed",
     )
+    st.markdown(
+        """
+        <style>
+          .title-page { padding: 14vh 0 0.4rem; max-width: 44rem; }
+          .title-page h1 {
+            font-size: clamp(3rem, 8vw, 4.8rem);
+            line-height: 0.96;
+            font-weight: 600;
+            letter-spacing: -0.045em;
+            margin: 0 0 1.1rem;
+          }
+          .title-page p {
+            color: #9aa6b2;
+            font-size: 1.25rem;
+            margin: 0;
+          }
+          .upload-page { padding: 7vh 0 0.2rem; max-width: 38rem; }
+          .upload-page h1 {
+            font-size: clamp(2rem, 5vw, 2.7rem);
+            line-height: 1.12;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            margin: 0 0 0.75rem;
+          }
+          .upload-page .lede {
+            color: #9aa6b2;
+            font-size: 1.05rem;
+            line-height: 1.45;
+            margin: 0 0 1.35rem;
+          }
+          .upload-page ul { list-style: none; padding: 0; margin: 0; }
+          .upload-page li {
+            color: #c5ced8;
+            line-height: 1.45;
+            margin: 0 0 0.85rem;
+          }
+          .upload-page li strong { color: #e7ecf3; font-weight: 600; }
+          .as-of {
+            color: #9aa6b2;
+            font-size: 0.98rem;
+            margin: 0 0 0.2rem;
+          }
+          .as-of-stale {
+            color: #e7c27a;
+            font-size: 0.92rem;
+            margin: 0 0 0.85rem;
+          }
+          iframe.stCustomComponentV1 {
+            height: 0 !important;
+            min-height: 0 !important;
+            border: 0 !important;
+          }
+          div[data-testid="stElementContainer"]:has(iframe.stCustomComponentV1) {
+            margin: 0 !important;
+            padding: 0 !important;
+            min-height: 0 !important;
+            height: 0 !important;
+            overflow: hidden !important;
+          }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    sync_statement_memory()
 
     files = st.session_state.get("statement_files") or []
     if not files:
@@ -908,25 +1075,31 @@ def main() -> None:
         return
 
     filters = chart_filters(rows)
+    _memory_problem()
     unread = _unread_reports()
     if unread:
         names = ", ".join(report.name for report in unread)
         st.warning(f"Couldn’t read {names}.")
         st.button("Fix those files", on_click=_go_to_statements)
 
+    _show_data_freshness(rows)
+    if page == "By card":
+        st.header("Spending by card")
+    elif page == "By category":
+        st.header("Spending by category")
+    else:
+        st.header("Category averages")
+    noun = "transaction" if filters["row_count"] == 1 else "transactions"
     st.caption(
-        f"{filters['row_count']:,} transactions · "
+        f"{filters['row_count']:,} {noun} · "
         f"cards: {', '.join(filters['cards']) or '—'}"
     )
 
     if page == "By card":
-        st.header("Spending by card")
         tab_by_card(filters)
     elif page == "By category":
-        st.header("Spending by category")
         tab_by_category(filters)
     else:
-        st.header("Category averages")
         tab_category_averages(filters)
 
 
