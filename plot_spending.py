@@ -48,11 +48,13 @@ VENMO_SOURCE_CARDS = frozenset({"venmo"})
 
 
 def load_monthly_by_card(
-    path: Path,
+    path: Path | None = None,
     cards: set[str] | None = None,
     date_range: DateRange | None = None,
     *,
     venmo_paybacks: bool = False,
+    rows: list[dict] | None = None,
+    drop_venmo_paybacks: bool = True,
 ) -> tuple[list[str], list[str], dict[str, dict[str, float]]]:
     """Return (months, card_names, data[month][card] = amount).
 
@@ -66,10 +68,13 @@ def load_monthly_by_card(
     Requires the combined CSV to still contain those negative rows
     (Venmo mapping: invert amount on, spend only off).
     """
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"No combined CSV at {path}. Run: python3 combine_statements.py"
-        )
+    if rows is None:
+        if path is None or not Path(path).is_file():
+            raise FileNotFoundError(
+                f"No combined CSV at {path}. Run: python3 combine_statements.py"
+            )
+        with Path(path).open(newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
 
     data: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     seen_cards: set[str] = set()
@@ -79,16 +84,16 @@ def load_monthly_by_card(
     if cards and VENMO_PAYBACKS_CARD in cards:
         want_venmo = True
 
-    with path.open(newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            card = (row.get("card") or "").strip()
-            if not card:
-                continue
-            amount = float(row["amount"])
-            tx_date = row["transaction_date"]
-            if date_range is not None and not date_range.contains_iso(tx_date):
-                continue
-            # Silent Venmo filter: drop ~$440–$550 paybacks (money paid to user)
+    for row in rows:
+        card = (row.get("card") or "").strip()
+        if not card:
+            continue
+        amount = float(row["amount"])
+        tx_date = row["transaction_date"]
+        if date_range is not None and not date_range.contains_iso(tx_date):
+            continue
+        # Personal filter used by the local CLI. The website passes False.
+        if drop_venmo_paybacks:
             try:
                 from import_mapping import should_drop_venmo_payback
 
@@ -98,33 +103,33 @@ def load_monthly_by_card(
                     continue
             except ImportError:
                 pass
-            month = tx_date[:7]
-            is_venmo = card.lower() in VENMO_SOURCE_CARDS
+        month = tx_date[:7]
+        is_venmo = card.lower() in VENMO_SOURCE_CARDS
 
-            if venmo_paybacks and is_venmo and want_venmo:
-                if amount > 0:
-                    # Optional filter: if cards set without Venmo, skip spend side
-                    if cards is not None and not any(
-                        c.lower() in VENMO_SOURCE_CARDS for c in cards
-                    ):
-                        pass
-                    else:
-                        data[month]["Venmo"] += amount
-                        seen_cards.add("Venmo")
-                elif amount < 0:
-                    data[month][VENMO_PAYBACKS_CARD] += amount
-                    seen_cards.add(VENMO_PAYBACKS_CARD)
-                continue
+        if venmo_paybacks and is_venmo and want_venmo:
+            if amount > 0:
+                # Optional filter: if cards set without Venmo, skip spend side
+                if cards is not None and not any(
+                    c.lower() in VENMO_SOURCE_CARDS for c in cards
+                ):
+                    pass
+                else:
+                    data[month]["Venmo"] += amount
+                    seen_cards.add("Venmo")
+            elif amount < 0:
+                data[month][VENMO_PAYBACKS_CARD] += amount
+                seen_cards.add(VENMO_PAYBACKS_CARD)
+            continue
 
-            # Default: spend only (ignore credits / paybacks)
-            if cards and card not in cards:
-                # allow case-insensitive Venmo match
-                if not (is_venmo and any(c.lower() in VENMO_SOURCE_CARDS for c in cards)):
-                    continue
-            if amount <= 0:
+        # Default: spend only (ignore credits / paybacks)
+        if cards and card not in cards:
+            # allow case-insensitive Venmo match
+            if not (is_venmo and any(c.lower() in VENMO_SOURCE_CARDS for c in cards)):
                 continue
-            data[month][card] += amount
-            seen_cards.add(card)
+        if amount <= 0:
+            continue
+        data[month][card] += amount
+        seen_cards.add(card)
 
     if not data:
         raise ValueError("No transactions matched the filters.")
@@ -181,24 +186,31 @@ def month_label(ym: str) -> str:
 def drop_edge_partial_months(
     months: list[str],
     data: dict[str, dict[str, float]],
-    input_path: Path,
+    input_path: Path | None = None,
     cards: set[str] | None = None,
     min_days: int = 20,
+    *,
+    rows: list[dict] | None = None,
 ) -> tuple[list[str], dict[str, dict[str, float]]]:
     """Drop first/last months that look incomplete (few distinct transaction days)."""
     if not months:
         return months, data
 
+    if rows is None:
+        if input_path is None or not Path(input_path).is_file():
+            raise FileNotFoundError(f"No combined CSV at {input_path}.")
+        with Path(input_path).open(newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+
     days_in_month: dict[str, set[str]] = defaultdict(set)
-    with input_path.open(newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            card = (row.get("card") or "").strip()
-            if cards and card not in cards:
-                continue
-            if float(row["amount"]) <= 0:
-                continue
-            d = row["transaction_date"]
-            days_in_month[d[:7]].add(d)
+    for row in rows:
+        card = (row.get("card") or "").strip()
+        if cards and card not in cards:
+            continue
+        if float(row["amount"]) <= 0:
+            continue
+        d = row["transaction_date"]
+        days_in_month[d[:7]].add(d)
 
     drop: set[str] = set()
     for edge in (months[0], months[-1]):

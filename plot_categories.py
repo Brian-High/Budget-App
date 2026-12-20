@@ -165,36 +165,43 @@ def normalize_category(raw: str) -> str:
 
 
 def load_transactions(
-    path: Path,
+    path: Path | None = None,
     cards: set[str] | None = None,
     *,
     normalize: bool = True,
     use_merchant_rules: bool = True,
     date_range: DateRange | None = None,
+    rows: list[dict] | None = None,
+    drop_venmo_paybacks: bool = True,
 ) -> list[dict[str, str | float]]:
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"No combined CSV at {path}. Run: python3 combine_statements.py"
-        )
+    if rows is None:
+        if path is None or not Path(path).is_file():
+            raise FileNotFoundError(
+                f"No combined CSV at {path}. Run: python3 combine_statements.py"
+            )
+        with Path(path).open(newline="", encoding="utf-8") as f:
+            source_rows = list(csv.DictReader(f))
+    else:
+        source_rows = rows
 
     def bank_to_group(raw: str) -> str:
         if normalize:
             return normalize_category(raw)
         return raw.strip() or "Uncategorized"
 
-    rows: list[dict[str, str | float]] = []
+    loaded: list[dict[str, str | float]] = []
     rule_hits = 0
-    with path.open(newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            card = (row.get("card") or "").strip()
-            if cards and card not in cards:
-                continue
-            amount = float(row["amount"])
-            if amount <= 0:
-                continue
-            tx_date = row["transaction_date"]
-            if date_range is not None and not date_range.contains_iso(tx_date):
-                continue
+    for row in source_rows:
+        card = (row.get("card") or "").strip()
+        if cards and card not in cards:
+            continue
+        amount = float(row["amount"])
+        if amount <= 0:
+            continue
+        tx_date = row["transaction_date"]
+        if date_range is not None and not date_range.contains_iso(tx_date):
+            continue
+        if drop_venmo_paybacks:
             try:
                 from import_mapping import should_drop_venmo_payback
 
@@ -206,42 +213,42 @@ def load_transactions(
                     continue
             except ImportError:
                 pass
-            raw_cat = (row.get("category") or "").strip()
-            description = row.get("description") or ""
-            if use_merchant_rules and normalize:
-                category = refine_category(
-                    description,
-                    raw_cat,
-                    normalize_bank=normalize_category,
-                    use_rules=True,
-                )
-                if match_merchant_rule(description):
-                    rule_hits += 1
-            elif use_merchant_rules and not normalize:
-                # Rules still apply; fall back to raw bank label
-                hit = match_merchant_rule(description)
-                category = hit if hit else bank_to_group(raw_cat)
-                if hit:
-                    rule_hits += 1
-            else:
-                category = bank_to_group(raw_cat)
-            rows.append(
-                {
-                    "card": card,
-                    "month": tx_date[:7],
-                    "date": tx_date,
-                    "amount": amount,
-                    "category": category,
-                    "raw_category": raw_cat,
-                    "description": description,
-                }
+        raw_cat = (row.get("category") or "").strip()
+        description = row.get("description") or ""
+        if use_merchant_rules and normalize:
+            category = refine_category(
+                description,
+                raw_cat,
+                normalize_bank=normalize_category,
+                use_rules=True,
             )
+            if match_merchant_rule(description):
+                rule_hits += 1
+        elif use_merchant_rules and not normalize:
+            # Rules still apply; fall back to raw bank label
+            hit = match_merchant_rule(description)
+            category = hit if hit else bank_to_group(raw_cat)
+            if hit:
+                rule_hits += 1
+        else:
+            category = bank_to_group(raw_cat)
+        loaded.append(
+            {
+                "card": card,
+                "month": tx_date[:7],
+                "date": tx_date,
+                "amount": amount,
+                "category": category,
+                "raw_category": raw_cat,
+                "description": description,
+            }
+        )
 
-    if not rows:
+    if not loaded:
         raise ValueError("No transactions matched the filters.")
     # Stash for CLI summary via attribute (kept simple)
     load_transactions.last_rule_hits = rule_hits  # type: ignore[attr-defined]
-    return rows
+    return loaded
 
 
 def drop_edge_partial_months(
@@ -605,9 +612,12 @@ def list_cards(path: Path) -> list[str]:
 
 
 def build_rule_report(
-    path: Path,
-    cards: set[str] | None,
-    date_range: DateRange | None,
+    path: Path | None = None,
+    cards: set[str] | None = None,
+    date_range: DateRange | None = None,
+    *,
+    rows: list[dict] | None = None,
+    drop_venmo_paybacks: bool = True,
 ) -> dict:
     """Compare bank-only vs merchant-rules categorization.
 
@@ -617,10 +627,22 @@ def build_rule_report(
     from collections import Counter
 
     bank_rows = load_transactions(
-        path, cards=cards, normalize=True, use_merchant_rules=False, date_range=date_range
+        path,
+        cards=cards,
+        normalize=True,
+        use_merchant_rules=False,
+        date_range=date_range,
+        rows=rows,
+        drop_venmo_paybacks=drop_venmo_paybacks,
     )
     refined_rows = load_transactions(
-        path, cards=cards, normalize=True, use_merchant_rules=True, date_range=date_range
+        path,
+        cards=cards,
+        normalize=True,
+        use_merchant_rules=True,
+        date_range=date_range,
+        rows=rows,
+        drop_venmo_paybacks=drop_venmo_paybacks,
     )
 
     bank_totals: dict[str, float] = defaultdict(float)

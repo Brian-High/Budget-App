@@ -10,13 +10,14 @@ import re
 import shutil
 from collections import Counter, defaultdict
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from combine_statements import (
     Transaction,
     dedupe_transactions,
+    detect_format,
     format_amount,
     infer_card_from_filename,
     parse_date,
@@ -270,6 +271,17 @@ def strip_leading_blank_lines(text: str) -> str:
     return "".join(lines[i:])
 
 
+def dict_reader_from_text(text: str) -> csv.DictReader:
+    """Parse statement CSV text, skipping a leading blank line and stripping headers."""
+    cleaned = strip_leading_blank_lines(text)
+    reader = csv.DictReader(io.StringIO(cleaned))
+    if reader.fieldnames:
+        reader.fieldnames = [
+            h.strip() if isinstance(h, str) else h for h in reader.fieldnames
+        ]
+    return reader
+
+
 def open_statement_csv(path: Path) -> csv.DictReader:
     """Open a statement CSV, skipping leading blank lines so headers parse.
 
@@ -278,14 +290,35 @@ def open_statement_csv(path: Path) -> csv.DictReader:
     """
     path = Path(path)
     raw = path.read_text(encoding="utf-8-sig")
-    cleaned = strip_leading_blank_lines(raw)
-    reader = csv.DictReader(io.StringIO(cleaned))
-    # Strip whitespace on header names (common in exports)
-    if reader.fieldnames:
-        reader.fieldnames = [
-            h.strip() if isinstance(h, str) else h for h in reader.fieldnames
-        ]
-    return reader
+    return dict_reader_from_text(raw)
+
+
+def decode_csv_bytes(data: bytes) -> str:
+    for encoding in ("utf-8-sig", "utf-8", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("latin-1")
+
+
+def read_statement_dicts(text: str) -> tuple[list[str], list[dict[str, str]]]:
+    """Return (headers, data rows) with header keys stripped."""
+    reader = dict_reader_from_text(text)
+    headers = [
+        h.strip()
+        for h in (reader.fieldnames or [])
+        if h is not None and str(h).strip()
+    ]
+    rows: list[dict[str, str]] = []
+    for raw in reader:
+        normalized = {
+            (k.strip() if isinstance(k, str) else k): v
+            for k, v in raw.items()
+            if k is not None
+        }
+        rows.append(normalized)
+    return headers, rows
 
 
 def list_statement_files(directory: Path) -> list[FileInfo]:
@@ -553,40 +586,40 @@ def _col(raw: dict[str, str], name: str | None) -> str:
     return (raw.get(name) or "").strip()
 
 
-def parse_file_with_mapping(
-    path: Path,
+def parse_dicts_with_mapping(
+    raw_rows,
     mapping: FileMapping,
+    source_file: str,
     *,
     limit: int | None = None,
     apply_spend_only: bool | None = None,
+    drop_venmo_paybacks: bool = True,
 ) -> tuple[list[Transaction], dict[str, int]]:
     spend_only = mapping.spend_only if apply_spend_only is None else apply_spend_only
     stats = {"read": 0, "parsed": 0, "skipped": 0, "spend_filtered": 0}
     rows: list[Transaction] = []
 
-    reader = open_statement_csv(path)
-    # Normalize keys: strip whitespace on header names for lookup
-    for raw in reader:
+    for raw in raw_rows:
         if limit is not None and stats["read"] >= limit:
             break
-        # Skip fully blank data rows
-        if not any((v or "").strip() for v in raw.values()):
+        if not any((v or "").strip() for v in raw.values() if v is not None):
             continue
         stats["read"] += 1
-        # Allow mapped column names to match stripped headers
         normalized = {
-            (k.strip() if isinstance(k, str) else k): v for k, v in raw.items() if k is not None
+            (k.strip() if isinstance(k, str) else k): v
+            for k, v in raw.items()
+            if k is not None
         }
         try:
-            tx = _row_to_transaction(normalized, mapping, path.name)
+            tx = _row_to_transaction(normalized, mapping, source_file)
         except (ValueError, TypeError):
             stats["skipped"] += 1
             continue
         if tx is None:
             stats["skipped"] += 1
             continue
-        if should_drop_venmo_payback(
-            float(tx.amount), card=tx.card, source_file=path.name
+        if drop_venmo_paybacks and should_drop_venmo_payback(
+            float(tx.amount), card=tx.card, source_file=source_file
         ):
             stats["skipped"] += 1
             continue
@@ -596,6 +629,293 @@ def parse_file_with_mapping(
             continue
         rows.append(tx)
     return rows, stats
+
+
+def parse_file_with_mapping(
+    path: Path,
+    mapping: FileMapping,
+    *,
+    limit: int | None = None,
+    apply_spend_only: bool | None = None,
+    drop_venmo_paybacks: bool = True,
+) -> tuple[list[Transaction], dict[str, int]]:
+    reader = open_statement_csv(path)
+    return parse_dicts_with_mapping(
+        reader,
+        mapping,
+        path.name,
+        limit=limit,
+        apply_spend_only=apply_spend_only,
+        drop_venmo_paybacks=drop_venmo_paybacks,
+    )
+
+
+# Header fingerprints for the bank exports this app reads with no setup.
+# Account labels are filled in later; ``card`` here is only a placeholder.
+_BUILTIN_PROFILES: dict[str, tuple[str, FileMapping]] = {
+    "capital_one": (
+        "Capital One",
+        FileMapping(
+            card="Capital One",
+            amount_mode="debit_credit",
+            columns={
+                "transaction_date": "Transaction Date",
+                "posted_date": "Posted Date",
+                "description": "Description",
+                "amount": None,
+                "debit": "Debit",
+                "credit": "Credit",
+                "category": "Category",
+                "card_last4": "Card No.",
+            },
+            spend_only=True,
+        ),
+    ),
+    "discover": (
+        "Discover",
+        FileMapping(
+            card="Discover",
+            amount_mode="single",
+            columns={
+                "transaction_date": "Trans. Date",
+                "posted_date": "Post Date",
+                "description": "Description",
+                "amount": "Amount",
+                "debit": None,
+                "credit": None,
+                "category": "Category",
+                "card_last4": None,
+            },
+            spend_only=True,
+        ),
+    ),
+    "amex": (
+        "Amex",
+        FileMapping(
+            card="Amex",
+            amount_mode="single",
+            columns={
+                "transaction_date": "Date",
+                "posted_date": None,
+                "description": "Description",
+                "amount": "Amount",
+                "debit": None,
+                "credit": None,
+                "category": "Category",
+                "card_last4": None,
+            },
+            spend_only=True,
+        ),
+    ),
+}
+
+
+@dataclass
+class FileImportReport:
+    name: str
+    status: str  # recognized, unrecognized, empty, error
+    accounts: list[str]
+    rows_kept: int
+    headers: list[str]
+    message: str = ""
+    manual: bool = False
+
+
+@dataclass
+class ImportResult:
+    transactions: list[Transaction]
+    reports: list[FileImportReport]
+    stats: dict[str, int]
+
+
+def _match_builtin_profile(headers: list[str]) -> tuple[str, FileMapping] | None:
+    try:
+        fmt = detect_format(headers)
+    except ValueError:
+        return None
+    profile = _BUILTIN_PROFILES.get(fmt)
+    if profile is None or not mapping_is_complete(profile[1]):
+        return None
+    return profile
+
+
+def _label_rows(
+    rows: list[Transaction],
+    *,
+    filename: str,
+    issuer: str,
+    last4_names: dict[str, str],
+) -> list[Transaction]:
+    """Pick an account name.
+
+    A card name in the filename wins. Otherwise reuse that name for any other
+    file that carries the same last 4, so an unnamed export of a card you also
+    uploaded by name does not show up as a second account. Otherwise fall
+    back to the issuer plus last 4, then the issuer alone.
+    """
+    inferred = infer_card_from_filename(Path(filename))
+    labeled: list[Transaction] = []
+    for row in rows:
+        last4 = (row.card_last4 or "").strip()
+        if inferred:
+            card = inferred
+        elif last4 and last4 in last4_names:
+            card = last4_names[last4]
+        elif last4:
+            card = f"{issuer} · {last4}"
+        else:
+            card = issuer
+        labeled.append(replace(row, card=card))
+    return labeled
+
+
+def import_statement_files(
+    files: list[tuple[str, bytes]],
+    overrides: dict[str, FileMapping] | None = None,
+) -> ImportResult:
+    """Parse uploaded statement CSVs. Nothing is written to disk.
+
+    Recognized Capital One, Discover, and Amex exports are parsed immediately.
+    ``overrides`` supplies a column mapping for files the built-in profiles miss.
+    The personal Venmo payback exclusion is not applied.
+    """
+    overrides = overrides or {}
+    reports: list[FileImportReport] = []
+    auto_parsed: list[tuple[str, str, list[Transaction]]] = []
+    manual_rows: list[Transaction] = []
+
+    for name, data in files:
+        try:
+            text = decode_csv_bytes(data)
+            headers, dicts = read_statement_dicts(text)
+        except Exception as exc:  # noqa: BLE001
+            reports.append(
+                FileImportReport(
+                    name=name,
+                    status="error",
+                    accounts=[],
+                    rows_kept=0,
+                    headers=[],
+                    message=str(exc),
+                )
+            )
+            continue
+
+        nonempty = [
+            row
+            for row in dicts
+            if any((v or "").strip() for v in row.values() if isinstance(v, str) or v)
+        ]
+        if not nonempty:
+            reports.append(
+                FileImportReport(
+                    name=name,
+                    status="empty",
+                    accounts=[],
+                    rows_kept=0,
+                    headers=headers,
+                    message="No transactions in this file.",
+                )
+            )
+            continue
+
+        override = overrides.get(name)
+        if override is not None and mapping_is_complete(override):
+            parsed, _stats = parse_dicts_with_mapping(
+                nonempty,
+                override,
+                name,
+                drop_venmo_paybacks=False,
+            )
+            account = (override.card or "").strip() or "Account"
+            parsed = [replace(row, card=account) for row in parsed]
+            manual_rows.extend(parsed)
+            reports.append(
+                FileImportReport(
+                    name=name,
+                    status="recognized",
+                    accounts=[account],
+                    rows_kept=len(parsed),
+                    headers=headers,
+                    manual=True,
+                )
+            )
+            continue
+
+        profile = _match_builtin_profile(headers)
+        if profile is None:
+            reports.append(
+                FileImportReport(
+                    name=name,
+                    status="unrecognized",
+                    accounts=[],
+                    rows_kept=0,
+                    headers=headers,
+                    message="This file is not a Capital One, Discover, or Amex export.",
+                )
+            )
+            continue
+
+        issuer, mapping = profile
+        parsed, _stats = parse_dicts_with_mapping(
+            nonempty,
+            mapping,
+            name,
+            drop_venmo_paybacks=False,
+        )
+        auto_parsed.append((name, issuer, parsed))
+
+    last4_names: dict[str, str] = {}
+    for filename, _issuer, parsed in auto_parsed:
+        inferred = infer_card_from_filename(Path(filename))
+        if not inferred:
+            continue
+        for row in parsed:
+            last4 = (row.card_last4 or "").strip()
+            if last4 and last4 not in last4_names:
+                last4_names[last4] = inferred
+
+    labeled_by_file: dict[str, list[Transaction]] = {}
+    for filename, issuer, parsed in auto_parsed:
+        labeled = _label_rows(
+            parsed,
+            filename=filename,
+            issuer=issuer,
+            last4_names=last4_names,
+        )
+        labeled_by_file[filename] = labeled
+        reports.append(
+            FileImportReport(
+                name=filename,
+                status="recognized",
+                accounts=sorted({row.card for row in labeled}) or [issuer],
+                rows_kept=len(labeled),
+                headers=[],
+            )
+        )
+
+    # Reports were appended file-by-file for errors, then auto files at the end.
+    # Restore upload order.
+    order = {name: i for i, (name, _data) in enumerate(files)}
+    reports.sort(key=lambda report: order.get(report.name, len(order)))
+
+    all_rows: list[Transaction] = []
+    for parsed in labeled_by_file.values():
+        all_rows.extend(parsed)
+    all_rows.extend(manual_rows)
+    before = len(all_rows)
+    deduped = dedupe_transactions(all_rows)
+    stats = {
+        "files": len(files),
+        "recognized": sum(1 for report in reports if report.status == "recognized"),
+        "unrecognized": sum(1 for report in reports if report.status == "unrecognized"),
+        "empty": sum(1 for report in reports if report.status == "empty"),
+        "errors": sum(1 for report in reports if report.status == "error"),
+        "rows_kept": before,
+        "duplicates_removed": before - len(deduped),
+        "final": len(deduped),
+    }
+    return ImportResult(transactions=deduped, reports=reports, stats=stats)
 
 
 def _row_to_transaction(
