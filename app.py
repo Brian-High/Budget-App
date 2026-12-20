@@ -16,11 +16,11 @@ from pathlib import Path
 
 import streamlit as st
 
-from combine_statements import infer_card_from_filename
 from date_ranges import DateRange, resolve_date_range, resolve_preset
 from import_mapping import (
     NONE_LABEL,
     FileMapping,
+    account_name_from_filename,
     import_statement_files,
     mapping_is_complete,
     suggest_columns,
@@ -187,23 +187,33 @@ def _remember_uploads(uploaded) -> None:
     }
 
 
-def _mapping_editor(name: str, headers: list[str]) -> None:
-    """Column mapping for one file the built-in bank profiles did not recognize."""
-    suggested_mode, suggested_cols = suggest_columns(headers)
+def _mapping_editor(
+    name: str,
+    headers: list[str],
+    suggested: FileMapping | None = None,
+) -> None:
+    """Ask which column is the date, the description, and the amount."""
+    if suggested is None:
+        suggested_mode, suggested_cols = suggest_columns(headers)
+        suggested = FileMapping(
+            card=account_name_from_filename(name) or "",
+            amount_mode=suggested_mode,
+            columns=suggested_cols,
+            spend_only=True,
+        )
     existing: FileMapping | None = (st.session_state.get("manual_maps") or {}).get(name)
+    base = existing or suggested
     amount_mode = st.radio(
         "Amount mode",
         options=["single", "debit_credit"],
         format_func=lambda mode: (
             "Single amount column" if mode == "single" else "Debit + Credit columns"
         ),
-        index=0
-        if (existing.amount_mode if existing else suggested_mode) == "single"
-        else 1,
+        index=0 if base.amount_mode == "single" else 1,
         horizontal=True,
         key=f"man_mode_{name}",
     )
-    current_cols = existing.columns if existing else suggested_cols
+    current_cols = base.columns
     col_l, col_r = st.columns(2)
     with col_l:
         transaction_date = _pick(
@@ -253,20 +263,20 @@ def _mapping_editor(name: str, headers: list[str]) -> None:
             current_cols.get("card_last4"),
             f"man_l4_{name}",
         )
-    inferred = infer_card_from_filename(Path(name)) or ""
+    account_default = (base.card or "").strip() or account_name_from_filename(name) or "Account"
     account = st.text_input(
         "Account name",
-        value=(existing.card if existing else inferred or "Account"),
+        value=account_default,
         key=f"man_acct_{name}",
     )
     spend_only = st.checkbox(
         "Spend only (drop amount ≤ 0)",
-        value=existing.spend_only if existing else True,
+        value=base.spend_only,
         key=f"man_spend_{name}",
     )
     invert_amount = st.checkbox(
-        "Invert amount sign (money you send is negative in the file)",
-        value=existing.invert_amount if existing else False,
+        "Invert amount sign (purchases are negative in the file)",
+        value=base.invert_amount,
         key=f"man_inv_{name}",
     )
     draft = FileMapping(
@@ -308,7 +318,7 @@ def page_statements() -> None:
         type=["csv"],
         accept_multiple_files=True,
         key=f"statement_upload_{nonce}",
-        help="Select every CSV in the folder. Capital One, Discover, and Amex exports are read automatically.",
+        help="Select every CSV in the folder. Columns are guessed. You'll be asked only if a date, description, or amount can't be found.",
     )
     if uploaded:
         _remember_uploads(uploaded)
@@ -349,21 +359,23 @@ def page_statements() -> None:
                     "file": report.name,
                     "account": ", ".join(report.accounts) or "—",
                     "rows": report.rows_kept,
+                    "columns": report.columns_used,
                 }
                 for report in recognized
             ],
             use_container_width=True,
             hide_index=True,
         )
-        for report in recognized:
-            if report.manual and st.button(
-                f"Edit columns for {report.name}",
-                key=f"remap_{report.name}",
-            ):
-                manual = dict(st.session_state.get("manual_maps") or {})
-                manual.pop(report.name, None)
-                st.session_state["manual_maps"] = manual
-                st.rerun()
+        st.caption("Columns were guessed. Change them below if a file looks wrong.")
+        edit_names = [report.name for report in recognized]
+        editing = st.selectbox(
+            "Edit columns",
+            options=["—"] + edit_names,
+            key="edit_choice",
+        )
+        if editing != "—":
+            chosen = next(report for report in recognized if report.name == editing)
+            _mapping_editor(chosen.name, chosen.headers, chosen.mapping)
         st.info("Open **By card** or **By category** to see the charts.")
 
     empty = [report for report in result.reports if report.status == "empty"]
@@ -387,7 +399,7 @@ def page_statements() -> None:
             st.caption(report.message)
             if report.headers:
                 st.caption("Columns: " + " · ".join(report.headers))
-                _mapping_editor(report.name, report.headers)
+                _mapping_editor(report.name, report.headers, report.mapping)
 
 
 def tab_by_card(filters: dict) -> None:

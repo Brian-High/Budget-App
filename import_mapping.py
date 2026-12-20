@@ -17,7 +17,6 @@ from typing import Any
 from combine_statements import (
     Transaction,
     dedupe_transactions,
-    detect_format,
     format_amount,
     infer_card_from_filename,
     parse_date,
@@ -302,22 +301,64 @@ def decode_csv_bytes(data: bytes) -> str:
     return data.decode("latin-1")
 
 
+def _csv_delimiter(text: str) -> str:
+    """Comma, unless the top of the file clearly uses semicolons."""
+    sample = "\n".join(text.splitlines()[:40])
+    if sample.count(";") > sample.count(","):
+        return ";"
+    return ","
+
+
+def _looks_like_header(cells: list[str]) -> bool:
+    """True when this row is column names, not a title or a transaction."""
+    lows = [c.lower().strip() for c in cells if c and c.strip()]
+    if len(lows) < 2:
+        return False
+    has_date = any("date" in low or low in {"posted", "posting"} for low in lows)
+    has_amount = any(
+        "balance" not in low
+        and "due" not in low
+        and any(
+            token in low
+            for token in ("amount", "debit", "credit", "withdrawal", "deposit", "charge")
+        )
+        for low in lows
+    )
+    return has_date and has_amount
+
+
 def read_statement_dicts(text: str) -> tuple[list[str], list[dict[str, str]]]:
-    """Return (headers, data rows) with header keys stripped."""
-    reader = dict_reader_from_text(text)
-    headers = [
-        h.strip()
-        for h in (reader.fieldnames or [])
-        if h is not None and str(h).strip()
-    ]
+    """Return (headers, data rows).
+
+    Skips a title or blank lines above the real header, and uses ';' when the
+    file is not comma-separated.
+    """
+    delimiter = _csv_delimiter(text)
+    table = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    start = 0
+    while start < len(table) and not any(cell.strip() for cell in table[start] if cell):
+        start += 1
+    if start >= len(table):
+        return [], []
+
+    header_idx = start
+    for index, row in enumerate(table[start : start + 30], start):
+        if _looks_like_header([cell.strip() for cell in row]):
+            header_idx = index
+            break
+
+    header_cells = [cell.strip() for cell in table[header_idx]]
+    headers = [cell for cell in header_cells if cell]
     rows: list[dict[str, str]] = []
-    for raw in reader:
-        normalized = {
-            (k.strip() if isinstance(k, str) else k): v
-            for k, v in raw.items()
-            if k is not None
-        }
-        rows.append(normalized)
+    for raw in table[header_idx + 1 :]:
+        if not any(cell.strip() for cell in raw if cell):
+            continue
+        item: dict[str, str] = {}
+        for index, header in enumerate(header_cells):
+            if not header:
+                continue
+            item[header] = raw[index] if index < len(raw) else ""
+        rows.append(item)
     return headers, rows
 
 
@@ -355,70 +396,119 @@ def list_statement_files(directory: Path) -> list[FileInfo]:
     return out
 
 
+def _header_pairs(headers: list[str]) -> list[tuple[str, str]]:
+    return [(h, h.lower().strip()) for h in headers if h and str(h).strip()]
+
+
+def _first_header(pairs: list[tuple[str, str]], pred) -> str | None:
+    for header, low in pairs:
+        if pred(low):
+            return header
+    return None
+
+
+def _is_transaction_date(low: str) -> bool:
+    if "balance" in low or "due" in low or "post" in low:
+        return False
+    if ("trans" in low and "date" in low) or "booking" in low:
+        return True
+    if low in {"date", "purchase date", "transaction date", "trans date", "trans. date"}:
+        return True
+    return low.endswith(" date")
+
+
+def _is_posted_date(low: str) -> bool:
+    if low in {"posted", "post date", "posted date", "posting date"}:
+        return True
+    return "post" in low and "date" in low
+
+
+def _find_amount_pair(pairs: list[tuple[str, str]]) -> tuple[str | None, str | None]:
+    """Return (spend column, payment column) when the header has a pair."""
+    specs = (
+        ("debit", "credit"),
+        ("withdrawal", "deposit"),
+        ("money out", "money in"),
+    )
+    for spend_word, payment_word in specs:
+        spend = _first_header(
+            pairs,
+            lambda low, word=spend_word: word in low and "balance" not in low,
+        )
+        payment = _first_header(
+            pairs,
+            lambda low, word=payment_word: word in low
+            and "balance" not in low
+            and "credit card" not in low,
+        )
+        if spend and payment:
+            return spend, payment
+    return None, None
+
+
 def suggest_columns(
     headers: list[str],
 ) -> tuple[str, dict[str, str | None]]:
-    """Return (amount_mode, columns) from header heuristics."""
+    """Return (amount_mode, columns) from header words. No bank-specific layout."""
     cols = empty_columns()
-    amount_mode = "single"
-    lower_map = {h: h.lower().strip() for h in headers}
+    pairs = _header_pairs(headers)
 
-    def find(*predicates) -> str | None:
-        for h, low in lower_map.items():
-            if all(p(low, h) for p in predicates):
-                return h
-        return None
-
-    debit = find(lambda low, _: "debit" in low)
-    credit = find(
-        lambda low, _: "credit" in low and "credit card" not in low and low != "credits"
-    )
-    if credit is None:
-        credit = find(lambda low, _: low == "credit")
-
-    amount = find(lambda low, _: low == "amount" or low.endswith(" amount"))
-    if amount is None:
-        amount = find(lambda low, _: "amount" in low and "balance" not in low)
-
-    if debit or credit:
+    spend_col, payment_col = _find_amount_pair(pairs)
+    if spend_col or payment_col:
         amount_mode = "debit_credit"
-        cols["debit"] = debit
-        cols["credit"] = credit
-        cols["amount"] = None
+        cols["debit"] = spend_col
+        cols["credit"] = payment_col
     else:
+        amount_mode = "single"
+        amount = _first_header(
+            pairs, lambda low: "balance" not in low and re.search(r"\bamount\b", low) is not None
+        )
+        if amount is None:
+            amount = _first_header(
+                pairs,
+                lambda low: "balance" not in low
+                and "due" not in low
+                and re.search(r"\bcharges?\b", low) is not None,
+            )
         cols["amount"] = amount
-        cols["debit"] = None
-        cols["credit"] = None
 
-    trans = find(
-        lambda low, _: ("trans" in low and "date" in low)
-        or low in ("transaction date", "trans. date", "trans date")
-    )
-    posted = find(
-        lambda low, _: ("post" in low and "date" in low)
-        or low in ("posted date", "post date")
-    )
+    trans = _first_header(pairs, _is_transaction_date)
+    posted = _first_header(pairs, _is_posted_date)
     if trans is None:
-        trans = find(lambda low, _: low == "date")
+        trans = posted
+        posted = None
+    elif trans == posted:
+        posted = None
     cols["transaction_date"] = trans
     cols["posted_date"] = posted
 
-    cols["description"] = find(
-        lambda low, _: any(
-            k in low
-            for k in (
-                "description",
-                "merchant",
-                "memo",
-                "payee",
-                "appears on your statement",
-            )
-        )
+    description_tests = (
+        lambda low: "description" in low,
+        lambda low: "merchant" in low,
+        lambda low: "memo" in low or "payee" in low,
+        lambda low: "narrative" in low,
+        lambda low: "appears on your statement" in low,
+        lambda low: low == "details",
+        lambda low: (low == "name" or low.endswith(" name"))
+        and "cardholder" not in low
+        and "account" not in low,
     )
-    cols["category"] = find(lambda low, _: "categor" in low)
-    cols["card_last4"] = find(
-        lambda low, _: "card" in low
-        and any(k in low for k in ("no", "number", "last", "num"))
+    for test in description_tests:
+        found = _first_header(pairs, test)
+        if found:
+            cols["description"] = found
+            break
+
+    cols["category"] = _first_header(pairs, lambda low: "categor" in low)
+    cols["card_last4"] = _first_header(
+        pairs,
+        lambda low: "account number" in low
+        or "card no" in low
+        or "card number" in low
+        or (
+            "card" in low
+            and any(token in low for token in ("no", "number", "last", "num"))
+        ),
     )
     return amount_mode, cols
 
@@ -650,64 +740,142 @@ def parse_file_with_mapping(
     )
 
 
-# Header fingerprints for the bank exports this app reads with no setup.
-# Account labels are filled in later; ``card`` here is only a placeholder.
-_BUILTIN_PROFILES: dict[str, tuple[str, FileMapping]] = {
-    "capital_one": (
-        "Capital One",
-        FileMapping(
-            card="Capital One",
-            amount_mode="debit_credit",
-            columns={
-                "transaction_date": "Transaction Date",
-                "posted_date": "Posted Date",
-                "description": "Description",
-                "amount": None,
-                "debit": "Debit",
-                "credit": "Credit",
-                "category": "Category",
-                "card_last4": "Card No.",
-            },
-            spend_only=True,
-        ),
-    ),
-    "discover": (
-        "Discover",
-        FileMapping(
-            card="Discover",
-            amount_mode="single",
-            columns={
-                "transaction_date": "Trans. Date",
-                "posted_date": "Post Date",
-                "description": "Description",
-                "amount": "Amount",
-                "debit": None,
-                "credit": None,
-                "category": "Category",
-                "card_last4": None,
-            },
-            spend_only=True,
-        ),
-    ),
-    "amex": (
-        "Amex",
-        FileMapping(
-            card="Amex",
-            amount_mode="single",
-            columns={
-                "transaction_date": "Date",
-                "posted_date": None,
-                "description": "Description",
-                "amount": "Amount",
-                "debit": None,
-                "credit": None,
-                "category": "Category",
-                "card_last4": None,
-            },
-            spend_only=True,
-        ),
-    ),
+_FILENAME_NOISE = {
+    "export",
+    "exports",
+    "transaction",
+    "transactions",
+    "statement",
+    "statements",
+    "download",
+    "activity",
+    "recent",
+    "last",
+    "month",
+    "months",
+    "csv",
+    "ofx",
+    "qfx",
 }
+
+
+def account_name_from_filename(filename: str) -> str | None:
+    """Turn ``2024 08-12 Journey.csv`` into ``Journey``.
+
+    Dates and generic words (export, statement, download) are dropped. Returns
+    None when nothing specific is left.
+    """
+    text = re.sub(r"[_\-]+", " ", Path(filename).stem)
+    text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+    text = re.sub(r"([A-Za-z])(\d)", r"\1 \2", text)
+    text = re.sub(r"(\d)([A-Za-z])", r"\1 \2", text)
+    text = re.sub(r"\b20\d{2}(?:\d{4})?\b", " ", text)
+    text = re.sub(r"\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b", " ", text)
+    words = []
+    for word in text.split():
+        if word.isdigit() or word.lower() in _FILENAME_NOISE:
+            continue
+        words.append(word)
+    if not words:
+        return None
+    name = " ".join(words)
+    return name.title() if name.islower() else name
+
+
+def describe_columns(mapping: FileMapping) -> str:
+    """Short 'Header → role' list for the statements page."""
+    labels = (
+        ("transaction_date", "date"),
+        ("posted_date", "posted"),
+        ("description", "description"),
+        ("amount", "amount"),
+        ("debit", "debit"),
+        ("credit", "credit"),
+        ("category", "category"),
+        ("card_last4", "last 4"),
+    )
+    parts = [
+        f"{mapping.columns[key]} → {label}"
+        for key, label in labels
+        if mapping.columns.get(key)
+    ]
+    if mapping.invert_amount:
+        parts.append("sign flipped")
+    return ", ".join(parts)
+
+
+def _guess_mapping(headers: list[str], filename: str) -> FileMapping:
+    amount_mode, columns = suggest_columns(headers)
+    return FileMapping(
+        card=account_name_from_filename(filename) or "",
+        amount_mode=amount_mode,
+        columns=columns,
+        spend_only=True,
+        invert_amount=False,
+    )
+
+
+_CREDIT_TYPE_WORDS = ("credit", "payment", "refund", "deposit", "return")
+
+
+def _type_column(headers: list[str]) -> str | None:
+    for header in headers:
+        low = header.lower().strip()
+        if low in {"type", "transaction type"}:
+            return header
+    return None
+
+
+def _negate_unsigned_credits(
+    rows: list[dict[str, str]],
+    headers: list[str],
+    amount_col: str | None,
+) -> list[dict[str, str]]:
+    """Flip payment rows when every amount is positive and a Type column says so.
+
+    Banks that already store purchases as negative are left alone.
+    """
+    if not amount_col:
+        return rows
+    type_col = _type_column(headers)
+    if type_col is None:
+        return rows
+    amounts = [
+        parsed
+        for row in rows
+        if (parsed := parse_money(_col(row, amount_col))) is not None
+    ]
+    if not amounts or any(amount < 0 for amount in amounts):
+        return rows
+    types = {(row.get(type_col) or "").strip().lower() for row in rows}
+    has_credit = any(any(word in value for word in _CREDIT_TYPE_WORDS) for value in types)
+    has_spend = any(
+        value and not any(word in value for word in _CREDIT_TYPE_WORDS) for value in types
+    )
+    if not has_credit or not has_spend:
+        return rows
+    adjusted: list[dict[str, str]] = []
+    for row in rows:
+        value = (row.get(type_col) or "").lower()
+        if any(word in value for word in _CREDIT_TYPE_WORDS):
+            amount = parse_money(_col(row, amount_col))
+            if amount is not None and amount > 0:
+                row = dict(row)
+                row[amount_col] = format_amount(-amount)
+        adjusted.append(row)
+    return adjusted
+
+
+def _mostly_negative(rows: list[Transaction]) -> bool:
+    """True when purchases are stored as negatives.
+
+    Compare row counts, not dollars. A credit-card payment is one large
+    negative row, so dollar totals are a coin flip even when purchases are
+    the positive rows.
+    """
+    positive = sum(1 for row in rows if float(row.amount) > 0)
+    negative = sum(1 for row in rows if float(row.amount) < 0)
+    return negative > positive
 
 
 @dataclass
@@ -719,6 +887,8 @@ class FileImportReport:
     headers: list[str]
     message: str = ""
     manual: bool = False
+    columns_used: str = ""
+    mapping: FileMapping | None = None
 
 
 @dataclass
@@ -728,45 +898,61 @@ class ImportResult:
     stats: dict[str, int]
 
 
-def _match_builtin_profile(headers: list[str]) -> tuple[str, FileMapping] | None:
-    try:
-        fmt = detect_format(headers)
-    except ValueError:
-        return None
-    profile = _BUILTIN_PROFILES.get(fmt)
-    if profile is None or not mapping_is_complete(profile[1]):
-        return None
-    return profile
-
-
 def _label_rows(
     rows: list[Transaction],
     *,
     filename: str,
-    issuer: str,
     last4_names: dict[str, str],
 ) -> list[Transaction]:
-    """Pick an account name.
+    """Pick an account name from the filename, else the last 4.
 
-    A card name in the filename wins. Otherwise reuse that name for any other
-    file that carries the same last 4, so an unnamed export of a card you also
-    uploaded by name does not show up as a second account. Otherwise fall
-    back to the issuer plus last 4, then the issuer alone.
+    A file with no name of its own reuses the name already learned for that
+    same last 4, so an unnamed download does not become a second account.
     """
-    inferred = infer_card_from_filename(Path(filename))
+    named = account_name_from_filename(filename)
     labeled: list[Transaction] = []
     for row in rows:
         last4 = (row.card_last4 or "").strip()
-        if inferred:
-            card = inferred
+        if named:
+            card = named
         elif last4 and last4 in last4_names:
             card = last4_names[last4]
         elif last4:
-            card = f"{issuer} · {last4}"
+            card = last4
         else:
-            card = issuer
+            card = "Account"
         labeled.append(replace(row, card=card))
     return labeled
+
+
+def _parse_guess(
+    rows: list[dict[str, str]],
+    headers: list[str],
+    mapping: FileMapping,
+    source_file: str,
+) -> tuple[list[Transaction], FileMapping]:
+    """Parse with the guessed columns, flipping the sign when purchases are negative."""
+    prepared = rows
+    if mapping.amount_mode == "single":
+        prepared = _negate_unsigned_credits(rows, headers, mapping.columns.get("amount"))
+    parsed, _stats = parse_dicts_with_mapping(
+        prepared,
+        mapping,
+        source_file,
+        apply_spend_only=False,
+        drop_venmo_paybacks=False,
+    )
+    if mapping.amount_mode == "single" and _mostly_negative(parsed):
+        mapping = replace(mapping, invert_amount=True)
+        parsed, _stats = parse_dicts_with_mapping(
+            prepared,
+            mapping,
+            source_file,
+            apply_spend_only=False,
+            drop_venmo_paybacks=False,
+        )
+    kept = [row for row in parsed if float(row.amount) > 0]
+    return kept, mapping
 
 
 def import_statement_files(
@@ -775,13 +961,12 @@ def import_statement_files(
 ) -> ImportResult:
     """Parse uploaded statement CSVs. Nothing is written to disk.
 
-    Recognized Capital One, Discover, and Amex exports are parsed immediately.
-    ``overrides`` supplies a column mapping for files the built-in profiles miss.
-    The personal Venmo payback exclusion is not applied.
+    Columns are guessed from the header. ``overrides`` is a visitor's answer
+    from the column dialog. The personal Venmo payback exclusion is not applied.
     """
     overrides = overrides or {}
     reports: list[FileImportReport] = []
-    auto_parsed: list[tuple[str, str, list[Transaction]]] = []
+    auto_parsed: list[tuple[str, list[Transaction], FileMapping, list[str]]] = []
     manual_rows: list[Transaction] = []
 
     for name, data in files:
@@ -837,13 +1022,16 @@ def import_statement_files(
                     accounts=[account],
                     rows_kept=len(parsed),
                     headers=headers,
+                    message="",
                     manual=True,
+                    columns_used=describe_columns(override),
+                    mapping=override,
                 )
             )
             continue
 
-        profile = _match_builtin_profile(headers)
-        if profile is None:
+        guess = _guess_mapping(headers, name)
+        if not mapping_is_complete(guess):
             reports.append(
                 FileImportReport(
                     name=name,
@@ -851,52 +1039,58 @@ def import_statement_files(
                     accounts=[],
                     rows_kept=0,
                     headers=headers,
-                    message="This file is not a Capital One, Discover, or Amex export.",
+                    message="Choose which column is the date, the description, and the amount.",
+                    columns_used=describe_columns(guess),
+                    mapping=guess,
                 )
             )
             continue
 
-        issuer, mapping = profile
-        parsed, _stats = parse_dicts_with_mapping(
-            nonempty,
-            mapping,
-            name,
-            drop_venmo_paybacks=False,
-        )
-        auto_parsed.append((name, issuer, parsed))
+        kept, guess = _parse_guess(nonempty, headers, guess, name)
+        if not kept:
+            reports.append(
+                FileImportReport(
+                    name=name,
+                    status="unrecognized",
+                    accounts=[],
+                    rows_kept=0,
+                    headers=headers,
+                    message="No spending was found with this guess. Choose the date, description, and amount columns.",
+                    columns_used=describe_columns(guess),
+                    mapping=guess,
+                )
+            )
+            continue
+        auto_parsed.append((name, kept, guess, headers))
 
     last4_names: dict[str, str] = {}
-    for filename, _issuer, parsed in auto_parsed:
-        inferred = infer_card_from_filename(Path(filename))
-        if not inferred:
+    for filename, parsed, _guess, _headers in auto_parsed:
+        named = account_name_from_filename(filename)
+        if not named:
             continue
         for row in parsed:
             last4 = (row.card_last4 or "").strip()
             if last4 and last4 not in last4_names:
-                last4_names[last4] = inferred
+                last4_names[last4] = named
 
     labeled_by_file: dict[str, list[Transaction]] = {}
-    for filename, issuer, parsed in auto_parsed:
-        labeled = _label_rows(
-            parsed,
-            filename=filename,
-            issuer=issuer,
-            last4_names=last4_names,
-        )
+    for filename, parsed, guess, file_headers in auto_parsed:
+        labeled = _label_rows(parsed, filename=filename, last4_names=last4_names)
         labeled_by_file[filename] = labeled
         reports.append(
             FileImportReport(
                 name=filename,
                 status="recognized",
-                accounts=sorted({row.card for row in labeled}) or [issuer],
+                accounts=sorted({row.card for row in labeled}),
                 rows_kept=len(labeled),
-                headers=[],
+                headers=file_headers,
+                columns_used=describe_columns(guess),
+                mapping=guess,
             )
         )
 
-    # Reports were appended file-by-file for errors, then auto files at the end.
-    # Restore upload order.
-    order = {name: i for i, (name, _data) in enumerate(files)}
+    # Reports were appended as each file was read, then guessed files at the end.
+    order = {file_name: index for index, (file_name, _data) in enumerate(files)}
     reports.sort(key=lambda report: order.get(report.name, len(order)))
 
     all_rows: list[Transaction] = []
