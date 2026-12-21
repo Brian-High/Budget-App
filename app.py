@@ -171,8 +171,7 @@ def _pick(label: str, headers: list[str], current: str | None, key: str) -> str 
     return None if choice == NONE_LABEL else choice
 
 
-def _remember_uploads(uploaded) -> bool:
-    """Store the uploader's files. Returns True only when the bytes changed."""
+def _records_from_upload(uploaded) -> list[dict]:
     seen: dict[str, int] = {}
     records = []
     for item in uploaded:
@@ -184,7 +183,30 @@ def _remember_uploads(uploaded) -> bool:
         else:
             seen[name] = 1
         records.append({"name": name, "data": item.getvalue()})
-    previous = st.session_state.get("statement_files") or []
+    return records
+
+
+def _merge_statement_files(previous: list[dict], incoming: list[dict]) -> list[dict]:
+    """Add new files. A file with the same name replaces that one only."""
+    incoming_by_name = {row["name"]: row for row in incoming}
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for row in previous:
+        name = row["name"]
+        merged.append(incoming_by_name.get(name, row))
+        seen.add(name)
+    for row in incoming:
+        if row["name"] not in seen:
+            merged.append(row)
+            seen.add(row["name"])
+    return merged
+
+
+def _remember_uploads(uploaded) -> bool:
+    """Add the uploader's files to the ones already open. Returns True if anything changed."""
+    incoming = _records_from_upload(uploaded)
+    previous = list(st.session_state.get("statement_files") or [])
+    records = _merge_statement_files(previous, incoming)
     changed = [(row["name"], row["data"]) for row in records] != [
         (row["name"], row["data"]) for row in previous
     ]
@@ -196,6 +218,7 @@ def _remember_uploads(uploaded) -> bool:
     }
     if changed:
         bump_memory_revision(st.session_state)
+        st.session_state["upload_nonce"] = int(st.session_state.get("upload_nonce", 0)) + 1
     return changed
 
 
@@ -405,7 +428,7 @@ def page_upload() -> None:
         accept_multiple_files=True,
         key=f"statement_upload_{nonce}",
         label_visibility="collapsed",
-        help="Select every CSV in the folder. You’ll only be asked if a column can’t be identified.",
+        help="These are added to any statements already open.",
     )
     _memory_problem()
     if uploaded:
@@ -440,6 +463,23 @@ def _forget_saved_statements() -> None:
     st.session_state.pop("memory_error", None)
 
 
+def _add_statements_uploader() -> None:
+    """Add CSVs to the statements already open. Does not replace them."""
+    nonce = st.session_state.get("upload_nonce", 0)
+    with st.expander("Add statements"):
+        st.caption("Added to the ones already open, and kept in this browser.")
+        uploaded = st.file_uploader(
+            "Add statements",
+            type=["csv"],
+            accept_multiple_files=True,
+            key=f"statement_upload_{nonce}",
+            label_visibility="collapsed",
+            help="New files are added. A file with the same name replaces that one.",
+        )
+        if uploaded and _remember_uploads(uploaded):
+            st.rerun()
+
+
 def page_statements() -> None:
     st.header("Statements")
     st.caption(
@@ -450,11 +490,11 @@ def page_statements() -> None:
 
     nonce = st.session_state.get("upload_nonce", 0)
     uploaded = st.file_uploader(
-        "Credit card or debit card statements",
+        "Add statements",
         type=["csv"],
         accept_multiple_files=True,
-        key=f"statement_upload_{nonce}",
-        help="Select every CSV in the folder. You’ll only be asked if a column can’t be identified.",
+        key=f"add_statements_{nonce}",
+        help="New files are added to the ones already saved. A file with the same name replaces that one.",
     )
     if uploaded and _remember_uploads(uploaded):
         st.rerun()
@@ -1083,6 +1123,7 @@ def main() -> None:
         st.button("Fix those files", on_click=_go_to_statements)
 
     _show_data_freshness(rows)
+    _add_statements_uploader()
     if page == "By card":
         st.header("Spending by card")
     elif page == "By category":
