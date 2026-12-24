@@ -9,12 +9,29 @@ import {
   movingAverage,
 } from "./plot_spending.js";
 
-export function plotMonthlyPlotly(months, cardNames, data, { window = 3, title = null } = {}) {
+const GRID = "rgba(255, 255, 255, 0.08)";
+const AXIS_LINE = "rgba(255, 255, 255, 0.14)";
+
+function axis(extra = {}) {
+  return {
+    gridcolor: GRID,
+    zerolinecolor: GRID,
+    gridwidth: 1,
+    zerolinewidth: 1,
+    linecolor: AXIS_LINE,
+    tickcolor: AXIS_LINE,
+    automargin: true,
+    ...extra,
+  };
+}
+
+export function plotMonthlyPlotly(months, cardNames, data, { window = 3, title = null, barmode = "group" } = {}) {
   const totals = monthlyTotals(months, cardNames, data);
   const avg = totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
   const ma = movingAverage(totals, window);
   const xLabels = months.map(monthLabel);
   const monthTotals = Object.fromEntries(months.map((m, i) => [m, totals[i]]));
+  const stacked = barmode === "stack";
 
   if (title == null && months.length) {
     title = `Monthly spending by card (${monthLabel(months[0])} – ${monthLabel(months[months.length - 1])})`;
@@ -85,7 +102,7 @@ export function plotMonthlyPlotly(months, cardNames, data, { window = 3, title =
       x1: 1,
       y0: 0,
       y1: 0,
-      line: { color: "#cbd5e1", width: 1 },
+      line: { color: GRID, width: 1 },
     });
   }
 
@@ -93,23 +110,30 @@ export function plotMonthlyPlotly(months, cardNames, data, { window = 3, title =
   const yMax = Math.max(avg, ...totals, ...maY, 0);
   const layout = {
     title: { text: title, x: 0.01, xanchor: "left", y: 0.98, yanchor: "top" },
-    barmode: "group",
+    barmode: stacked ? "stack" : "group",
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     font: { color: "#e7ecf3" },
     hovermode: "closest",
-    legend: { orientation: "h", yanchor: "bottom", y: 1.08, x: 0, font: { size: 11 } },
-    yaxis: {
+    legend: {
+      orientation: "h",
+      yanchor: "bottom",
+      y: 1.06,
+      x: 0,
+      font: { size: 12 },
+      traceorder: "normal",
+      bgcolor: "rgba(0,0,0,0)",
+    },
+    yaxis: axis({
       title: "Spending ($)",
       tickprefix: "$",
       separatethousands: true,
-      range: [0, yMax * 1.18 || 1],
-      automargin: true,
-    },
-    xaxis: { title: "Month", tickangle: -45, automargin: true },
-    margin: { l: 70, r: 30, t: 110, b: 90 },
+      range: [hasNeg ? undefined : 0, yMax * 1.18 || 1],
+    }),
+    xaxis: axis({ title: "Month", tickangle: -30 }),
+    margin: { l: 70, r: 30, t: 118, b: 90 },
     height: 560,
-    bargap: 0.15,
+    bargap: stacked ? 0.22 : 0.15,
     shapes,
     annotations: [
       {
