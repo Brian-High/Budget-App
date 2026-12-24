@@ -8,6 +8,9 @@ import {
   monthLabel,
 } from "./plot_categories.js";
 
+const GRID = "rgba(255, 255, 255, 0.08)";
+const AXIS_LINE = "rgba(255, 255, 255, 0.14)";
+
 const DARK = {
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "rgba(0,0,0,0)",
@@ -17,6 +20,33 @@ const DARK = {
 
 function money(n) {
   return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
+
+function axis(extra = {}) {
+  return {
+    gridcolor: GRID,
+    zerolinecolor: GRID,
+    gridwidth: 1,
+    zerolinewidth: 1,
+    linecolor: AXIS_LINE,
+    tickcolor: AXIS_LINE,
+    automargin: true,
+    ...extra,
+  };
+}
+
+function categoryLegend() {
+  return {
+    orientation: "h",
+    yanchor: "bottom",
+    y: 1.01,
+    x: 0,
+    font: { size: 12 },
+    traceorder: "normal",
+    tracegroupgap: 10,
+    itemsizing: "constant",
+    bgcolor: "rgba(0,0,0,0)",
+  };
 }
 
 export function plotCategoriesPlotly(
@@ -71,7 +101,7 @@ export function plotCategoriesPlotly(
     },
   ];
 
-  for (const cat of plotCats) {
+  plotCats.forEach((cat, index) => {
     const vals = months.map((m) => monthlyPlot[m][cat] || 0);
     const pcts = months.map((m, i) => {
       const mt = monthTotals[m];
@@ -88,8 +118,9 @@ export function plotCategoriesPlotly(
         `<b>%{x}</b><br>${cat}: $%{y:,.2f}<br>%{customdata[1]:.1f}% of month<extra></extra>`,
       xaxis: "x2",
       yaxis: "y2",
+      legendrank: index + 1,
     });
-  }
+  });
 
   const grand = Object.values(totals).reduce((a, b) => a + b, 0);
   const maxAmount = Math.max(...amounts, 0);
@@ -97,31 +128,29 @@ export function plotCategoriesPlotly(
     ...DARK,
     title: { text: title, x: 0.01, xanchor: "left", y: 0.98, yanchor: "top" },
     barmode: "stack",
-    legend: { orientation: "h", yanchor: "bottom", y: 1.08, x: 0, font: { size: 11 } },
-    height: 860,
-    margin: { l: 120, r: 72, t: 130, b: 88 },
+    legend: categoryLegend(),
+    height: 900,
+    margin: { l: 120, r: 72, t: 128, b: 88 },
     grid: { rows: 2, columns: 1, pattern: "independent" },
-    xaxis: {
+    xaxis: axis({
       title: "Total spending ($)",
       tickprefix: "$",
       domain: [0, 1],
       anchor: "y",
       range: [0, maxAmount * 1.22 || 1],
-      automargin: true,
-    },
-    yaxis: { title: "", domain: [0.58, 1], anchor: "x", automargin: true },
-    xaxis2: { title: "Month", tickangle: -45, domain: [0, 1], anchor: "y2", automargin: true },
-    yaxis2: {
+    }),
+    yaxis: axis({ title: "", domain: [0.62, 0.90], anchor: "x" }),
+    xaxis2: axis({ title: "Month", tickangle: -30, domain: [0, 1], anchor: "y2" }),
+    yaxis2: axis({
       title: "Spending ($)",
       tickprefix: "$",
       separatethousands: true,
-      domain: [0, 0.46],
+      domain: [0, 0.40],
       anchor: "x2",
-      automargin: true,
-    },
+    }),
     annotations: [
-      { text: "Total spend by category", xref: "paper", yref: "paper", x: 0, y: 1.02, showarrow: false, xanchor: "left", font: { size: 13 } },
-      { text: stackTitle, xref: "paper", yref: "paper", x: 0, y: 0.50, showarrow: false, xanchor: "left", font: { size: 13 } },
+      { text: "Total spend by category", xref: "paper", yref: "paper", x: 0, y: 0.955, showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 13 } },
+      { text: stackTitle, xref: "paper", yref: "paper", x: 0, y: 0.455, showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 13 } },
       {
         text: `Total: ${money(grand)} · Categories: ${categories.length} · Months: ${months.length}`,
         xref: "paper",
@@ -187,7 +216,7 @@ export function plotCategoryAveragesPlotly(
     },
   ];
 
-  for (const cat of plotCats) {
+  plotCats.forEach((cat, index) => {
     const vals = months.map((m) => monthlyPlot[m][cat] || 0);
     const avg = barAvgs[cat] || 0;
     traces.push({
@@ -203,44 +232,44 @@ export function plotCategoryAveragesPlotly(
         `<b>%{x}</b><br>${cat}: $%{y:,.2f}<br>Category avg: $%{customdata:,.2f}/mo<extra></extra>`,
       xaxis: "x2",
       yaxis: "y2",
+      legendrank: index + 1,
     });
-  }
+  });
 
   const grandAvg = Object.values(totals).reduce((a, b) => a + b, 0) / nMonths;
   const maxAvg = Math.max(...avgVals, 0);
   const layout = {
     ...DARK,
     title: { text: title, x: 0.01, xanchor: "left", y: 0.98, yanchor: "top" },
-    legend: { orientation: "h", yanchor: "bottom", y: 1.08, x: 0, font: { size: 11 } },
-    height: 860,
-    margin: { l: 120, r: 80, t: 130, b: 88 },
-    xaxis: {
+    legend: categoryLegend(),
+    height: 900,
+    margin: { l: 120, r: 80, t: 128, b: 88 },
+    xaxis: axis({
       title: "Average monthly spending ($)",
       tickprefix: "$",
       domain: [0, 1],
       anchor: "y",
       range: [0, maxAvg * 1.22 || 1],
-      automargin: true,
-    },
-    yaxis: { title: "", domain: [0.58, 1], anchor: "x", automargin: true },
-    xaxis2: { title: "Month", tickangle: -45, domain: [0, 1], anchor: "y2", automargin: true },
-    yaxis2: {
+    }),
+    yaxis: axis({ title: "", domain: [0.62, 0.90], anchor: "x" }),
+    xaxis2: axis({ title: "Month", tickangle: -30, domain: [0, 1], anchor: "y2" }),
+    yaxis2: axis({
       title: "Spending that month ($)",
       tickprefix: "$",
       separatethousands: true,
-      domain: [0, 0.46],
+      domain: [0, 0.40],
       anchor: "x2",
-      automargin: true,
-    },
+    }),
     annotations: [
       {
         text: `Average per month (÷ ${nMonths} months)`,
         xref: "paper",
         yref: "paper",
         x: 0,
-        y: 1.02,
+        y: 0.955,
         showarrow: false,
         xanchor: "left",
+        yanchor: "bottom",
         font: { size: 13 },
       },
       {
@@ -248,9 +277,10 @@ export function plotCategoryAveragesPlotly(
         xref: "paper",
         yref: "paper",
         x: 0,
-        y: 0.50,
+        y: 0.455,
         showarrow: false,
         xanchor: "left",
+        yanchor: "bottom",
         font: { size: 13 },
       },
       {

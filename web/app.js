@@ -52,6 +52,9 @@ const SAMPLE_FILES = [
   "sample/2026 Discover.csv",
   "sample/2026 Amex.csv",
 ];
+const MOBILE_NAV = 860;
+const MOBILE_CHART = 768;
+const GRID = "rgba(255, 255, 255, 0.08)";
 
 const state = {
   showUpload: false,
@@ -75,12 +78,25 @@ const state = {
   avgTopN: 8,
   maWindow: 3,
   editFile: "",
+  filtersOpen: false,
+  addOpen: false,
+  cardBarMode: "auto",
 };
 
 const app = document.getElementById("app");
 
 function money(n) {
   return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
+
+function moneyExact(n) {
+  const value = Number(n);
+  const abs = Math.abs(value).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (value < 0) return `−$${abs}`;
+  return `$${abs}`;
 }
 
 function escapeHtml(value) {
@@ -176,9 +192,21 @@ function latestTransactionDate(rows) {
   return latest;
 }
 
-function formatLongDate(iso) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return `${new Date(y, m - 1, d).toLocaleString("en-US", { month: "long" })} ${d}, ${y}`;
+function isNarrow(limit) {
+  return window.innerWidth < limit;
+}
+
+function filtersAreActive(cards) {
+  const cardsNarrowed =
+    Array.isArray(state.selectedCards) &&
+    cards.length > 0 &&
+    state.selectedCards.length < cards.length;
+  return state.preset !== "all" || cardsNarrowed || state.keepPartial;
+}
+
+function effectiveCardBarMode() {
+  if (state.cardBarMode === "stack" || state.cardBarMode === "group") return state.cardBarMode;
+  return isNarrow(MOBILE_CHART) ? "stack" : "group";
 }
 
 async function persist() {
@@ -223,25 +251,54 @@ function renderTitle() {
 
 function uploadControls(id) {
   return `
-    <div class="drop">
+    <div class="drop" data-drop="${id}">
       <input id="${id}" type="file" accept=".csv,text/csv" multiple>
-      <p class="caption">CSV files stay in this browser. Nothing is uploaded.</p>
+      <label class="drop-label" for="${id}">
+        <strong>Drop CSV statements here</strong>
+        <span>or click to choose files. They stay in this browser.</span>
+      </label>
     </div>
     <div class="file-actions">
-      <button class="ghost" id="try-sample" type="button">Try sample statements</button>
+      <button class="secondary" id="try-sample" type="button">Try sample statements</button>
     </div>`;
 }
 
-function bindUpload(id, after) {
+function bindDropzone(id, after) {
+  const zone = document.querySelector(`[data-drop="${id}"]`);
   const input = document.getElementById(id);
-  if (input) {
-    input.onchange = async () => {
-      if (!input.files?.length) return;
-      const records = await filesFromList(input.files);
-      await rememberUploads(records);
-      await after();
-    };
-  }
+  if (!zone || !input) return;
+  const take = async (fileList) => {
+    if (!fileList?.length) return;
+    const records = await filesFromList(fileList);
+    await rememberUploads(records);
+    await after();
+  };
+  input.onchange = async () => {
+    await take(input.files);
+  };
+  ["dragenter", "dragover"].forEach((evt) => {
+    zone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      zone.classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach((evt) => {
+    zone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      zone.classList.remove("dragover");
+    });
+  });
+  zone.addEventListener("drop", async (e) => {
+    await take(e.dataTransfer?.files);
+  });
+  zone.addEventListener("click", (e) => {
+    if (e.target === input || e.target.closest("label")) return;
+    input.click();
+  });
+}
+
+function bindUpload(id, after) {
+  bindDropzone(id, after);
   const sample = document.getElementById("try-sample");
   if (sample) {
     sample.onclick = async () => {
@@ -294,8 +351,8 @@ function mappingEditorHtml(name, headers, mapping) {
   return `
     <div class="map-editor" data-file="${escapeHtml(name)}">
       <div class="checks">
-        <label><input type="radio" name="mode-${escapeHtml(name)}" value="single" ${mapping.amount_mode === "single" ? "checked" : ""}> Single amount column</label>
-        <label><input type="radio" name="mode-${escapeHtml(name)}" value="debit_credit" ${mapping.amount_mode === "debit_credit" ? "checked" : ""}> Debit + Credit columns</label>
+        <label class="check-row"><input type="radio" name="mode-${escapeHtml(name)}" value="single" ${mapping.amount_mode === "single" ? "checked" : ""}> Single amount column</label>
+        <label class="check-row"><input type="radio" name="mode-${escapeHtml(name)}" value="debit_credit" ${mapping.amount_mode === "debit_credit" ? "checked" : ""}> Debit + Credit columns</label>
       </div>
       <div class="map-grid">
         <div>
@@ -311,8 +368,8 @@ function mappingEditorHtml(name, headers, mapping) {
       </div>
       <label class="field">Account name<input data-card value="${escapeHtml(mapping.card || accountNameFromFilename(name) || "Account")}"></label>
       <div class="checks">
-        <label><input type="checkbox" data-spend ${mapping.spend_only ? "checked" : ""}> Spend only (drop amount ≤ 0)</label>
-        <label><input type="checkbox" data-invert ${mapping.invert_amount ? "checked" : ""}> Invert amount sign (purchases are negative in the file)</label>
+        <label class="check-row"><input type="checkbox" data-spend ${mapping.spend_only ? "checked" : ""}> Spend only (drop amount ≤ 0)</label>
+        <label class="check-row"><input type="checkbox" data-invert ${mapping.invert_amount ? "checked" : ""}> Invert amount sign (purchases are negative in the file)</label>
       </div>
       <button class="primary" data-apply type="button">Use this file</button>
     </div>`;
@@ -363,6 +420,52 @@ function bindEditors() {
   });
 }
 
+function columnPills(columnsUsed) {
+  const parts = String(columnsUsed || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!parts.length) return `<span class="caption">—</span>`;
+  return `<div class="pills">${parts.map((part) => `<span class="pill">${escapeHtml(part)}</span>`).join("")}</div>`;
+}
+
+function statementsReadHtml(recognized) {
+  const table = `
+    <div class="table-wrap statement-table">
+      <table>
+        <thead><tr><th>File</th><th>Account</th><th class="num">Rows</th><th>Columns</th></tr></thead>
+        <tbody>
+          ${recognized
+            .map(
+              (r) => `<tr>
+                <td>${escapeHtml(r.name)}</td>
+                <td>${escapeHtml((r.accounts || []).join(", ") || "—")}</td>
+                <td class="num">${Number(r.rows_kept).toLocaleString("en-US")}</td>
+                <td>${columnPills(r.columns_used)}</td>
+              </tr>`,
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>`;
+  const cards = `
+    <div class="statement-cards">
+      ${recognized
+        .map(
+          (r) => `<article class="statement-card">
+            <header>
+              <div class="filename">${escapeHtml(r.name)}</div>
+              <span class="account-badge">${escapeHtml((r.accounts || []).join(", ") || "—")}</span>
+              <span class="rows">${Number(r.rows_kept).toLocaleString("en-US")} rows</span>
+            </header>
+            ${columnPills(r.columns_used)}
+          </article>`,
+        )
+        .join("")}
+    </div>`;
+  return table + cards;
+}
+
 function renderStatements() {
   parseRows();
   const result = state.importResult;
@@ -385,15 +488,8 @@ function renderStatements() {
       ${stats.duplicates_removed ? ` · ${stats.duplicates_removed.toLocaleString()} overlapping rows removed` : ""}</p>`;
     const recognized = result.reports.filter((r) => r.status === "recognized");
     if (recognized.length) {
-      body += `<table><thead><tr><th>file</th><th>account</th><th>rows</th><th>columns</th></tr></thead><tbody>
-        ${recognized
-          .map(
-            (r) =>
-              `<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml((r.accounts || []).join(", ") || "—")}</td><td>${r.rows_kept}</td><td>${escapeHtml(r.columns_used)}</td></tr>`,
-          )
-          .join("")}
-      </tbody></table>
-      <p class="caption">Columns were guessed. Change one below if a file looks wrong.</p>
+      body += statementsReadHtml(recognized);
+      body += `<p class="caption">Columns were guessed. Change one below if a file looks wrong.</p>
       <label class="field">Edit columns
         <select id="edit-choice">
           <option value="">—</option>
@@ -428,71 +524,102 @@ function renderStatements() {
   return body;
 }
 
-function sidebarHtml(rows) {
+const PAGE_SHORT = {
+  "By category": "Category",
+  "By card": "Card",
+  "Category averages": "Averages",
+  Statements: "Statements",
+};
+
+function navButtons() {
+  return PAGES.map(
+    (page) =>
+      `<button type="button" data-page="${page}" aria-current="${state.page === page ? "page" : "false"}"><span class="label-full">${page}</span><span class="label-short">${PAGE_SHORT[page]}</span></button>`,
+  ).join("");
+}
+
+function filtersHtml(rows, idPrefix) {
   const cards = cardsFromRows(rows);
   if (!state.selectedCards) state.selectedCards = cards;
   const range = currentRange();
   return `
+    ${idPrefix ? "" : "<h3>Chart filters</h3>"}
+    <label class="field">Date range
+      <select id="${idPrefix}preset">${Object.entries(PRESET_LABELS)
+        .map(([k, v]) => `<option value="${k}" ${state.preset === k ? "selected" : ""}>${v}</option>`)
+        .join("")}</select>
+    </label>
+    ${
+      state.preset === "custom"
+        ? `<label class="field">From<input id="${idPrefix}custom-from" type="date" value="${state.customFrom}"></label>
+           <label class="field">To<input id="${idPrefix}custom-to" type="date" value="${state.customTo}"></label>`
+        : ""
+    }
+    <p class="caption">${range.start || range.end ? `Bounds: ${range.start || "…"} → ${range.end || "…"}` : "Bounds: entire dataset"}</p>
+    <h3>Cards</h3>
+    <div class="cards">
+      ${cards
+        .map(
+          (card) =>
+            `<label><input type="checkbox" data-card="${escapeHtml(card)}" ${state.selectedCards.includes(card) ? "checked" : ""}> ${escapeHtml(card)}</label>`,
+        )
+        .join("")}
+    </div>
+    <label class="field check-row"><input id="${idPrefix}keep-partial" type="checkbox" ${state.keepPartial ? "checked" : ""}> Keep partial edge months</label>`;
+}
+
+function sidebarHtml(rows) {
+  return `
     <aside class="sidebar">
       <h2>Budget</h2>
-      <nav class="nav">
-        ${PAGES.map((page) => `<button type="button" data-page="${page}" aria-current="${state.page === page ? "page" : "false"}">${page}</button>`).join("")}
-      </nav>
-      ${
-        state.page === "Statements"
-          ? ""
-          : `<h3>Chart filters</h3>
-            <label class="field">Date range
-              <select id="preset">${Object.entries(PRESET_LABELS)
-                .map(([k, v]) => `<option value="${k}" ${state.preset === k ? "selected" : ""}>${v}</option>`)
-                .join("")}</select>
-            </label>
-            ${
-              state.preset === "custom"
-                ? `<label class="field">From<input id="custom-from" type="date" value="${state.customFrom}"></label>
-                   <label class="field">To<input id="custom-to" type="date" value="${state.customTo}"></label>`
-                : ""
-            }
-            <p class="caption">${range.start || range.end ? `Bounds: ${range.start || "…"} → ${range.end || "…"}` : "Bounds: entire dataset"}</p>
-            <h3>Cards</h3>
-            <div class="cards">
-              ${cards
-                .map(
-                  (card) =>
-                    `<label><input type="checkbox" data-card="${escapeHtml(card)}" ${state.selectedCards.includes(card) ? "checked" : ""}> ${escapeHtml(card)}</label>`,
-                )
-                .join("")}
-            </div>
-            <label class="field"><input id="keep-partial" type="checkbox" ${state.keepPartial ? "checked" : ""}> Keep partial edge months</label>`
-      }
+      <nav class="nav">${navButtons()}</nav>
+      ${state.page === "Statements" ? "" : filtersHtml(rows, "")}
     </aside>`;
 }
 
-function bindSidebar(rows) {
-  document.querySelectorAll("[data-page]").forEach((btn) => {
-    btn.onclick = () => {
-      state.page = btn.dataset.page;
-      render();
-    };
-  });
-  const preset = document.getElementById("preset");
+function topbarHtml(rows) {
+  const cards = cardsFromRows(rows);
+  const showFilters = state.page !== "Statements";
+  const active = showFilters && filtersAreActive(cards);
+  return `
+    <header class="topbar">
+      <div class="topbar-row">
+        <h2>Budget</h2>
+        ${
+          showFilters
+            ? `<button class="ghost compact filters-toggle" id="filters-toggle" type="button" aria-expanded="${state.filtersOpen ? "true" : "false"}">Filters${active ? `<span class="dot" aria-label="Filters active"></span>` : ""}</button>`
+            : ""
+        }
+      </div>
+      <nav class="nav">${navButtons()}</nav>
+    </header>
+    ${
+      showFilters
+        ? `<div class="filters-backdrop ${state.filtersOpen ? "open" : ""}" id="filters-backdrop"></div>
+           <div class="filters-panel ${state.filtersOpen ? "open" : ""}" id="filters-panel">
+             <div class="filters-panel-head">
+               <strong>Chart filters</strong>
+               <button class="ghost compact" id="filters-close" type="button">Done</button>
+             </div>
+             ${filtersHtml(rows, "m-")}
+           </div>`
+        : ""
+    }`;
+}
+
+function bindFilterControls(prefix) {
+  const preset = document.getElementById(`${prefix}preset`);
   if (preset) {
     preset.onchange = () => {
       state.preset = preset.value;
       render();
     };
   }
-  const from = document.getElementById("custom-from");
-  const to = document.getElementById("custom-to");
+  const from = document.getElementById(`${prefix}custom-from`);
+  const to = document.getElementById(`${prefix}custom-to`);
   if (from) from.onchange = () => { state.customFrom = from.value; render(); };
   if (to) to.onchange = () => { state.customTo = to.value; render(); };
-  document.querySelectorAll("[data-card]").forEach((el) => {
-    el.onchange = () => {
-      state.selectedCards = [...document.querySelectorAll("[data-card]:checked")].map((n) => n.dataset.card);
-      render();
-    };
-  });
-  const keep = document.getElementById("keep-partial");
+  const keep = document.getElementById(`${prefix}keep-partial`);
   if (keep) {
     keep.onchange = () => {
       state.keepPartial = keep.checked;
@@ -501,20 +628,202 @@ function bindSidebar(rows) {
   }
 }
 
+function bindSidebar(rows) {
+  document.querySelectorAll("[data-page]").forEach((btn) => {
+    btn.onclick = () => {
+      state.page = btn.dataset.page;
+      state.filtersOpen = false;
+      render();
+    };
+  });
+  bindFilterControls("");
+  bindFilterControls("m-");
+  document.querySelectorAll("[data-card]").forEach((el) => {
+    el.onchange = () => {
+      const boxes = [...document.querySelectorAll(`[data-card="${CSS.escape(el.dataset.card)}"]`)];
+      boxes.forEach((box) => {
+        box.checked = el.checked;
+      });
+      const scope = el.closest(".filters-panel") || el.closest(".sidebar") || document;
+      state.selectedCards = [...scope.querySelectorAll("[data-card]:checked")].map((n) => n.dataset.card);
+      render();
+    };
+  });
+  const toggle = document.getElementById("filters-toggle");
+  const closeFilters = () => {
+    state.filtersOpen = false;
+    render();
+  };
+  if (toggle) {
+    toggle.onclick = () => {
+      state.filtersOpen = !state.filtersOpen;
+      render();
+    };
+  }
+  const backdrop = document.getElementById("filters-backdrop");
+  if (backdrop) backdrop.onclick = closeFilters;
+  const closeBtn = document.getElementById("filters-close");
+  if (closeBtn) closeBtn.onclick = closeFilters;
+}
+
 function metricsHtml(items) {
   return `<div class="metrics">${items
     .map((item) => `<div class="metric"><div class="label">${escapeHtml(item.label)}</div><div class="value">${escapeHtml(item.value)}</div></div>`)
     .join("")}</div>`;
 }
 
+function titleCaseHeader(key) {
+  const labels = {
+    category: "Category",
+    total: "Total",
+    on_chart: "On chart",
+    bank: "Bank",
+    refined: "Refined",
+    delta: "Delta",
+    from: "From",
+    to: "To",
+    count: "Count",
+    dollars: "Dollars",
+    avg_per_month: "Avg / month",
+    period_total: "Period total",
+    card: "Card",
+    file: "File",
+    account: "Account",
+    rows: "Rows",
+    columns: "Columns",
+  };
+  return labels[key] || key.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 function tableHtml(rows, columns) {
   if (!rows.length) return `<p class="caption">None.</p>`;
-  return `<table><thead><tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>
-    ${rows.map((row) => `<tr>${columns.map((c) => `<td>${escapeHtml(row[c])}</td>`).join("")}</tr>`).join("")}
-  </tbody></table>`;
+  const moneyKeys = new Set(["total", "bank", "refined", "delta", "dollars", "avg_per_month", "period_total"]);
+  const numericKeys = new Set([...moneyKeys, "count"]);
+  return `<div class="table-wrap"><table><thead><tr>${columns
+    .map((c) => `<th class="${numericKeys.has(c) ? "num" : ""}">${escapeHtml(titleCaseHeader(c))}</th>`)
+    .join("")}</tr></thead><tbody>
+    ${rows
+      .map(
+        (row) => `<tr>${columns
+          .map((c) => {
+            if (moneyKeys.has(c)) {
+              const n = Number(row[c]);
+              const deltaClass = c === "delta" ? (n > 0 ? " delta-pos" : n < 0 ? " delta-neg" : "") : "";
+              return `<td class="num${deltaClass}">${escapeHtml(moneyExact(n))}</td>`;
+            }
+            if (c === "count") {
+              return `<td class="num">${escapeHtml(Number(row[c]).toLocaleString("en-US"))}</td>`;
+            }
+            return `<td>${escapeHtml(row[c])}</td>`;
+          })
+          .join("")}</tr>`,
+      )
+      .join("")}
+  </tbody></table></div>`;
+}
+
+function chartTitleField(id, value) {
+  return `
+    <label class="field grow chart-title-field">Chart title (optional)<input id="${id}" type="text" value="${escapeHtml(value)}"></label>
+    <details class="title-toggle">
+      <summary>Chart title</summary>
+      <label class="field">Optional title<input id="${id}-mobile" type="text" value="${escapeHtml(value)}"></label>
+    </details>`;
+}
+
+function bindChartTitle(id, setter) {
+  const desktop = document.getElementById(id);
+  const mobile = document.getElementById(`${id}-mobile`);
+  const apply = (el) => {
+    if (!el) return;
+    el.onchange = (e) => {
+      setter(e.target.value);
+      render();
+    };
+  };
+  apply(desktop);
+  apply(mobile);
 }
 
 let lastChartSpec = null;
+
+function muteAxes(layout) {
+  for (const key of Object.keys(layout)) {
+    if (!/^xaxis\d*$|^yaxis\d*$/.test(key) || !layout[key]) continue;
+    layout[key] = {
+      ...layout[key],
+      gridcolor: GRID,
+      zerolinecolor: GRID,
+      gridwidth: 1,
+      zerolinewidth: 1,
+    };
+  }
+}
+
+function conciseMonthLabel(label, labels) {
+  const years = new Set(labels.map((item) => String(item).split(" ")[1]).filter(Boolean));
+  if (years.size === 1) return String(label).split(" ")[0];
+  return label;
+}
+
+function thinMonthTicks(axis, labels) {
+  if (!axis || !labels?.length) return axis;
+  const step = labels.length > 6 ? 2 : 1;
+  const chosen = labels.filter((_, i) => i % step === 0);
+  const last = labels[labels.length - 1];
+  if (chosen[chosen.length - 1] !== last) {
+    if (labels.indexOf(chosen[chosen.length - 1]) === labels.length - 2) {
+      chosen[chosen.length - 1] = last;
+    } else {
+      chosen.push(last);
+    }
+  }
+  return {
+    ...axis,
+    tickmode: "array",
+    tickvals: chosen,
+    ticktext: chosen.map((label) => conciseMonthLabel(label, labels)),
+    tickangle: 0,
+    tickfont: { size: 10 },
+  };
+}
+
+function traceColor(trace) {
+  if (typeof trace.marker?.color === "string") return trace.marker.color;
+  if (Array.isArray(trace.marker?.color) && typeof trace.marker.color[0] === "string") {
+    return trace.marker.color[0];
+  }
+  if (trace.line?.color) return trace.line.color;
+  return "#94a3b8";
+}
+
+function renderMobileLegend(traces) {
+  const host = document.getElementById("chart-legend");
+  if (!host) return;
+  if (!isNarrow(MOBILE_CHART)) {
+    host.innerHTML = "";
+    host.classList.add("hidden");
+    return;
+  }
+  const items = traces.filter((trace) => trace.showlegend !== false && trace.name);
+  host.classList.remove("hidden");
+  host.innerHTML = items
+    .map((trace) => {
+      const color = escapeHtml(traceColor(trace));
+      const swatch = trace.type === "scatter"
+        ? `<i class="legend-line" style="background:${color}"></i>`
+        : `<i style="background:${color}"></i>`;
+      return `<span class="legend-item">${swatch}${escapeHtml(trace.name)}</span>`;
+    })
+    .join("");
+}
+
+function shortenMobileAnnotation(text) {
+  return String(text || "")
+    .replace(/ \(top \d+ \+ Other\)/, "")
+    .replace(" (top series)", "")
+    .replace("Average per month (÷ ", "Avg / month (÷ ");
+}
 
 function drawChart(spec) {
   lastChartSpec = spec;
@@ -526,33 +835,60 @@ function drawChart(spec) {
     margin: { ...(spec.layout.margin || {}) },
     legend: { ...(spec.layout.legend || {}) },
   };
-  if (window.innerWidth < 700) {
+  if (spec.layout.xaxis) layout.xaxis = { ...spec.layout.xaxis };
+  if (spec.layout.yaxis) layout.yaxis = { ...spec.layout.yaxis };
+  if (spec.layout.xaxis2) layout.xaxis2 = { ...spec.layout.xaxis2 };
+  if (spec.layout.yaxis2) layout.yaxis2 = { ...spec.layout.yaxis2 };
+  muteAxes(layout);
+  if (isNarrow(MOBILE_CHART)) {
     traces = spec.traces.map((trace) =>
       trace.text ? { ...trace, textposition: "none", text: undefined } : trace,
     );
     layout.title = { text: "" };
-    layout.legend = {
-      ...layout.legend,
-      orientation: "h",
-      y: -0.28,
-      yanchor: "top",
-      font: { size: 10 },
-    };
-    layout.margin = { t: 36, r: 16, l: 78, b: 150 };
-    layout.height = 920;
-    if (layout.xaxis2) layout.xaxis2 = { ...layout.xaxis2, tickangle: -60, tickfont: { size: 10 } };
+    layout.showlegend = false;
+    layout.margin = { t: layout.yaxis2 ? 28 : 18, r: 12, l: 52, b: 78 };
+    layout.height = layout.yaxis2 ? 860 : 430;
+    const monthLabels =
+      traces.find((trace) => Array.isArray(trace.x) && trace.xaxis === "x2")?.x ||
+      traces.find((trace) => Array.isArray(trace.x) && (trace.type === "bar" || trace.type === "scatter"))?.x;
+    if (layout.xaxis2) layout.xaxis2 = { ...thinMonthTicks(layout.xaxis2, monthLabels), title: "" };
+    else if (layout.xaxis) layout.xaxis = { ...thinMonthTicks(layout.xaxis, monthLabels), title: "" };
+    if (layout.yaxis2) {
+      layout.yaxis = { ...layout.yaxis, domain: [0.60, 0.92] };
+      layout.yaxis2 = { ...layout.yaxis2, domain: [0, 0.42] };
+    }
+    const footnotes = (layout.annotations || []).filter((note) => note.y < 0);
     layout.annotations = (layout.annotations || [])
-      .filter((note) => note.y < 0)
-      .map((note) => ({ ...note, y: -0.18, font: { size: 10, color: "#64748b" } }));
+      .filter((note) => note.y >= 0)
+      .map((note) => {
+        const text = shortenMobileAnnotation(note.text);
+        if (note.y > 0.9) return { ...note, text, y: 0.955, font: { size: 12 } };
+        if (note.y > 0.4 && note.y < 0.55) return { ...note, text, y: 0.475, font: { size: 12 } };
+        return { ...note, text };
+      });
+    layout.margin.b = 52;
+    const footnoteEl = document.getElementById("chart-footnote");
+    if (footnoteEl) footnoteEl.textContent = footnotes.map((note) => note.text).join(" · ");
+  } else {
+    const footnoteEl = document.getElementById("chart-footnote");
+    if (footnoteEl) footnoteEl.textContent = "";
   }
-  window.Plotly.newPlot(el, traces, layout, { responsive: true, displaylogo: false });
+  renderMobileLegend(traces);
+  window.Plotly.newPlot(el, traces, layout, {
+    responsive: true,
+    displaylogo: false,
+    displayModeBar: !isNarrow(MOBILE_CHART),
+  });
 }
 
 let resizeTimer = 0;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (lastChartSpec && document.getElementById("chart")) drawChart(lastChartSpec);
+    if (lastChartSpec && document.getElementById("chart")) {
+      if (state.page === "By card" && state.cardBarMode === "auto") render();
+      else drawChart(lastChartSpec);
+    }
   }, 120);
 });
 
@@ -612,14 +948,16 @@ function categoryPage(rows, filters) {
           <option value="raw" ${mode === "raw" ? "selected" : ""}>Raw bank labels</option>
         </select>
       </label>
-      <label class="field grow">Chart title (optional)<input id="cat-title" type="text" value="${escapeHtml(state.catTitle)}"></label>
+      ${chartTitleField("cat-title", state.catTitle)}
     </div>
-    <p class="caption">Core categories always shown as their own series: ${CORE_CATEGORIES.join(", ")}. Everything else beyond the named-count limit is rolled into Other.</p>
+    <p class="caption help-copy">Core categories always shown as their own series: ${CORE_CATEGORIES.join(", ")}. Everything else beyond the named-count limit is rolled into Other.</p>
+    <div id="chart-legend" class="chart-legend hidden"></div>
+    <div id="chart" class="chart"></div>
+    <p id="chart-footnote" class="chart-footnote"></p>
     <label class="field">Named categories (rest → Other)
       <input id="cat-topn" type="range" min="1" max="${nCats}" value="${Math.min(state.catTopN, nCats)}">
       <span id="cat-topn-val">${Math.min(state.catTopN, nCats)}</span>
     </label>
-    <div id="chart" class="chart"></div>
     ${metricsHtml([
       { label: "Total spend", value: money(grand) },
       { label: "Named / total cats", value: `${named.length} / ${categories.length}` },
@@ -662,7 +1000,7 @@ function categoryPage(rows, filters) {
     </details>`;
   return { html, spec, bind() {
     document.getElementById("cat-mode").onchange = (e) => { state.catMode = e.target.value; render(); };
-    document.getElementById("cat-title").onchange = (e) => { state.catTitle = e.target.value; render(); };
+    bindChartTitle("cat-title", (value) => { state.catTitle = value; });
     document.getElementById("cat-topn").oninput = (e) => {
       state.catTopN = Number(e.target.value);
       document.getElementById("cat-topn-val").textContent = state.catTopN;
@@ -720,14 +1058,16 @@ function averagesPage(rows, filters) {
           <option value="raw" ${mode === "raw" ? "selected" : ""}>Raw bank labels</option>
         </select>
       </label>
-      <label class="field grow">Chart title (optional)<input id="avg-title" type="text" value="${escapeHtml(state.avgTitle)}"></label>
+      ${chartTitleField("avg-title", state.avgTitle)}
     </div>
-    <p class="caption">Average = category total ÷ number of months in the selected date range (months with $0 still count). Core categories always shown: ${CORE_CATEGORIES.join(", ")}.</p>
+    <p class="caption help-copy">Average = category total ÷ number of months in the selected date range (months with $0 still count). Core categories always shown: ${CORE_CATEGORIES.join(", ")}.</p>
+    <div id="chart-legend" class="chart-legend hidden"></div>
+    <div id="chart" class="chart"></div>
+    <p id="chart-footnote" class="chart-footnote"></p>
     <label class="field">Named categories (rest → Other)
       <input id="avg-topn" type="range" min="1" max="${nCats}" value="${Math.min(state.avgTopN, nCats)}">
       <span>${Math.min(state.avgTopN, nCats)}</span>
     </label>
-    <div id="chart" class="chart"></div>
     ${metricsHtml([
       { label: "Total spend", value: money(grand) },
       { label: "Avg / month (all)", value: money(grand / nMonths) },
@@ -756,7 +1096,7 @@ function averagesPage(rows, filters) {
     </details>`;
   return { html, spec, bind() {
     document.getElementById("avg-mode").onchange = (e) => { state.avgMode = e.target.value; render(); };
-    document.getElementById("avg-title").onchange = (e) => { state.avgTitle = e.target.value; render(); };
+    bindChartTitle("avg-title", (value) => { state.avgTitle = value; });
     document.getElementById("avg-topn").onchange = (e) => { state.avgTopN = Number(e.target.value); render(); };
   } };
 }
@@ -780,17 +1120,26 @@ function cardPage(rows, filters) {
       note = `<p class="caption">MA window reduced to ${win} (only ${months.length} month(s)).</p>`;
     }
     const title = state.cardTitle.trim() || (filters.ranged ? `Monthly spending (${filters.dateRange.label})` : null);
-    const spec = plotMonthlyPlotly(months, cardNames, data, { window: win, title });
+    const barmode = effectiveCardBarMode();
+    const spec = plotMonthlyPlotly(months, cardNames, data, { window: win, title, barmode });
     const totals = monthlyTotals(months, cardNames, data);
     const total = totals.reduce((a, b) => a + b, 0);
     const avg = totals.length ? total / totals.length : 0;
     const html = `
       <div class="row">
         <label class="field">MA window (months)<input id="ma-window" type="number" min="1" value="${state.maWindow}"></label>
-        <label class="field grow">Chart title (optional)<input id="card-title" type="text" value="${escapeHtml(state.cardTitle)}"></label>
+        <div class="field">Bar mode
+          <div class="seg" role="group" aria-label="Bar mode">
+            <button type="button" data-barmode="stack" aria-pressed="${barmode === "stack" ? "true" : "false"}">Stacked</button>
+            <button type="button" data-barmode="group" aria-pressed="${barmode === "group" ? "true" : "false"}">Grouped</button>
+          </div>
+        </div>
+        ${chartTitleField("card-title", state.cardTitle)}
       </div>
       ${note}
+      <div id="chart-legend" class="chart-legend hidden"></div>
       <div id="chart" class="chart"></div>
+      <p id="chart-footnote" class="chart-footnote"></p>
       ${metricsHtml([
         { label: "Total spend", value: money(total) },
         { label: "Monthly avg", value: money(avg) },
@@ -809,7 +1158,13 @@ function cardPage(rows, filters) {
       </details>`;
     return { html, spec, bind() {
       document.getElementById("ma-window").onchange = (e) => { state.maWindow = Number(e.target.value) || 3; render(); };
-      document.getElementById("card-title").onchange = (e) => { state.cardTitle = e.target.value; render(); };
+      bindChartTitle("card-title", (value) => { state.cardTitle = value; });
+      document.querySelectorAll("[data-barmode]").forEach((btn) => {
+        btn.onclick = () => {
+          state.cardBarMode = btn.dataset.barmode;
+          render();
+        };
+      });
     } };
   } catch (err) {
     return { html: `<div class="error">${escapeHtml(err.message)}</div>` };
@@ -849,14 +1204,20 @@ function renderApp() {
     main = `
       ${unread.length ? `<div class="warn">Couldn’t read ${escapeHtml(unread.map((r) => r.name).join(", "))}.</div>
         <button class="ghost" id="fix-files" type="button">Fix those files</button>` : ""}
-      ${latest ? `<p class="as-of">Loading data up to ${formatLongDate(latest)}</p>${stale ? `<p class="as-of-stale">More than two months old. Upload a newer statement if you have one.</p>` : ""}` : ""}
-      <details>
-        <summary>Add statements</summary>
+      ${stale ? `<p class="as-of-stale">More than two months old. Upload a newer statement if you have one.</p>` : ""}
+      <div class="page-head">
+        <div>
+          <h1>${heading}</h1>
+          <p class="caption">${rows.length.toLocaleString()} transaction${rows.length === 1 ? "" : "s"} · cards: ${escapeHtml(cards.join(", ") || "—")}</p>
+        </div>
+        <div class="head-actions">
+          <button class="secondary compact" id="add-statements-btn" type="button" aria-expanded="${state.addOpen ? "true" : "false"}"><span class="label-full">Add statements</span><span class="label-short">Add</span></button>
+        </div>
+      </div>
+      <div class="add-drawer ${state.addOpen ? "" : "hidden"}" id="add-drawer">
         <p class="caption">Added to the ones already open, and kept in this browser.</p>
         ${uploadControls("add-more")}
-      </details>
-      <h1>${heading}</h1>
-      <p class="caption">${rows.length.toLocaleString()} transaction${rows.length === 1 ? "" : "s"} · cards: ${escapeHtml(cards.join(", ") || "—")}</p>
+      </div>
     `;
     if (state.page === "By card") page = cardPage(rows, filters);
     else if (state.page === "By category") page = categoryPage(rows, filters);
@@ -864,7 +1225,7 @@ function renderApp() {
     main += page.html;
   }
 
-  app.innerHTML = `<div class="layout">${sidebarHtml(rows)}<main class="main">${main}</main></div>`;
+  app.innerHTML = `<div class="layout">${topbarHtml(rows)}${sidebarHtml(rows)}<main class="main">${main}</main></div>`;
   bindSidebar(rows);
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
@@ -891,7 +1252,17 @@ function renderApp() {
     }
     bindEditors();
   } else {
-    bindUpload("add-more", async () => render());
+    const addBtn = document.getElementById("add-statements-btn");
+    if (addBtn) {
+      addBtn.onclick = () => {
+        state.addOpen = !state.addOpen;
+        render();
+      };
+    }
+    if (state.addOpen) bindUpload("add-more", async () => {
+      state.addOpen = false;
+      render();
+    });
     const fix = document.getElementById("fix-files");
     if (fix) fix.onclick = () => { state.page = "Statements"; render(); };
     if (page?.bind) page.bind();
