@@ -1,0 +1,269 @@
+/** Interactive Plotly category charts. Mirrors plotly_categories.py. */
+
+import {
+  GROUP_COLORS,
+  categoriesRolledIntoOther,
+  colorFor,
+  foldRemainderIntoOther,
+  monthLabel,
+} from "./plot_categories.js";
+
+const DARK = {
+  paper_bgcolor: "rgba(0,0,0,0)",
+  plot_bgcolor: "rgba(0,0,0,0)",
+  font: { color: "#e7ecf3" },
+  hovermode: "closest",
+};
+
+function money(n) {
+  return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
+
+export function plotCategoriesPlotly(
+  categories,
+  totals,
+  months,
+  monthly,
+  { topN = 8, title = null, always } = {},
+) {
+  const [top, remainder] = categoriesRolledIntoOther(categories, totals, topN, always);
+  const [plotCats, barTotals, monthlyPlot, usedOther] = foldRemainderIntoOther(
+    top,
+    remainder,
+    totals,
+    monthly,
+    months,
+  );
+  const colors = Object.fromEntries(plotCats.map((c, i) => [c, colorFor(c, i)]));
+  if ("Other" in colors && !GROUP_COLORS.Other) colors.Other = "#c7c7c7";
+  if ("Other" in colors && !( "Other" in GROUP_COLORS)) colors.Other = "#c7c7c7";
+
+  const barCats = Object.keys(barTotals).sort((a, b) => barTotals[a] - barTotals[b]);
+  const amounts = barCats.map((c) => barTotals[c]);
+  const xLabels = months.map(monthLabel);
+  const monthTotals = Object.fromEntries(
+    months.map((m) => [m, plotCats.reduce((sum, c) => sum + (monthlyPlot[m][c] || 0), 0)]),
+  );
+
+  if (title == null && months.length) {
+    title = `Spending by category (${monthLabel(months[0])} – ${monthLabel(months[months.length - 1])})`;
+  } else if (title == null) {
+    title = "Spending by category";
+  }
+  const stackTitle = usedOther
+    ? `Monthly spend by category (top ${Math.min(topN, top.length)} + Other)`
+    : "Monthly spend by category";
+
+  const traces = [
+    {
+      name: "Total",
+      type: "bar",
+      orientation: "h",
+      y: barCats,
+      x: amounts,
+      marker: { color: barCats.map((c) => colors[c] || "#999") },
+      text: amounts.map(money),
+      textposition: "outside",
+      hovertemplate: "<b>%{y}</b><br>Total: $%{x:,.2f}<extra></extra>",
+      showlegend: false,
+      xaxis: "x",
+      yaxis: "y",
+    },
+  ];
+
+  for (const cat of plotCats) {
+    const vals = months.map((m) => monthlyPlot[m][cat] || 0);
+    const pcts = months.map((m, i) => {
+      const mt = monthTotals[m];
+      return mt ? (100 * vals[i]) / mt : 0;
+    });
+    traces.push({
+      name: cat,
+      type: "bar",
+      x: xLabels,
+      y: vals,
+      customdata: months.map((m, i) => [m, pcts[i]]),
+      marker: { color: colors[cat] || "#999" },
+      hovertemplate:
+        `<b>%{x}</b><br>${cat}: $%{y:,.2f}<br>%{customdata[1]:.1f}% of month<extra></extra>`,
+      xaxis: "x2",
+      yaxis: "y2",
+    });
+  }
+
+  const grand = Object.values(totals).reduce((a, b) => a + b, 0);
+  const maxAmount = Math.max(...amounts, 0);
+  const layout = {
+    ...DARK,
+    title: { text: title, x: 0.01, xanchor: "left", y: 0.98, yanchor: "top" },
+    barmode: "stack",
+    legend: { orientation: "h", yanchor: "bottom", y: 1.08, x: 0, font: { size: 11 } },
+    height: 860,
+    margin: { l: 120, r: 72, t: 130, b: 88 },
+    grid: { rows: 2, columns: 1, pattern: "independent" },
+    xaxis: {
+      title: "Total spending ($)",
+      tickprefix: "$",
+      domain: [0, 1],
+      anchor: "y",
+      range: [0, maxAmount * 1.22 || 1],
+      automargin: true,
+    },
+    yaxis: { title: "", domain: [0.58, 1], anchor: "x", automargin: true },
+    xaxis2: { title: "Month", tickangle: -45, domain: [0, 1], anchor: "y2", automargin: true },
+    yaxis2: {
+      title: "Spending ($)",
+      tickprefix: "$",
+      separatethousands: true,
+      domain: [0, 0.46],
+      anchor: "x2",
+      automargin: true,
+    },
+    annotations: [
+      { text: "Total spend by category", xref: "paper", yref: "paper", x: 0, y: 1.02, showarrow: false, xanchor: "left", font: { size: 13 } },
+      { text: stackTitle, xref: "paper", yref: "paper", x: 0, y: 0.50, showarrow: false, xanchor: "left", font: { size: 13 } },
+      {
+        text: `Total: ${money(grand)} · Categories: ${categories.length} · Months: ${months.length}`,
+        xref: "paper",
+        yref: "paper",
+        x: 1,
+        y: -0.12,
+        showarrow: false,
+        font: { size: 11, color: "#64748b" },
+        xanchor: "right",
+      },
+    ],
+  };
+  return { traces, layout };
+}
+
+export function plotCategoryAveragesPlotly(
+  categories,
+  totals,
+  months,
+  monthly,
+  { topN = 8, title = null, always } = {},
+) {
+  const nMonths = Math.max(months.length, 1);
+  const averages = Object.fromEntries(categories.map((c) => [c, (totals[c] || 0) / nMonths]));
+  const [top, remainder] = categoriesRolledIntoOther(categories, averages, topN, always);
+  const [plotCats, barAvgs, monthlyPlot] = foldRemainderIntoOther(
+    top,
+    remainder,
+    averages,
+    monthly,
+    months,
+  );
+  const [, barPeriodTotals] = foldRemainderIntoOther(top, remainder, totals, monthly, months);
+  const colors = Object.fromEntries(plotCats.map((c, i) => [c, colorFor(c, i)]));
+  if ("Other" in colors && !("Other" in GROUP_COLORS)) colors.Other = "#c7c7c7";
+
+  const barCats = Object.keys(barAvgs).sort((a, b) => barAvgs[a] - barAvgs[b]);
+  const avgVals = barCats.map((c) => barAvgs[c]);
+  const xLabels = months.map(monthLabel);
+
+  if (title == null && months.length) {
+    title = `Average monthly spend by category (${monthLabel(months[0])} – ${monthLabel(months[months.length - 1])})`;
+  } else if (title == null) {
+    title = "Average monthly spend by category";
+  }
+
+  const traces = [
+    {
+      name: "Monthly avg",
+      type: "bar",
+      orientation: "h",
+      y: barCats,
+      x: avgVals,
+      customdata: barCats.map((c) => barPeriodTotals[c] || 0),
+      marker: { color: barCats.map((c) => colors[c] || "#999") },
+      text: avgVals.map((a) => `${money(a)}/mo`),
+      textposition: "outside",
+      hovertemplate:
+        `<b>%{y}</b><br>Avg / month: $%{x:,.2f}<br>Period total: $%{customdata:,.2f}<br>Months: ${nMonths}<extra></extra>`,
+      showlegend: false,
+      xaxis: "x",
+      yaxis: "y",
+    },
+  ];
+
+  for (const cat of plotCats) {
+    const vals = months.map((m) => monthlyPlot[m][cat] || 0);
+    const avg = barAvgs[cat] || 0;
+    traces.push({
+      name: cat,
+      type: "scatter",
+      mode: "lines+markers",
+      x: xLabels,
+      y: vals,
+      line: { color: colors[cat] || "#999", width: 2 },
+      marker: { size: 6 },
+      customdata: vals.map(() => avg),
+      hovertemplate:
+        `<b>%{x}</b><br>${cat}: $%{y:,.2f}<br>Category avg: $%{customdata:,.2f}/mo<extra></extra>`,
+      xaxis: "x2",
+      yaxis: "y2",
+    });
+  }
+
+  const grandAvg = Object.values(totals).reduce((a, b) => a + b, 0) / nMonths;
+  const maxAvg = Math.max(...avgVals, 0);
+  const layout = {
+    ...DARK,
+    title: { text: title, x: 0.01, xanchor: "left", y: 0.98, yanchor: "top" },
+    legend: { orientation: "h", yanchor: "bottom", y: 1.08, x: 0, font: { size: 11 } },
+    height: 860,
+    margin: { l: 120, r: 80, t: 130, b: 88 },
+    xaxis: {
+      title: "Average monthly spending ($)",
+      tickprefix: "$",
+      domain: [0, 1],
+      anchor: "y",
+      range: [0, maxAvg * 1.22 || 1],
+      automargin: true,
+    },
+    yaxis: { title: "", domain: [0.58, 1], anchor: "x", automargin: true },
+    xaxis2: { title: "Month", tickangle: -45, domain: [0, 1], anchor: "y2", automargin: true },
+    yaxis2: {
+      title: "Spending that month ($)",
+      tickprefix: "$",
+      separatethousands: true,
+      domain: [0, 0.46],
+      anchor: "x2",
+      automargin: true,
+    },
+    annotations: [
+      {
+        text: `Average per month (÷ ${nMonths} months)`,
+        xref: "paper",
+        yref: "paper",
+        x: 0,
+        y: 1.02,
+        showarrow: false,
+        xanchor: "left",
+        font: { size: 13 },
+      },
+      {
+        text: "Monthly spend by category (top series)",
+        xref: "paper",
+        yref: "paper",
+        x: 0,
+        y: 0.50,
+        showarrow: false,
+        xanchor: "left",
+        font: { size: 13 },
+      },
+      {
+        text: `Overall avg / month: ${money(grandAvg)} · Months: ${nMonths} · Categories: ${categories.length}`,
+        xref: "paper",
+        yref: "paper",
+        x: 1,
+        y: -0.12,
+        showarrow: false,
+        font: { size: 11, color: "#64748b" },
+        xanchor: "right",
+      },
+    ],
+  };
+  return { traces, layout };
+}

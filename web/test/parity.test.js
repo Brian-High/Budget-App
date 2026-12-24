@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { formatAmount, parseDate, parseMoney } from "../js/combine_statements.js";
+import { resolveDateRange, resolvePreset } from "../js/date_ranges.js";
+import {
+  accountNameFromFilename,
+  importStatementFiles,
+  mappingIsComplete,
+  suggestColumns,
+} from "../js/import_mapping.js";
+import { loadRules, matchMerchantRule, normalizeDescription, setRules } from "../js/merchant_rules.js";
+import {
+  CORE_CATEGORIES,
+  aggregate,
+  buildRuleReport,
+  categoriesRolledIntoOther,
+  dropEdgePartialMonths as dropEdgeCats,
+  getLastRuleHits,
+  loadTransactions,
+  normalizeCategory,
+} from "../js/plot_categories.js";
+import {
+  dropEdgePartialMonths as dropEdgeCards,
+  loadMonthlyByCard,
+  monthlyTotals,
+  movingAverage,
+} from "../js/plot_spending.js";
+
+const fixture = JSON.parse(readFileSync(new URL("./fixtures/parity.json", import.meta.url), "utf8"));
+const rulesPayload = JSON.parse(readFileSync(new URL("../data/merchant_rules.json", import.meta.url), "utf8"));
+setRules(loadRules(rulesPayload));
+
+function close(actual, expected, epsilon = 1e-6) {
+  assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} != ${expected}`);
+}
+
+function closeMap(actual, expected, epsilon = 1e-6) {
+  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
+  for (const key of Object.keys(expected)) close(actual[key], expected[key], epsilon);
+}
+
+function sampleFiles() {
+  return ["2026 Amex.csv", "2026 Discover.csv", "2026 Journey.csv"].map((name) => [
+    name,
+    readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8"),
+  ]);
+}
+
+test("parse_date matches Python", () => {
+  for (const row of fixture.parse_date) {
+    if (row.error) {
+      assert.throws(() => parseDate(row.input));
+    } else {
+      assert.equal(parseDate(row.input), row.output);
+    }
+  }
+});
+
+test("parse_money and format_amount match Python", () => {
+  for (const row of fixture.parse_money) {
+    assert.equal(parseMoney(row.input), row.output);
+  }
+  const values = [0.0, -0.0, 1.2, -1.2, 1.225, 1.235];
+  values.forEach((value, index) => {
+    assert.equal(formatAmount(value), fixture.format_amount[index]);
+  });
+});
+
+test("date-range presets match Python", () => {
+  for (const [name, expected] of Object.entries(fixture.presets)) {
+    const rng = resolvePreset(name, fixture.today);
+    assert.equal(rng.start, expected.start);
+    assert.equal(rng.end, expected.end);
+    assert.equal(rng.label, expected.label);
+  }
+  const custom = resolveDateRange({ start: "2026-03-01", end: "2026-03", today: fixture.today });
+  assert.equal(custom.start, fixture.custom_range.start);
+  assert.equal(custom.end, fixture.custom_range.end);
+  assert.equal(custom.label, fixture.custom_range.label);
+});
+
+test("column guesses and account names match Python", () => {
+  for (const row of fixture.suggest_columns) {
+    const [mode, cols] = suggestColumns(row.headers);
+    assert.equal(mode, row.amount_mode);
+    assert.deepEqual(cols, row.columns);
+  }
+  for (const row of fixture.account_names) {
+    assert.equal(accountNameFromFilename(row.filename), row.account);
+  }
+});
+
+test("sample import matches Python transactions", () => {
+  const result = importStatementFiles(sampleFiles());
+  assert.deepEqual(result.stats, fixture.import.stats);
+  assert.equal(result.transactions.length, fixture.import.transactions.length);
+  result.transactions.forEach((tx, index) => {
+    assert.deepEqual(tx, fixture.import.transactions[index]);
+  });
+  result.reports.forEach((report, index) => {
+    const expected = fixture.import.reports[index];
+    assert.equal(report.name, expected.name);
+    assert.equal(report.status, expected.status);
+    assert.deepEqual(report.accounts, expected.accounts);
+    assert.equal(report.rows_kept, expected.rows_kept);
+    assert.equal(report.columns_used, expected.columns_used);
+  });
+});
+
+test("category aggregation matches Python", () => {
+  const rows = fixture.import.transactions;
+  const loaded = loadTransactions({
+    rows,
+    normalize: true,
+    useMerchantRules: true,
+    dropVenmoPaybacks: false,
+  });
+  assert.equal(loaded.length, fixture.categories.loaded_count);
+  assert.equal(getLastRuleHits(), fixture.categories.rule_hits);
+  const trimmed = dropEdgeCats(loaded);
+  assert.equal(trimmed.length, fixture.categories.trimmed_count);
+  const [categories, totals, months, monthly] = aggregate(trimmed, { always: CORE_CATEGORIES });
+  assert.deepEqual(categories, fixture.categories.categories);
+  closeMap(totals, fixture.categories.totals);
+  assert.deepEqual(months, fixture.categories.months);
+  for (const month of months) closeMap(monthly[month], fixture.categories.monthly[month]);
+  const [named, remainder, detail] = categoriesRolledIntoOther(
+    categories,
+    totals,
+    8,
+    CORE_CATEGORIES,
+  );
+  assert.deepEqual(named, fixture.categories.named);
+  assert.deepEqual(remainder, fixture.categories.remainder);
+  assert.equal(detail.length, fixture.categories.other_detail.length);
+});
+
+test("date-range filtering matches Python", () => {
+  const ytd = resolvePreset("ytd", fixture.today);
+  const rows = loadTransactions({
+    rows: fixture.import.transactions,
+    normalize: true,
+    useMerchantRules: true,
+    dateRange: ytd,
+    dropVenmoPaybacks: false,
+  });
+  assert.equal(rows.length, fixture.ytd.count);
+});
+
+test("card monthly aggregation matches Python", () => {
+  const [months, cardNames, data] = loadMonthlyByCard({
+    rows: fixture.import.transactions,
+    dropVenmoPaybacks: false,
+  });
+  const [trimmedMonths, trimmedData] = dropEdgeCards(months, data, {
+    rows: fixture.import.transactions,
+  });
+  assert.deepEqual(trimmedMonths, fixture.cards.months);
+  assert.deepEqual(cardNames, fixture.cards.card_names);
+  const totals = monthlyTotals(trimmedMonths, cardNames, trimmedData);
+  totals.forEach((value, index) => close(value, fixture.cards.totals[index]));
+  const ma = movingAverage(totals, 3);
+  ma.forEach((value, index) => {
+    if (value == null) assert.equal(fixture.cards.moving_average[index], null);
+    else close(value, fixture.cards.moving_average[index]);
+  });
+});
+
+test("rule report matches Python", () => {
+  const report = buildRuleReport({
+    rows: fixture.import.transactions,
+    dropVenmoPaybacks: false,
+  });
+  assert.equal(report.rule_hits, fixture.rule_report.rule_hits);
+  closeMap(report.bank_totals, fixture.rule_report.bank_totals);
+  closeMap(report.refined_totals, fixture.rule_report.refined_totals);
+  assert.equal(report.transitions.length >= fixture.rule_report.transitions.length, true);
+  fixture.rule_report.transitions.forEach((row, index) => {
+    assert.equal(report.transitions[index].from, row.from);
+    assert.equal(report.transitions[index].to, row.to);
+    assert.equal(report.transitions[index].count, row.count);
+    close(report.transitions[index].dollars, row.dollars);
+  });
+});
+
+test("normalize_category matches Python", () => {
+  for (const row of fixture.normalize_category) {
+    assert.equal(normalizeCategory(row.input), row.output);
+  }
+});
+
+test("merchant rule hits match Python", () => {
+  for (const row of fixture.merchant_rules) {
+    assert.equal(normalizeDescription(row.description), row.normalized);
+    assert.equal(matchMerchantRule(row.description), row.category);
+  }
+});
+
+test("manual override import stays complete", () => {
+  const text = readFileSync(new URL("../sample/2026 Discover.csv", import.meta.url), "utf8");
+  const headers = text.split(/\r?\n/)[0].split(",");
+  const [mode, cols] = suggestColumns(headers);
+  const mapping = {
+    card: "Discover",
+    amount_mode: mode,
+    columns: cols,
+    spend_only: true,
+    invert_amount: false,
+  };
+  assert.equal(mappingIsComplete(mapping), fixture.override_import.complete);
+  const result = importStatementFiles([["2026 Discover.csv", text]], { "2026 Discover.csv": mapping });
+  assert.equal(result.stats.final, fixture.override_import.final);
+});

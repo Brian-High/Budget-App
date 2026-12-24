@@ -1,0 +1,277 @@
+Date,Description,Amount,Category
+01/03/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+01/04/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+01/05/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+01/06/2026,OPENAI *CHATGPT,20.00,Business Services
+01/07/2026,REI #88,81.00,Merchandise-Sporting Goods
+01/08/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+01/09/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+01/10/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+01/11/2026,OPENAI *CHATGPT,22.10,Business Services
+01/12/2026,REI #88,79.95,Merchandise-Sporting Goods
+01/13/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+01/14/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+01/15/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+01/16/2026,OPENAI *CHATGPT,21.05,Business Services
+01/17/2026,REI #88,82.05,Merchandise-Sporting Goods
+01/18/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+01/19/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+01/20/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+01/21/2026,OPENAI *CHATGPT,20.00,Business Services
+01/22/2026,REI #88,81.00,Merchandise-Sporting Goods
+01/23/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+01/24/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+01/27/2026,PAYMENT RECEIVED,-500.00,Payments
+02/03/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+02/04/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+02/05/2026,OPENAI *CHATGPT,22.10,Business Services
+02/06/2026,REI #88,79.95,Merchandise-Sporting Goods
+02/07/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+02/08/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+02/09/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+02/10/2026,OPENAI *CHATGPT,21.05,Business Services
+02/11/2026,REI #88,82.05,Merchandise-Sporting Goods
+02/12/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+02/13/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+02/14/2026,DELTA AIR LINES,250.50,Travel-Airline
+02/15/2026,OPENAI *CHATGPT,20.00,Business Services
+02/16/2026,REI #88,81.00,Merchandise-Sporting Goods
+02/17/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+02/18/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+02/19/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+02/20/2026,OPENAI *CHATGPT,22.10,Business Services
+02/21/2026,REI #88,79.95,Merchandise-Sporting Goods
+02/22/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+02/23/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+02/24/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+02/27/2026,PAYMENT RECEIVED,-500.00,Payments
+03/03/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+03/04/2026,OPENAI *CHATGPT,21.05,Business Services
+03/05/2026,REI #88,82.05,Merchandise-Sporting Goods
+03/06/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+03/07/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+03/08/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+03/09/2026,OPENAI *CHATGPT,20.00,Business Services
+03/10/2026,REI #88,81.00,Merchandise-Sporting Goods
+03/11/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+03/12/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+03/13/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+03/14/2026,OPENAI *CHATGPT,22.10,Business Services
+03/15/2026,REI #88,79.95,Merchandise-Sporting Goods
+03/16/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+03/17/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+03/18/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+03/19/2026,OPENAI *CHATGPT,21.05,Business Services
+03/20/2026,REI #88,82.05,Merchandise-Sporting Goods
+03/21/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+03/22/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+03/23/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+03/24/2026,OPENAI *CHATGPT,20.00,Business Services
+03/27/2026,PAYMENT RECEIVED,-500.00,Payments
+04/03/2026,OPENAI *CHATGPT,20.00,Business Services
+04/04/2026,REI #88,81.00,Merchandise-Sporting Goods
+04/05/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+04/06/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+04/07/2026,DELTA AIR LINES,249.45,Travel-Airline
+04/08/2026,OPENAI *CHATGPT,22.10,Business Services
+04/09/2026,REI #88,79.95,Merchandise-Sporting Goods
+04/10/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+04/11/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+04/12/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+04/13/2026,OPENAI *CHATGPT,21.05,Business Services
+04/14/2026,REI #88,82.05,Merchandise-Sporting Goods
+04/15/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+04/16/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+04/17/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+04/18/2026,OPENAI *CHATGPT,20.00,Business Services
+04/19/2026,REI #88,81.00,Merchandise-Sporting Goods
+04/20/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+04/21/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+04/22/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+04/23/2026,OPENAI *CHATGPT,22.10,Business Services
+04/24/2026,REI #88,79.95,Merchandise-Sporting Goods
+04/27/2026,PAYMENT RECEIVED,-500.00,Payments
+05/03/2026,REI #88,79.95,Merchandise-Sporting Goods
+05/04/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+05/05/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+05/06/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+05/07/2026,OPENAI *CHATGPT,21.05,Business Services
+05/08/2026,REI #88,82.05,Merchandise-Sporting Goods
+05/09/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+05/10/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+05/11/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+05/12/2026,OPENAI *CHATGPT,20.00,Business Services
+05/13/2026,REI #88,81.00,Merchandise-Sporting Goods
+05/14/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+05/15/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+05/16/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+05/17/2026,OPENAI *CHATGPT,22.10,Business Services
+05/18/2026,REI #88,79.95,Merchandise-Sporting Goods
+05/19/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+05/20/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+05/21/2026,DELTA AIR LINES,248.40,Travel-Airline
+05/22/2026,OPENAI *CHATGPT,21.05,Business Services
+05/23/2026,REI #88,82.05,Merchandise-Sporting Goods
+05/24/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+05/27/2026,PAYMENT RECEIVED,-500.00,Payments
+06/03/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+06/04/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+06/05/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+06/06/2026,OPENAI *CHATGPT,20.00,Business Services
+06/07/2026,REI #88,81.00,Merchandise-Sporting Goods
+06/08/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+06/09/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+06/10/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+06/11/2026,OPENAI *CHATGPT,22.10,Business Services
+06/12/2026,REI #88,79.95,Merchandise-Sporting Goods
+06/13/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+06/14/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+06/15/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+06/16/2026,OPENAI *CHATGPT,21.05,Business Services
+06/17/2026,REI #88,82.05,Merchandise-Sporting Goods
+06/18/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+06/19/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+06/20/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+06/21/2026,OPENAI *CHATGPT,20.00,Business Services
+06/22/2026,REI #88,81.00,Merchandise-Sporting Goods
+06/23/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+06/24/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+06/27/2026,PAYMENT RECEIVED,-500.00,Payments
+07/03/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+07/04/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+07/05/2026,OPENAI *CHATGPT,22.10,Business Services
+07/06/2026,REI #88,79.95,Merchandise-Sporting Goods
+07/07/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+07/08/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+07/09/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+07/10/2026,OPENAI *CHATGPT,21.05,Business Services
+07/11/2026,REI #88,82.05,Merchandise-Sporting Goods
+07/12/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+07/13/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+07/14/2026,DELTA AIR LINES,250.50,Travel-Airline
+07/15/2026,OPENAI *CHATGPT,20.00,Business Services
+07/16/2026,REI #88,81.00,Merchandise-Sporting Goods
+07/17/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+07/18/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+07/19/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+07/20/2026,OPENAI *CHATGPT,22.10,Business Services
+07/21/2026,REI #88,79.95,Merchandise-Sporting Goods
+07/22/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+07/23/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+07/24/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+07/27/2026,PAYMENT RECEIVED,-500.00,Payments
+08/03/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+08/04/2026,OPENAI *CHATGPT,21.05,Business Services
+08/05/2026,REI #88,82.05,Merchandise-Sporting Goods
+08/06/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+08/07/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+08/08/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+08/09/2026,OPENAI *CHATGPT,20.00,Business Services
+08/10/2026,REI #88,81.00,Merchandise-Sporting Goods
+08/11/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+08/12/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+08/13/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+08/14/2026,OPENAI *CHATGPT,22.10,Business Services
+08/15/2026,REI #88,79.95,Merchandise-Sporting Goods
+08/16/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+08/17/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+08/18/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+08/19/2026,OPENAI *CHATGPT,21.05,Business Services
+08/20/2026,REI #88,82.05,Merchandise-Sporting Goods
+08/21/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+08/22/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+08/23/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+08/24/2026,OPENAI *CHATGPT,20.00,Business Services
+08/27/2026,PAYMENT RECEIVED,-500.00,Payments
+09/03/2026,OPENAI *CHATGPT,20.00,Business Services
+09/04/2026,REI #88,81.00,Merchandise-Sporting Goods
+09/05/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+09/06/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+09/07/2026,DELTA AIR LINES,249.45,Travel-Airline
+09/08/2026,OPENAI *CHATGPT,22.10,Business Services
+09/09/2026,REI #88,79.95,Merchandise-Sporting Goods
+09/10/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+09/11/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+09/12/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+09/13/2026,OPENAI *CHATGPT,21.05,Business Services
+09/14/2026,REI #88,82.05,Merchandise-Sporting Goods
+09/15/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+09/16/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+09/17/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+09/18/2026,OPENAI *CHATGPT,20.00,Business Services
+09/19/2026,REI #88,81.00,Merchandise-Sporting Goods
+09/20/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+09/21/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+09/22/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+09/23/2026,OPENAI *CHATGPT,22.10,Business Services
+09/24/2026,REI #88,79.95,Merchandise-Sporting Goods
+09/27/2026,PAYMENT RECEIVED,-500.00,Payments
+10/03/2026,REI #88,79.95,Merchandise-Sporting Goods
+10/04/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+10/05/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+10/06/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+10/07/2026,OPENAI *CHATGPT,21.05,Business Services
+10/08/2026,REI #88,82.05,Merchandise-Sporting Goods
+10/09/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+10/10/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+10/11/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+10/12/2026,OPENAI *CHATGPT,20.00,Business Services
+10/13/2026,REI #88,81.00,Merchandise-Sporting Goods
+10/14/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+10/15/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+10/16/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+10/17/2026,OPENAI *CHATGPT,22.10,Business Services
+10/18/2026,REI #88,79.95,Merchandise-Sporting Goods
+10/19/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+10/20/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+10/21/2026,DELTA AIR LINES,248.40,Travel-Airline
+10/22/2026,OPENAI *CHATGPT,21.05,Business Services
+10/23/2026,REI #88,82.05,Merchandise-Sporting Goods
+10/24/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+10/27/2026,PAYMENT RECEIVED,-500.00,Payments
+11/03/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+11/04/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+11/05/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+11/06/2026,OPENAI *CHATGPT,20.00,Business Services
+11/07/2026,REI #88,81.00,Merchandise-Sporting Goods
+11/08/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+11/09/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+11/10/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+11/11/2026,OPENAI *CHATGPT,22.10,Business Services
+11/12/2026,REI #88,79.95,Merchandise-Sporting Goods
+11/13/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+11/14/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+11/15/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+11/16/2026,OPENAI *CHATGPT,21.05,Business Services
+11/17/2026,REI #88,82.05,Merchandise-Sporting Goods
+11/18/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+11/19/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+11/20/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+11/21/2026,OPENAI *CHATGPT,20.00,Business Services
+11/22/2026,REI #88,81.00,Merchandise-Sporting Goods
+11/23/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+11/24/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+11/27/2026,PAYMENT RECEIVED,-500.00,Payments
+12/03/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+12/04/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+12/05/2026,OPENAI *CHATGPT,22.10,Business Services
+12/06/2026,REI #88,79.95,Merchandise-Sporting Goods
+12/07/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+12/08/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+12/09/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+12/10/2026,OPENAI *CHATGPT,21.05,Business Services
+12/11/2026,REI #88,82.05,Merchandise-Sporting Goods
+12/12/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
+12/13/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
+12/14/2026,DELTA AIR LINES,250.50,Travel-Airline
+12/15/2026,OPENAI *CHATGPT,20.00,Business Services
+12/16/2026,REI #88,81.00,Merchandise-Sporting Goods
+12/17/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
+12/18/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
+12/19/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+12/20/2026,OPENAI *CHATGPT,22.10,Business Services
+12/21/2026,REI #88,79.95,Merchandise-Sporting Goods
+12/22/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
+12/23/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
+12/24/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
+12/27/2026,PAYMENT RECEIVED,-500.00,Payments

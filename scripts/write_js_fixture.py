@@ -1,0 +1,297 @@
+"""Write the parity fixture the Node tests check against the Python app."""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import asdict
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from combine_statements import (  # noqa: E402
+    dedupe_transactions,
+    format_amount,
+    parse_date,
+    parse_money,
+)
+from date_ranges import resolve_date_range, resolve_preset  # noqa: E402
+from import_mapping import (  # noqa: E402
+    FileMapping,
+    account_name_from_filename,
+    import_statement_files,
+    mapping_is_complete,
+    read_statement_dicts,
+    suggest_columns,
+)
+from merchant_rules import load_rules, match_merchant_rule, normalize_description  # noqa: E402
+from plot_categories import (  # noqa: E402
+    CORE_CATEGORIES,
+    aggregate,
+    build_rule_report,
+    categories_rolled_into_other,
+    drop_edge_partial_months as drop_edge_cats,
+    load_transactions,
+    normalize_category,
+)
+from plot_spending import (  # noqa: E402
+    drop_edge_partial_months as drop_edge_cards,
+    load_monthly_by_card,
+    monthly_totals,
+    moving_average,
+)
+
+OUT = ROOT / "web" / "test" / "fixtures" / "parity.json"
+SAMPLE = ROOT / "web" / "sample"
+TODAY = date(2026, 12, 24)
+
+DATE_CASES = [
+    "2024-04-01",
+    "2024-04-01T14:39:46",
+    "2024-04-01T14:39:46Z",
+    "04/01/2024",
+    "04/01/24",
+    "04-01-2024",
+    "01/04/2024",
+    "13/04/2024",
+    "2024-04-01 14:39:46",
+    "",
+    "  2024-04-01  ",
+]
+MONEY_CASES = [
+    "12.34",
+    "$12.34",
+    "- $520.00",
+    "+ $50.00",
+    "(12.34)",
+    "1,234.56",
+    "",
+    "abc",
+    "\u221212.00",
+    "\u20135",
+]
+RULE_CASES = [
+    "COSTCO GAS #123",
+    "COSTCO WHSE",
+    "SHELL OIL 123",
+    "  chipotle  2210 ",
+    "UNKNOWN MERCHANT",
+    "AMZN.COM BILL",
+]
+HEADER_CASES = [
+    ["Transaction Date", "Posted Date", "Card No.", "Description", "Category", "Debit", "Credit"],
+    ["Trans. Date", "Post Date", "Description", "Amount", "Category"],
+    ["Date", "Description", "Amount", "Category"],
+    ["Posted Date", "Payee", "Withdrawal", "Deposit", "Memo"],
+]
+
+
+def _sample_files() -> list[tuple[str, bytes]]:
+    files = []
+    for path in sorted(SAMPLE.glob("*.csv")):
+        files.append((path.name, path.read_bytes()))
+    if not files:
+        raise FileNotFoundError(f"No sample CSVs in {SAMPLE}")
+    return files
+
+
+def _tx_dicts(result) -> list[dict]:
+    return [asdict(tx) for tx in result.transactions]
+
+
+def build_fixture() -> dict:
+    dates = []
+    for value in DATE_CASES:
+        try:
+            dates.append({"input": value, "output": parse_date(value), "error": None})
+        except ValueError as exc:
+            dates.append({"input": value, "output": None, "error": str(exc)})
+
+    money = [{"input": value, "output": parse_money(value)} for value in MONEY_CASES]
+    amounts = [format_amount(v) for v in (0.0, -0.0, 1.2, -1.2, 1.225, 1.235)]
+
+    rules = load_rules()
+    rule_hits = [
+        {
+            "description": text,
+            "normalized": normalize_description(text),
+            "category": match_merchant_rule(text, rules=rules),
+        }
+        for text in RULE_CASES
+    ]
+
+    presets = {}
+    for name in ("all", "last_month", "last_3_months", "ytd", "last_year"):
+        rng = resolve_preset(name, today=TODAY)
+        presets[name] = {
+            "start": rng.start.isoformat() if rng.start else None,
+            "end": rng.end.isoformat() if rng.end else None,
+            "label": rng.label,
+        }
+    custom = resolve_date_range(start="2026-03-01", end="2026-03", today=TODAY)
+
+    suggestions = []
+    for headers in HEADER_CASES:
+        mode, cols = suggest_columns(headers)
+        suggestions.append({"headers": headers, "amount_mode": mode, "columns": cols})
+
+    filenames = [
+        "2024 08-12 Journey.csv",
+        "2026-08-18_transaction_download.csv",
+        "Discover-Last12Months-20260818.csv",
+        "quicksilver.csv",
+        "2026 Amex.csv",
+    ]
+
+    sample_files = _sample_files()
+    imported = import_statement_files(sample_files)
+    rows = _tx_dicts(imported)
+
+    # Manual override path: remap Discover description column to itself.
+    discover_text = (SAMPLE / "2026 Discover.csv").read_text(encoding="utf-8")
+    headers, _dicts = read_statement_dicts(discover_text)
+    mode, cols = suggest_columns(headers)
+    override = FileMapping(
+        card="Discover",
+        amount_mode=mode,
+        columns=cols,
+        spend_only=True,
+        invert_amount=False,
+    )
+    overridden = import_statement_files(
+        [("2026 Discover.csv", (SAMPLE / "2026 Discover.csv").read_bytes())],
+        overrides={"2026 Discover.csv": override},
+    )
+
+    loaded = load_transactions(
+        rows=rows,
+        normalize=True,
+        use_merchant_rules=True,
+        drop_venmo_paybacks=False,
+    )
+    loaded_rule_hits = getattr(load_transactions, "last_rule_hits", 0)
+    trimmed = drop_edge_cats(loaded)
+    categories, totals, months, monthly = aggregate(trimmed, always=CORE_CATEGORIES)
+    named, remainder, other_detail = categories_rolled_into_other(
+        categories, totals, 8, always=CORE_CATEGORIES
+    )
+
+    ytd = resolve_preset("ytd", today=TODAY)
+    ytd_rows = load_transactions(
+        rows=rows,
+        normalize=True,
+        use_merchant_rules=True,
+        date_range=ytd,
+        drop_venmo_paybacks=False,
+    )
+
+    card_months, card_names, card_data = load_monthly_by_card(
+        rows=rows, drop_venmo_paybacks=False
+    )
+    trimmed_months, trimmed_data = drop_edge_cards(
+        card_months, card_data, rows=rows
+    )
+    totals_by_month = monthly_totals(trimmed_months, card_names, trimmed_data)
+    ma = moving_average(totals_by_month, 3)
+
+    report = build_rule_report(rows=rows, drop_venmo_paybacks=False)
+
+    # Tiny combine/dedupe case
+    dup_rows = imported.transactions[:3] + imported.transactions[:1]
+    deduped = dedupe_transactions(dup_rows)
+
+    unread_csv = b"Hello,World\n1,2\n"
+    unread = import_statement_files([("notes.csv", unread_csv)])
+
+    return {
+        "today": TODAY.isoformat(),
+        "parse_date": dates,
+        "parse_money": money,
+        "format_amount": amounts,
+        "merchant_rules": rule_hits,
+        "normalize_category": [
+            {"input": raw, "output": normalize_category(raw)}
+            for raw in ("Dining", "Gas/Automotive", "Supermarkets", "", "Custom Label")
+        ],
+        "presets": presets,
+        "custom_range": {
+            "start": custom.start.isoformat() if custom.start else None,
+            "end": custom.end.isoformat() if custom.end else None,
+            "label": custom.label,
+        },
+        "suggest_columns": suggestions,
+        "account_names": [
+            {"filename": name, "account": account_name_from_filename(name)}
+            for name in filenames
+        ],
+        "import": {
+            "stats": imported.stats,
+            "reports": [
+                {
+                    "name": report.name,
+                    "status": report.status,
+                    "accounts": report.accounts,
+                    "rows_kept": report.rows_kept,
+                    "columns_used": report.columns_used,
+                }
+                for report in imported.reports
+            ],
+            "transactions": rows,
+        },
+        "override_import": {
+            "complete": mapping_is_complete(override),
+            "stats": overridden.stats,
+            "final": overridden.stats["final"],
+        },
+        "categories": {
+            "rule_hits": loaded_rule_hits,
+            "loaded_count": len(loaded),
+            "trimmed_count": len(trimmed),
+            "categories": categories,
+            "totals": totals,
+            "months": months,
+            "monthly": monthly,
+            "named": named,
+            "remainder": remainder,
+            "other_detail": other_detail,
+        },
+        "ytd": {
+            "count": len(ytd_rows),
+            "first": ytd_rows[0]["date"] if ytd_rows else None,
+            "last": ytd_rows[-1]["date"] if ytd_rows else None,
+        },
+        "cards": {
+            "months": trimmed_months,
+            "card_names": card_names,
+            "data": trimmed_data,
+            "totals": totals_by_month,
+            "moving_average": ma,
+        },
+        "rule_report": {
+            "rule_hits": report["rule_hits"],
+            "transitions": report["transitions"][:10],
+            "bank_totals": report["bank_totals"],
+            "refined_totals": report["refined_totals"],
+        },
+        "dedupe": {
+            "input": len(dup_rows),
+            "output": len(deduped),
+        },
+        "unrecognized": {
+            "status": unread.reports[0].status,
+            "headers": unread.reports[0].headers,
+        },
+    }
+
+
+def main() -> None:
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(build_fixture(), indent=2) + "\n")
+    print(OUT)
+
+
+if __name__ == "__main__":
+    main()

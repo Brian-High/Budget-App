@@ -1,0 +1,97 @@
+"""Write synthetic statement CSVs for the static UI and tests."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "web" / "sample"
+
+JOURNEY = """Transaction Date,Posted Date,Card No.,Description,Category,Debit,Credit
+{rows}
+"""
+
+DISCOVER = """Trans. Date,Post Date,Description,Amount,Category
+{rows}
+"""
+
+AMEX = """Date,Description,Amount,Category
+{rows}
+"""
+
+
+def journey_rows() -> str:
+    lines = []
+    merchants = [
+        ("COSTCO WHSE #441", "Merchandise", 86.42),
+        ("SHELL OIL 12991", "Gas/Automotive", 41.18),
+        ("CHIPOTLE 2210", "Dining", 14.75),
+        ("HOME DEPOT #1022", "Merchandise", 63.09),
+        ("NETFLIX.COM", "Other Services", 15.49),
+        ("TRADER JOE'S #512", "Merchandise", 52.30),
+        ("AMAZON MARKETPLACE", "Merchandise", 27.64),
+        ("STARBUCKS 8821", "Dining", 6.45),
+    ]
+    for month in range(1, 13):
+        for day in range(1, 23):
+            desc, cat, base = merchants[(month + day) % len(merchants)]
+            amount = round(base + (day % 5) * 1.15, 2)
+            lines.append(
+                f"2026-{month:02d}-{day:02d},2026-{month:02d}-{min(day + 1, 28):02d},4412,{desc},{cat},{amount:.2f},"
+            )
+        # payment / credit
+        lines.append(f"2026-{month:02d}-25,2026-{month:02d}-25,4412,AUTOPAY PAYMENT,Payments and Credits,,420.00")
+    # overlapping duplicate of the first January row
+    lines.append("2026-01-01,2026-01-02,4412,SHELL OIL 12991,Gas/Automotive,42.33,")
+    return "\n".join(lines)
+
+
+def discover_rows() -> str:
+    lines = []
+    merchants = [
+        ("KROGER #118", "Supermarkets", 73.20),
+        ("CHEVRON 00921", "Gasoline", 38.55),
+        ("TACO BELL 441", "Restaurants", 11.80),
+        ("CINEMARK 22", "Travel/ Entertainment", 18.00),
+        ("SPOTIFY USA", "Services", 10.99),
+    ]
+    for month in range(1, 13):
+        for day in range(2, 24):
+            desc, cat, base = merchants[(month + day) % len(merchants)]
+            amount = round(base + (day % 4) * 0.85, 2)
+            lines.append(f"{month:02d}/{day:02d}/2026,{month:02d}/{min(day + 1, 28):02d}/2026,{desc},{amount:.2f},{cat}")
+        lines.append(f"{month:02d}/26/2026,{month:02d}/26/2026,INTERNET PAYMENT,-310.00,Payments and Credits")
+    return "\n".join(lines)
+
+
+def amex_rows() -> str:
+    lines = []
+    merchants = [
+        ("WHOLEFDS MKT 102", "Merchandise-Groceries", 64.10),
+        ("DELTA AIR LINES", "Travel-Airline", 248.40),
+        ("OPENAI *CHATGPT", "Business Services", 20.00),
+        ("REI #88", "Merchandise-Sporting Goods", 79.95),
+        ("TST* TWO FOOLS", "Restaurant-Bar & Café", 46.20),
+    ]
+    for month in range(1, 13):
+        for day in range(3, 25):
+            desc, cat, base = merchants[(month + day) % len(merchants)]
+            amount = round(base + (day % 3) * 1.05, 2)
+            # keep airfare from dominating every few days
+            if "DELTA" in desc and day % 7:
+                desc, cat, amount = "WHOLEFDS MKT 102", "Merchandise-Groceries", 58.40
+            lines.append(f"{month:02d}/{day:02d}/2026,{desc},{amount:.2f},{cat}")
+        lines.append(f"{month:02d}/27/2026,PAYMENT RECEIVED,-500.00,Payments")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "2026 Journey.csv").write_text(JOURNEY.format(rows=journey_rows()), encoding="utf-8")
+    (OUT / "2026 Discover.csv").write_text(DISCOVER.format(rows=discover_rows()), encoding="utf-8")
+    (OUT / "2026 Amex.csv").write_text(AMEX.format(rows=amex_rows()), encoding="utf-8")
+    print(OUT)
+
+
+if __name__ == "__main__":
+    main()
