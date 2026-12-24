@@ -1,5 +1,11 @@
 /** Static budget dashboard. All parsing and charts run in this browser. */
 
+import {
+  cardSetFromSelection,
+  filtersAreActive as computeFiltersAreActive,
+  matchingSpendRows,
+  resolveSelectedCards,
+} from "./js/chart_filters.js";
 import { decodeCsvBytes } from "./js/csv.js";
 import { resolveDateRange, resolvePreset } from "./js/date_ranges.js";
 import {
@@ -176,8 +182,36 @@ function cardsFromRows(rows) {
 }
 
 function selectedCardSet(cards) {
-  if (!state.selectedCards || !state.selectedCards.length) return cards.length ? new Set(cards) : null;
-  return new Set(state.selectedCards);
+  return cardSetFromSelection(state.selectedCards, cards);
+}
+
+function syncSelectedCards(cards) {
+  state.selectedCards = resolveSelectedCards(state.selectedCards, cards);
+}
+
+function visibleSpendRows(rows, filters) {
+  let matched = matchingSpendRows(rows, { cards: filters.cardSet, dateRange: filters.dateRange });
+  if (!state.keepPartial && !filters.ranged) {
+    matched = dropEdgeCats(
+      matched.map((row) => ({
+        ...row,
+        month: String(row.transaction_date || "").slice(0, 7),
+        date: row.transaction_date,
+      })),
+    );
+  }
+  return matched;
+}
+
+function transactionCaption(rows, filters) {
+  const visible = visibleSpendRows(rows, filters);
+  const selected = [...(filters.cardSet || [])];
+  const noun = visible.length === 1 ? "transaction" : "transactions";
+  const cardLabel = selected.length ? selected.join(", ") : "none";
+  if (visible.length === rows.length && selected.length === cardsFromRows(rows).length && !filters.ranged && !state.keepPartial) {
+    return `${visible.length.toLocaleString()} ${noun} · cards: ${cardLabel}`;
+  }
+  return `${visible.length.toLocaleString()} of ${rows.length.toLocaleString()} ${noun} · cards: ${cardLabel}`;
 }
 
 function shiftMonths(day, months) {
@@ -203,11 +237,12 @@ function isNarrow(limit) {
 }
 
 function filtersAreActive(cards) {
-  const cardsNarrowed =
-    Array.isArray(state.selectedCards) &&
-    cards.length > 0 &&
-    state.selectedCards.length < cards.length;
-  return state.preset !== "all" || cardsNarrowed || state.keepPartial;
+  return computeFiltersAreActive({
+    preset: state.preset,
+    selectedCards: state.selectedCards,
+    cards,
+    keepPartial: state.keepPartial,
+  });
 }
 
 function effectiveCardBarMode() {
@@ -544,12 +579,17 @@ function navButtons() {
   ).join("");
 }
 
-function filtersHtml(rows, idPrefix) {
+function filtersHtml(rows, idPrefix, filters) {
   const cards = cardsFromRows(rows);
-  if (!state.selectedCards) state.selectedCards = cards;
+  syncSelectedCards(cards);
   const range = currentRange();
+  const visible = filters ? visibleSpendRows(rows, filters) : [];
+  const keepHint = filters?.ranged
+    ? "Partial edge months are trimmed only when Date range is All time."
+    : "When this is off, a first or last month with fewer than 20 days of spending is left out.";
   return `
     ${idPrefix ? "" : "<h3>Chart filters</h3>"}
+    <p class="caption filters-summary">${visible.length.toLocaleString()} matching transaction${visible.length === 1 ? "" : "s"}</p>
     <label class="field">Date range
       <select id="${idPrefix}preset">${Object.entries(PRESET_LABELS)
         .map(([k, v]) => `<option value="${k}" ${state.preset === k ? "selected" : ""}>${v}</option>`)
@@ -571,19 +611,20 @@ function filtersHtml(rows, idPrefix) {
         )
         .join("")}
     </div>
-    <label class="field check-row"><input id="${idPrefix}keep-partial" type="checkbox" ${state.keepPartial ? "checked" : ""}> Keep partial edge months</label>`;
+    <label class="field check-row"><input id="${idPrefix}keep-partial" type="checkbox" ${state.keepPartial ? "checked" : ""}> Keep partial edge months</label>
+    <p class="caption keep-partial-note">${keepHint}</p>`;
 }
 
-function sidebarHtml(rows) {
+function sidebarHtml(rows, filters) {
   return `
     <aside class="sidebar">
       <h2>Budget</h2>
       <nav class="nav">${navButtons()}</nav>
-      ${state.page === "Statements" ? "" : filtersHtml(rows, "")}
+      ${state.page === "Statements" ? "" : filtersHtml(rows, "", filters)}
     </aside>`;
 }
 
-function topbarHtml(rows) {
+function topbarHtml(rows, filters) {
   const cards = cardsFromRows(rows);
   const showFilters = state.page !== "Statements";
   const active = showFilters && filtersAreActive(cards);
@@ -593,7 +634,7 @@ function topbarHtml(rows) {
         <h2>Budget</h2>
         ${
           showFilters
-            ? `<button class="ghost compact filters-toggle" id="filters-toggle" type="button" aria-expanded="${state.filtersOpen ? "true" : "false"}">Filters${active ? `<span class="dot" aria-label="Filters active"></span>` : ""}</button>`
+            ? `<button class="ghost compact filters-toggle" id="filters-toggle" type="button" aria-expanded="${state.filtersOpen ? "true" : "false"}" aria-controls="filters-panel">Filters${active ? `<span class="dot" aria-label="Filters active"></span>` : ""}</button>`
             : ""
         }
       </div>
@@ -602,12 +643,14 @@ function topbarHtml(rows) {
     ${
       showFilters
         ? `<div class="filters-backdrop ${state.filtersOpen ? "open" : ""}" id="filters-backdrop"></div>
-           <div class="filters-panel ${state.filtersOpen ? "open" : ""}" id="filters-panel">
+           <div class="filters-panel ${state.filtersOpen ? "open" : ""}" id="filters-panel" role="dialog" aria-label="Chart filters">
              <div class="filters-panel-head">
                <strong>Chart filters</strong>
                <button class="ghost compact" id="filters-close" type="button">Done</button>
              </div>
-             ${filtersHtml(rows, "m-")}
+             <div class="filters-panel-body">
+               ${filtersHtml(rows, "m-", filters)}
+             </div>
            </div>`
         : ""
     }`;
@@ -644,14 +687,14 @@ function bindSidebar(rows) {
   });
   bindFilterControls("");
   bindFilterControls("m-");
-  document.querySelectorAll("[data-card]").forEach((el) => {
+  document.querySelectorAll('input[type="checkbox"][data-card]').forEach((el) => {
     el.onchange = () => {
-      const boxes = [...document.querySelectorAll(`[data-card="${CSS.escape(el.dataset.card)}"]`)];
+      const boxes = [...document.querySelectorAll(`input[type="checkbox"][data-card="${CSS.escape(el.dataset.card)}"]`)];
       boxes.forEach((box) => {
         box.checked = el.checked;
       });
       const scope = el.closest(".filters-panel") || el.closest(".sidebar") || document;
-      state.selectedCards = [...scope.querySelectorAll("[data-card]:checked")].map((n) => n.dataset.card);
+      state.selectedCards = [...scope.querySelectorAll('input[type="checkbox"][data-card]:checked')].map((n) => n.dataset.card);
       render();
     };
   });
@@ -983,7 +1026,12 @@ window.addEventListener("resize", () => {
   }, 120);
 });
 
+function noCardsSelected(filters) {
+  return Boolean(filters.cardSet && filters.cardSet.size === 0);
+}
+
 function categoryPage(rows, filters) {
+  if (noCardsSelected(filters)) return { html: `<div class="warn">No transactions match these filters.</div>` };
   const mode = state.catMode;
   const useRaw = mode === "raw";
   const useRules = mode === "merchant";
@@ -1101,6 +1149,7 @@ function categoryPage(rows, filters) {
 }
 
 function averagesPage(rows, filters) {
+  if (noCardsSelected(filters)) return { html: `<div class="warn">No transactions match these filters.</div>` };
   const mode = state.avgMode;
   const useRaw = mode === "raw";
   const useRules = mode === "merchant";
@@ -1193,6 +1242,7 @@ function averagesPage(rows, filters) {
 }
 
 function cardPage(rows, filters) {
+  if (noCardsSelected(filters)) return { html: `<div class="warn">No transactions match these filters.</div>` };
   try {
     let [months, cardNames, data] = loadMonthlyByCard({
       rows,
@@ -1266,12 +1316,7 @@ function renderApp() {
   const rows = parseRows();
   if (!rows.length && state.page !== "Statements") state.page = "Statements";
   const cards = cardsFromRows(rows);
-  if (state.selectedCards) {
-    state.selectedCards = state.selectedCards.filter((c) => cards.includes(c));
-    if (!state.selectedCards.length) state.selectedCards = cards;
-  } else {
-    state.selectedCards = cards;
-  }
+  syncSelectedCards(cards);
   const dateRange = currentRange();
   const filters = {
     rows,
@@ -1299,7 +1344,7 @@ function renderApp() {
       <div class="page-head">
         <div>
           <h1>${heading}</h1>
-          <p class="caption">${rows.length.toLocaleString()} transaction${rows.length === 1 ? "" : "s"} · cards: ${escapeHtml(cards.join(", ") || "—")}</p>
+          <p class="caption filter-caption">${escapeHtml(transactionCaption(rows, filters))}</p>
         </div>
         <div class="head-actions">
           <button class="secondary compact" id="add-statements-btn" type="button" aria-expanded="${state.addOpen ? "true" : "false"}"><span class="label-full">Add statements</span><span class="label-short">Add</span></button>
@@ -1316,7 +1361,7 @@ function renderApp() {
     main += page.html;
   }
 
-  app.innerHTML = `<div class="layout">${topbarHtml(rows)}${sidebarHtml(rows)}<main class="main">${main}</main></div>`;
+  app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml(rows, filters)}<main class="main">${main}</main></div>`;
   bindSidebar(rows);
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
@@ -1362,13 +1407,27 @@ function renderApp() {
 }
 
 function render() {
+  const scrollY = window.scrollY;
+  const panelScroll = document.getElementById("filters-panel")?.scrollTop || 0;
+  const bodyScroll = document.querySelector(".filters-panel-body")?.scrollTop || 0;
   if (!state.files.length) {
     if (!state.showUpload) renderTitle();
     else renderUpload();
     return;
   }
   renderApp();
+  window.scrollTo(0, scrollY);
+  const panel = document.getElementById("filters-panel");
+  if (panel) panel.scrollTop = panelScroll;
+  const body = document.querySelector(".filters-panel-body");
+  if (body) body.scrollTop = bodyScroll;
 }
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !state.filtersOpen) return;
+  state.filtersOpen = false;
+  render();
+});
 
 async function boot() {
   const payload = await fetch("data/merchant_rules.json").then((r) => r.json());
