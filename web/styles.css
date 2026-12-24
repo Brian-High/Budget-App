@@ -167,7 +167,13 @@ select {
 .metric { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0.75rem 0.85rem; }
 .metric .label { color: var(--label); font-size: 0.82rem; letter-spacing: 0.01em; }
 .metric .value { font-size: 1.25rem; font-weight: 600; margin-top: 0.2rem; font-variant-numeric: tabular-nums; }
-.chart { width: 100%; min-height: 560px; }
+.chart { width: 100%; max-width: 100%; min-height: 560px; }
+.chart .js-plotly-plot,
+.chart .plot-container,
+.chart .svg-container {
+  width: 100% !important;
+  max-width: 100%;
+}
 .row { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: end; margin: 0.6rem 0 0.8rem; }
 .row .grow { flex: 1 1 14rem; }
 .warn, .info, .error {
@@ -415,14 +421,14 @@ td.delta-neg { color: var(--bad); }
   }
   .metrics { grid-template-columns: 1fr 1fr; }
   .map-grid { grid-template-columns: 1fr; }
-  .main { padding: 0.9rem 0.85rem 2rem; }
+  .main { padding: 0.75rem 0.5rem 1.8rem; }
   .page-head h1, .main h1 { font-size: 1.4rem; }
   .chart-title-field { display: none; }
   .title-toggle { display: block; }
   .statement-table { display: none; }
   .statement-cards { display: block; }
   .help-copy { display: none; }
-  .chart { min-height: 0; }
+  .chart { min-height: 0; width: 100%; }
   .chart-footnote { display: block; }
   .page-head { align-items: center; flex-wrap: nowrap; }
   .page-head h1 { font-size: 1.22rem; }

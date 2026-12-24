@@ -23,6 +23,7 @@ import matplotlib.ticker as mticker
 import numpy as np
 from matplotlib.figure import Figure
 
+from chart_layout import horizontal_bar_range, matplotlib_category_label, money_label
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
 from merchant_rules import match_merchant_rule, refine_category
 
@@ -505,24 +506,17 @@ def plot_categories(
         zorder=3,
     )
     ax_bar.set_yticks(y)
-    ax_bar.set_yticklabels(bar_cats)
+    ax_bar.set_yticklabels([money_label(val) for val in amounts])
     ax_bar.set_xlabel("Total spending ($)")
     ax_bar.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:,.0f}"))
     ax_bar.set_title("Total spend by category", fontsize=12, fontweight="semibold")
     ax_bar.set_axisbelow(True)
+    ax_bar.tick_params(axis="y", length=0)
 
-    for i, val in enumerate(amounts):
-        ax_bar.annotate(
-            f"${val:,.0f}",
-            xy=(val, i),
-            xytext=(6, 0),
-            textcoords="offset points",
-            va="center",
-            fontsize=9,
-            color="#334155",
-        )
-    if amounts:
-        ax_bar.set_xlim(0, max(amounts) * 1.18)
+    x_max = horizontal_bar_range(max(amounts) if amounts else 0.0)[1]
+    ax_bar.set_xlim(0, x_max)
+    for i, (cat, val) in enumerate(zip(bar_cats, amounts)):
+        matplotlib_category_label(ax_bar, cat, val, i, x_max)
 
     # --- Panel 2: monthly stacked ---
     x = np.arange(len(months))
@@ -564,7 +558,8 @@ def plot_categories(
         ncol=2 if len(plot_cats) > 5 else 1,
     )
     ax_stack.set_axisbelow(True)
-    ax_stack.set_xlim(-0.6, len(months) - 0.4)
+    ax_stack.set_xlim(-0.45, len(months) - 0.55)
+    ax_stack.margins(x=0.01)
     if len(bottoms):
         ax_stack.set_ylim(0, max(bottoms) * 1.12)
 

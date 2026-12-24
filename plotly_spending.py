@@ -109,9 +109,14 @@ def plot_monthly_plotly(
         font=dict(color="#e7ecf3"),
         hovermode="closest",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        yaxis=dict(title="Spending ($)", tickprefix="$", separatethousands=True),
-        xaxis=dict(title="Month", tickangle=-45),
-        margin=dict(l=60, r=30, t=80, b=80),
+        yaxis=dict(
+            title="Spending ($)",
+            tickprefix="$",
+            separatethousands=True,
+            automargin=True,
+        ),
+        xaxis=dict(title="Month", tickangle=-45, automargin=True),
+        margin=dict(l=52, r=12, t=80, b=80),
         height=520,
         bargap=0.15,
         annotations=[

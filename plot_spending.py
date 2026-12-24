@@ -332,7 +332,8 @@ def plot_monthly(
         ncol=2 if n_series >= 4 else 1,
     )
     ax.set_axisbelow(True)
-    ax.set_xlim(-0.6, len(months) - 0.4)
+    ax.set_xlim(-0.45, len(months) - 0.55)
+    ax.margins(x=0.01)
 
     y_max = max(
         max(totals) if totals else 0,
@@ -354,8 +355,8 @@ def plot_monthly(
         color="#64748b",
     )
 
-    fig.tight_layout()
-    fig.subplots_adjust(bottom=0.14)
+    fig.tight_layout(pad=0.6)
+    fig.subplots_adjust(left=0.07, right=0.985, bottom=0.14)
 
     if output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
