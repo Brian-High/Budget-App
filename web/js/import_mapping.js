@@ -1,0 +1,641 @@
+/** Flexible CSV import. Mirrors import_mapping.py for the static site. */
+
+import {
+  dedupeTransactions,
+  formatAmount,
+  inferCardFromFilename,
+  parseDate,
+  parseMoney,
+} from "./combine_statements.js";
+import { decodeCsvBytes, parseCsv } from "./csv.js";
+
+export const KNOWN_CARDS = ["Amex", "Discover", "Journey", "Quicksilver"];
+
+export const TARGET_FIELDS = [
+  "transaction_date",
+  "posted_date",
+  "description",
+  "amount",
+  "debit",
+  "credit",
+  "category",
+  "card_last4",
+];
+
+export const NONE_LABEL = "— none —";
+
+const VENMO_PAYBACK_EXCLUDE_MIN = 440.0;
+const VENMO_PAYBACK_EXCLUDE_MAX = 550.0;
+
+const FILENAME_NOISE = new Set([
+  "export",
+  "exports",
+  "transaction",
+  "transactions",
+  "statement",
+  "statements",
+  "download",
+  "activity",
+  "recent",
+  "last",
+  "month",
+  "months",
+  "csv",
+  "ofx",
+  "qfx",
+]);
+
+const CREDIT_TYPE_WORDS = ["credit", "payment", "refund", "deposit", "return"];
+
+export function emptyColumns() {
+  return Object.fromEntries(TARGET_FIELDS.map((k) => [k, null]));
+}
+
+export function fileMapping({
+  card = "",
+  amount_mode = "single",
+  columns = emptyColumns(),
+  spend_only = true,
+  enabled = true,
+  fingerprint = "",
+  invert_amount = false,
+} = {}) {
+  return {
+    card,
+    amount_mode,
+    columns: { ...emptyColumns(), ...columns },
+    spend_only,
+    enabled,
+    fingerprint,
+    invert_amount,
+  };
+}
+
+function isVenmoSource(card = "", sourceFile = "") {
+  return `${card} ${sourceFile}`.toLowerCase().includes("venmo");
+}
+
+export function shouldDropVenmoPayback(amount, { card = "", source_file = "" } = {}) {
+  if (!isVenmoSource(card, source_file)) return false;
+  if (amount >= 0) return false;
+  const mag = Math.abs(amount);
+  return mag >= VENMO_PAYBACK_EXCLUDE_MIN && mag <= VENMO_PAYBACK_EXCLUDE_MAX;
+}
+
+export function fingerprintHeaders(headers) {
+  return (headers || [])
+    .map((h) => String(h || "").trim())
+    .filter(Boolean)
+    .join("|");
+}
+
+function csvDelimiter(text) {
+  const sample = String(text || "").split(/\r?\n/).slice(0, 40).join("\n");
+  const semis = (sample.match(/;/g) || []).length;
+  const commas = (sample.match(/,/g) || []).length;
+  return semis > commas ? ";" : ",";
+}
+
+function looksLikeHeader(cells) {
+  const lows = cells.map((c) => String(c || "").toLowerCase().trim()).filter(Boolean);
+  if (lows.length < 2) return false;
+  const hasDate = lows.some((low) => low.includes("date") || low === "posted" || low === "posting");
+  const hasAmount = lows.some(
+    (low) =>
+      !low.includes("balance") &&
+      !low.includes("due") &&
+      ["amount", "debit", "credit", "withdrawal", "deposit", "charge"].some((token) =>
+        low.includes(token),
+      ),
+  );
+  return hasDate && hasAmount;
+}
+
+export function readStatementDicts(text) {
+  const delimiter = csvDelimiter(text);
+  const table = parseCsv(text, delimiter);
+  let start = 0;
+  while (start < table.length && !table[start].some((cell) => String(cell || "").trim())) {
+    start += 1;
+  }
+  if (start >= table.length) return [[], []];
+
+  let headerIdx = start;
+  const limit = Math.min(table.length, start + 30);
+  for (let index = start; index < limit; index += 1) {
+    if (looksLikeHeader(table[index].map((cell) => String(cell || "").trim()))) {
+      headerIdx = index;
+      break;
+    }
+  }
+
+  const headerCells = table[headerIdx].map((cell) => String(cell || "").trim());
+  const headers = headerCells.filter(Boolean);
+  const rows = [];
+  for (const raw of table.slice(headerIdx + 1)) {
+    if (!raw.some((cell) => String(cell || "").trim())) continue;
+    const item = {};
+    headerCells.forEach((header, index) => {
+      if (!header) return;
+      item[header] = index < raw.length ? raw[index] : "";
+    });
+    rows.push(item);
+  }
+  return [headers, rows];
+}
+
+function headerPairs(headers) {
+  return headers.filter((h) => h && String(h).trim()).map((h) => [h, String(h).toLowerCase().trim()]);
+}
+
+function firstHeader(pairs, pred) {
+  for (const [header, low] of pairs) {
+    if (pred(low)) return header;
+  }
+  return null;
+}
+
+function isTransactionDate(low) {
+  if (low.includes("balance") || low.includes("due") || low.includes("post")) return false;
+  if ((low.includes("trans") && low.includes("date")) || low.includes("booking")) return true;
+  if (["date", "purchase date", "transaction date", "trans date", "trans. date"].includes(low)) {
+    return true;
+  }
+  return low.endsWith(" date");
+}
+
+function isPostedDate(low) {
+  if (["posted", "post date", "posted date", "posting date"].includes(low)) return true;
+  return low.includes("post") && low.includes("date");
+}
+
+function findAmountPair(pairs) {
+  const specs = [
+    ["debit", "credit"],
+    ["withdrawal", "deposit"],
+    ["money out", "money in"],
+  ];
+  for (const [spendWord, paymentWord] of specs) {
+    const spend = firstHeader(pairs, (low) => low.includes(spendWord) && !low.includes("balance"));
+    const payment = firstHeader(
+      pairs,
+      (low) =>
+        low.includes(paymentWord) && !low.includes("balance") && !low.includes("credit card"),
+    );
+    if (spend && payment) return [spend, payment];
+  }
+  return [null, null];
+}
+
+export function suggestColumns(headers) {
+  const cols = emptyColumns();
+  const pairs = headerPairs(headers);
+  const [spendCol, paymentCol] = findAmountPair(pairs);
+  let amountMode;
+  if (spendCol || paymentCol) {
+    amountMode = "debit_credit";
+    cols.debit = spendCol;
+    cols.credit = paymentCol;
+  } else {
+    amountMode = "single";
+    let amount = firstHeader(
+      pairs,
+      (low) => !low.includes("balance") && /\bamount\b/.test(low),
+    );
+    if (amount == null) {
+      amount = firstHeader(
+        pairs,
+        (low) => !low.includes("balance") && !low.includes("due") && /\bcharges?\b/.test(low),
+      );
+    }
+    cols.amount = amount;
+  }
+
+  let trans = firstHeader(pairs, isTransactionDate);
+  let posted = firstHeader(pairs, isPostedDate);
+  if (trans == null) {
+    trans = posted;
+    posted = null;
+  } else if (trans === posted) {
+    posted = null;
+  }
+  cols.transaction_date = trans;
+  cols.posted_date = posted;
+
+  const descriptionTests = [
+    (low) => low.includes("description"),
+    (low) => low.includes("merchant"),
+    (low) => low.includes("memo") || low.includes("payee"),
+    (low) => low.includes("narrative"),
+    (low) => low.includes("appears on your statement"),
+    (low) => low === "details",
+    (low) =>
+      (low === "name" || low.endsWith(" name")) &&
+      !low.includes("cardholder") &&
+      !low.includes("account"),
+  ];
+  for (const test of descriptionTests) {
+    const found = firstHeader(pairs, test);
+    if (found) {
+      cols.description = found;
+      break;
+    }
+  }
+
+  cols.category = firstHeader(pairs, (low) => low.includes("categor"));
+  cols.card_last4 = firstHeader(
+    pairs,
+    (low) =>
+      low.includes("account number") ||
+      low.includes("card no") ||
+      low.includes("card number") ||
+      (low.includes("card") && ["no", "number", "last", "num"].some((token) => low.includes(token))),
+  );
+  return [amountMode, cols];
+}
+
+export function mappingIsComplete(mapping) {
+  const cols = mapping.columns || {};
+  if (!cols.transaction_date || !cols.description) return false;
+  if (mapping.amount_mode === "single") return Boolean(cols.amount);
+  if (mapping.amount_mode === "debit_credit") return Boolean(cols.debit || cols.credit);
+  return false;
+}
+
+function col(raw, name) {
+  if (!name) return "";
+  return String(raw[name] || "").trim();
+}
+
+export function accountNameFromFilename(filename) {
+  let text = String(filename || "").split("/").pop().replace(/\.[^.]+$/, "");
+  text = text.replace(/[_-]+/g, " ");
+  text = text.replace(/([a-z])([A-Z])/g, "$1 $2");
+  text = text.replace(/([A-Za-z])(\d)/g, "$1 $2");
+  text = text.replace(/(\d)([A-Za-z])/g, "$1 $2");
+  text = text.replace(/\b20\d{2}(?:\d{4})?\b/g, " ");
+  text = text.replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, " ");
+  const words = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (/^\d+$/.test(word) || FILENAME_NOISE.has(word.toLowerCase())) continue;
+    words.push(word);
+  }
+  if (!words.length) return null;
+  const name = words.join(" ");
+  if (name === name.toLowerCase()) {
+    return name.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+  return name;
+}
+
+export function describeColumns(mapping) {
+  const labels = [
+    ["transaction_date", "date"],
+    ["posted_date", "posted"],
+    ["description", "description"],
+    ["amount", "amount"],
+    ["debit", "debit"],
+    ["credit", "credit"],
+    ["category", "category"],
+    ["card_last4", "last 4"],
+  ];
+  const parts = labels
+    .filter(([key]) => mapping.columns?.[key])
+    .map(([key, label]) => `${mapping.columns[key]} → ${label}`);
+  if (mapping.invert_amount) parts.push("sign flipped");
+  return parts.join(", ");
+}
+
+function guessMapping(headers, filename) {
+  const [amountMode, columns] = suggestColumns(headers);
+  return fileMapping({
+    card: accountNameFromFilename(filename) || "",
+    amount_mode: amountMode,
+    columns,
+    spend_only: true,
+    invert_amount: false,
+  });
+}
+
+function typeColumn(headers) {
+  for (const header of headers) {
+    const low = String(header).toLowerCase().trim();
+    if (low === "type" || low === "transaction type") return header;
+  }
+  return null;
+}
+
+function negateUnsignedCredits(rows, headers, amountCol) {
+  if (!amountCol) return rows;
+  const typeCol = typeColumn(headers);
+  if (typeCol == null) return rows;
+  const amounts = rows
+    .map((row) => parseMoney(col(row, amountCol)))
+    .filter((parsed) => parsed != null);
+  if (!amounts.length || amounts.some((amount) => amount < 0)) return rows;
+  const types = new Set(rows.map((row) => String(row[typeCol] || "").trim().toLowerCase()));
+  const hasCredit = [...types].some((value) => CREDIT_TYPE_WORDS.some((word) => value.includes(word)));
+  const hasSpend = [...types].some(
+    (value) => value && !CREDIT_TYPE_WORDS.some((word) => value.includes(word)),
+  );
+  if (!hasCredit || !hasSpend) return rows;
+  return rows.map((row) => {
+    const value = String(row[typeCol] || "").toLowerCase();
+    if (CREDIT_TYPE_WORDS.some((word) => value.includes(word))) {
+      const amount = parseMoney(col(row, amountCol));
+      if (amount != null && amount > 0) {
+        return { ...row, [amountCol]: formatAmount(-amount) };
+      }
+    }
+    return row;
+  });
+}
+
+function mostlyNegative(rows) {
+  const positive = rows.filter((row) => Number(row.amount) > 0).length;
+  const negative = rows.filter((row) => Number(row.amount) < 0).length;
+  return negative > positive;
+}
+
+function rowToTransaction(raw, mapping, sourceFile) {
+  const cols = mapping.columns;
+  const dateRaw = col(raw, cols.transaction_date);
+  if (!dateRaw) return null;
+  let transactionDate;
+  try {
+    transactionDate = parseDate(dateRaw);
+  } catch {
+    return null;
+  }
+
+  const postedRaw = col(raw, cols.posted_date);
+  let postedDate = "";
+  if (postedRaw) {
+    try {
+      postedDate = parseDate(postedRaw);
+    } catch {
+      postedDate = "";
+    }
+  }
+
+  const description = col(raw, cols.description).replace(/\s+/g, " ");
+  if (!description) return null;
+
+  let amount;
+  if (mapping.amount_mode === "debit_credit") {
+    const debit = parseMoney(col(raw, cols.debit));
+    const credit = parseMoney(col(raw, cols.credit));
+    if (debit != null && credit != null) amount = debit - credit;
+    else if (debit != null) amount = debit;
+    else if (credit != null) amount = -credit;
+    else return null;
+  } else {
+    amount = parseMoney(col(raw, cols.amount));
+    if (amount == null) return null;
+  }
+
+  if (mapping.invert_amount) amount = -amount;
+
+  return {
+    card: String(mapping.card || "").trim() || "Unknown",
+    card_last4: col(raw, cols.card_last4),
+    transaction_date: transactionDate,
+    posted_date: postedDate,
+    description,
+    amount: formatAmount(amount),
+    category: col(raw, cols.category),
+    source_file: sourceFile,
+  };
+}
+
+export function parseDictsWithMapping(
+  rawRows,
+  mapping,
+  sourceFile,
+  { limit = null, applySpendOnly = null, dropVenmoPaybacks = true } = {},
+) {
+  const spendOnly = applySpendOnly == null ? mapping.spend_only : applySpendOnly;
+  const stats = { read: 0, parsed: 0, skipped: 0, spend_filtered: 0 };
+  const rows = [];
+
+  for (const raw of rawRows) {
+    if (limit != null && stats.read >= limit) break;
+    if (!Object.values(raw).some((v) => String(v || "").trim())) continue;
+    stats.read += 1;
+    const normalized = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (k == null) continue;
+      normalized[typeof k === "string" ? k.trim() : k] = v;
+    }
+    let tx;
+    try {
+      tx = rowToTransaction(normalized, mapping, sourceFile);
+    } catch {
+      stats.skipped += 1;
+      continue;
+    }
+    if (tx == null) {
+      stats.skipped += 1;
+      continue;
+    }
+    if (
+      dropVenmoPaybacks &&
+      shouldDropVenmoPayback(Number(tx.amount), { card: tx.card, source_file: sourceFile })
+    ) {
+      stats.skipped += 1;
+      continue;
+    }
+    stats.parsed += 1;
+    if (spendOnly && Number(tx.amount) <= 0) {
+      stats.spend_filtered += 1;
+      continue;
+    }
+    rows.push(tx);
+  }
+  return [rows, stats];
+}
+
+function labelRows(rows, { filename, last4Names }) {
+  const named = accountNameFromFilename(filename);
+  return rows.map((row) => {
+    const last4 = String(row.card_last4 || "").trim();
+    let card;
+    if (named) card = named;
+    else if (last4 && last4Names[last4]) card = last4Names[last4];
+    else if (last4) card = last4;
+    else card = "Account";
+    return { ...row, card };
+  });
+}
+
+function parseGuess(rows, headers, mapping, sourceFile) {
+  let prepared = rows;
+  if (mapping.amount_mode === "single") {
+    prepared = negateUnsignedCredits(rows, headers, mapping.columns.amount);
+  }
+  let [parsed] = parseDictsWithMapping(prepared, mapping, sourceFile, {
+    applySpendOnly: false,
+    dropVenmoPaybacks: false,
+  });
+  if (mapping.amount_mode === "single" && mostlyNegative(parsed)) {
+    mapping = { ...mapping, invert_amount: true };
+    [parsed] = parseDictsWithMapping(prepared, mapping, sourceFile, {
+      applySpendOnly: false,
+      dropVenmoPaybacks: false,
+    });
+  }
+  const kept = parsed.filter((row) => Number(row.amount) > 0);
+  return [kept, mapping];
+}
+
+export function importStatementFiles(files, overrides = {}) {
+  const reports = [];
+  const autoParsed = [];
+  const manualRows = [];
+
+  for (const [name, data] of files) {
+    let headers;
+    let dicts;
+    try {
+      const text = typeof data === "string" ? data.replace(/^\uFEFF/, "") : decodeCsvBytes(data);
+      [headers, dicts] = readStatementDicts(text);
+    } catch (exc) {
+      reports.push({
+        name,
+        status: "error",
+        accounts: [],
+        rows_kept: 0,
+        headers: [],
+        message: String(exc.message || exc),
+        manual: false,
+        columns_used: "",
+        mapping: null,
+      });
+      continue;
+    }
+
+    const nonempty = dicts.filter((row) =>
+      Object.values(row).some((v) => String(v || "").trim()),
+    );
+    if (!nonempty.length) {
+      reports.push({
+        name,
+        status: "empty",
+        accounts: [],
+        rows_kept: 0,
+        headers,
+        message: "No transactions in this file.",
+        manual: false,
+        columns_used: "",
+        mapping: null,
+      });
+      continue;
+    }
+
+    const override = overrides[name];
+    if (override && mappingIsComplete(override)) {
+      let [parsed] = parseDictsWithMapping(nonempty, override, name, {
+        dropVenmoPaybacks: false,
+      });
+      const account = String(override.card || "").trim() || "Account";
+      parsed = parsed.map((row) => ({ ...row, card: account }));
+      manualRows.push(...parsed);
+      reports.push({
+        name,
+        status: "recognized",
+        accounts: [account],
+        rows_kept: parsed.length,
+        headers,
+        message: "",
+        manual: true,
+        columns_used: describeColumns(override),
+        mapping: override,
+      });
+      continue;
+    }
+
+    let guess = guessMapping(headers, name);
+    if (!mappingIsComplete(guess)) {
+      reports.push({
+        name,
+        status: "unrecognized",
+        accounts: [],
+        rows_kept: 0,
+        headers,
+        message: "Choose which column is the date, the description, and the amount.",
+        manual: false,
+        columns_used: describeColumns(guess),
+        mapping: guess,
+      });
+      continue;
+    }
+
+    let kept;
+    [kept, guess] = parseGuess(nonempty, headers, guess, name);
+    if (!kept.length) {
+      reports.push({
+        name,
+        status: "unrecognized",
+        accounts: [],
+        rows_kept: 0,
+        headers,
+        message:
+          "No spending was found with this guess. Choose the date, description, and amount columns.",
+        manual: false,
+        columns_used: describeColumns(guess),
+        mapping: guess,
+      });
+      continue;
+    }
+    autoParsed.push([name, kept, guess, headers]);
+  }
+
+  const last4Names = {};
+  for (const [filename, parsed] of autoParsed) {
+    const named = accountNameFromFilename(filename);
+    if (!named) continue;
+    for (const row of parsed) {
+      const last4 = String(row.card_last4 || "").trim();
+      if (last4 && !(last4 in last4Names)) last4Names[last4] = named;
+    }
+  }
+
+  const labeledByFile = {};
+  for (const [filename, parsed, guess, fileHeaders] of autoParsed) {
+    const labeled = labelRows(parsed, { filename, last4Names });
+    labeledByFile[filename] = labeled;
+    reports.push({
+      name: filename,
+      status: "recognized",
+      accounts: [...new Set(labeled.map((row) => row.card))].sort(),
+      rows_kept: labeled.length,
+      headers: fileHeaders,
+      message: "",
+      manual: false,
+      columns_used: describeColumns(guess),
+      mapping: guess,
+    });
+  }
+
+  const order = Object.fromEntries(files.map(([fileName], index) => [fileName, index]));
+  reports.sort((a, b) => (order[a.name] ?? files.length) - (order[b.name] ?? files.length));
+
+  const allRows = [];
+  for (const parsed of Object.values(labeledByFile)) allRows.push(...parsed);
+  allRows.push(...manualRows);
+  const before = allRows.length;
+  const deduped = dedupeTransactions(allRows);
+  const stats = {
+    files: files.length,
+    recognized: reports.filter((r) => r.status === "recognized").length,
+    unrecognized: reports.filter((r) => r.status === "unrecognized").length,
+    empty: reports.filter((r) => r.status === "empty").length,
+    errors: reports.filter((r) => r.status === "error").length,
+    rows_kept: before,
+    duplicates_removed: before - deduped.length,
+    final: deduped.length,
+  };
+  return { transactions: deduped, reports, stats };
+}
+
+export { inferCardFromFilename };
