@@ -6,6 +6,11 @@ from __future__ import annotations
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from chart_layout import (
+    amount_axis_ticks,
+    category_label_annotations,
+    horizontal_bar_range,
+)
 from plot_categories import (
     GROUP_COLORS,
     color_for,
@@ -73,10 +78,9 @@ def plot_categories_plotly(
             y=bar_cats,
             x=amounts,
             marker_color=[colors.get(c, "#999") for c in bar_cats],
-            text=[f"${a:,.0f}" for a in amounts],
-            textposition="outside",
             hovertemplate="<b>%{y}</b><br>Total: $%{x:,.2f}<extra></extra>",
             showlegend=False,
+            cliponaxis=False,
         ),
         row=1,
         col=1,
@@ -108,6 +112,7 @@ def plot_categories_plotly(
         )
 
     grand = sum(totals.values())
+    x_range = horizontal_bar_range(max(amounts) if amounts else 0.0)
     fig.update_layout(
         title=dict(text=title, x=0.01, xanchor="left"),
         barmode="stack",
@@ -118,8 +123,9 @@ def plot_categories_plotly(
         hovermode="closest",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         height=780,
-        margin=dict(l=80, r=40, t=100, b=60),
+        margin=dict(l=64, r=16, t=100, b=60),
         annotations=list(fig.layout.annotations)
+        + category_label_annotations(bar_cats, amounts, x_max=x_range[1])
         + [
             dict(
                 text=(
@@ -136,11 +142,24 @@ def plot_categories_plotly(
             )
         ],
     )
-    fig.update_xaxes(title_text="Total spending ($)", tickprefix="$", row=1, col=1)
-    fig.update_yaxes(title_text="", row=1, col=1)
-    fig.update_xaxes(title_text="Month", tickangle=-45, row=2, col=1)
+    fig.update_xaxes(
+        title_text="Total spending ($)",
+        tickprefix="$",
+        range=x_range,
+        automargin=True,
+        row=1,
+        col=1,
+    )
+    fig.update_yaxes(title_text="", automargin=True, row=1, col=1)
+    fig.update_yaxes(**amount_axis_ticks(bar_cats, amounts), row=1, col=1)
+    fig.update_xaxes(title_text="Month", tickangle=-45, automargin=True, row=2, col=1)
     fig.update_yaxes(
-        title_text="Spending ($)", tickprefix="$", separatethousands=True, row=2, col=1
+        title_text="Spending ($)",
+        tickprefix="$",
+        separatethousands=True,
+        automargin=True,
+        row=2,
+        col=1,
     )
     return fig
 
@@ -208,8 +227,6 @@ def plot_category_averages_plotly(
             x=avg_vals,
             customdata=[bar_period_totals.get(c, 0.0) for c in bar_cats],
             marker_color=[colors.get(c, "#999") for c in bar_cats],
-            text=[f"${a:,.0f}/mo" for a in avg_vals],
-            textposition="outside",
             hovertemplate=(
                 "<b>%{y}</b><br>"
                 "Avg / month: $%{x:,.2f}<br>"
@@ -218,6 +235,7 @@ def plot_category_averages_plotly(
                 "<extra></extra>"
             ),
             showlegend=False,
+            cliponaxis=False,
         ),
         row=1,
         col=1,
@@ -248,6 +266,7 @@ def plot_category_averages_plotly(
         )
 
     grand_avg = sum(totals.values()) / n_months
+    x_range = horizontal_bar_range(max(avg_vals) if avg_vals else 0.0)
     fig.update_layout(
         title=dict(text=title, x=0.01, xanchor="left"),
         template="plotly_dark",
@@ -257,8 +276,9 @@ def plot_category_averages_plotly(
         hovermode="closest",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         height=780,
-        margin=dict(l=80, r=40, t=100, b=60),
+        margin=dict(l=72, r=16, t=100, b=60),
         annotations=list(fig.layout.annotations)
+        + category_label_annotations(bar_cats, avg_vals, x_max=x_range[1])
         + [
             dict(
                 text=(
@@ -278,15 +298,19 @@ def plot_category_averages_plotly(
     fig.update_xaxes(
         title_text="Average monthly spending ($)",
         tickprefix="$",
+        range=x_range,
+        automargin=True,
         row=1,
         col=1,
     )
-    fig.update_yaxes(title_text="", row=1, col=1)
-    fig.update_xaxes(title_text="Month", tickangle=-45, row=2, col=1)
+    fig.update_yaxes(title_text="", automargin=True, row=1, col=1)
+    fig.update_yaxes(**amount_axis_ticks(bar_cats, avg_vals, suffix="/mo"), row=1, col=1)
+    fig.update_xaxes(title_text="Month", tickangle=-45, automargin=True, row=2, col=1)
     fig.update_yaxes(
         title_text="Spending that month ($)",
         tickprefix="$",
         separatethousands=True,
+        automargin=True,
         row=2,
         col=1,
     )

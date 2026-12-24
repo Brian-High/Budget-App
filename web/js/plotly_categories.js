@@ -1,6 +1,12 @@
 /** Interactive Plotly category charts. Mirrors plotly_categories.py. */
 
 import {
+  amountAxisTicks,
+  categoryLabelAnnotations,
+  horizontalBarRange,
+  moneyLabel,
+} from "./chart_layout.js";
+import {
   GROUP_COLORS,
   categoriesRolledIntoOther,
   colorFor,
@@ -19,7 +25,7 @@ const DARK = {
 };
 
 function money(n) {
-  return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  return moneyLabel(n);
 }
 
 function axis(extra = {}) {
@@ -92,10 +98,9 @@ export function plotCategoriesPlotly(
       y: barCats,
       x: amounts,
       marker: { color: barCats.map((c) => colors[c] || "#999") },
-      text: amounts.map(money),
-      textposition: "outside",
       hovertemplate: "<b>%{y}</b><br>Total: $%{x:,.2f}<extra></extra>",
       showlegend: false,
+      cliponaxis: false,
       xaxis: "x",
       yaxis: "y",
     },
@@ -124,33 +129,41 @@ export function plotCategoriesPlotly(
 
   const grand = Object.values(totals).reduce((a, b) => a + b, 0);
   const maxAmount = Math.max(...amounts, 0);
+  const xRange = horizontalBarRange(maxAmount);
   const layout = {
     ...DARK,
     title: { text: title, x: 0.01, xanchor: "left", y: 0.98, yanchor: "top" },
     barmode: "stack",
     legend: categoryLegend(),
     height: 900,
-    margin: { l: 120, r: 72, t: 128, b: 88 },
+    margin: { l: 64, r: 16, t: 128, b: 88 },
     grid: { rows: 2, columns: 1, pattern: "independent" },
     xaxis: axis({
       title: "Total spending ($)",
       tickprefix: "$",
       domain: [0, 1],
       anchor: "y",
-      range: [0, maxAmount * 1.22 || 1],
+      range: xRange,
     }),
-    yaxis: axis({ title: "", domain: [0.62, 0.90], anchor: "x" }),
+    yaxis: axis({
+      title: "",
+      domain: [0.62, 0.90],
+      anchor: "x",
+      ...amountAxisTicks(barCats, amounts),
+    }),
     xaxis2: axis({ title: "Month", tickangle: -30, domain: [0, 1], anchor: "y2" }),
     yaxis2: axis({
       title: "Spending ($)",
       tickprefix: "$",
       separatethousands: true,
+      automargin: true,
       domain: [0, 0.40],
       anchor: "x2",
     }),
     annotations: [
       { text: "Total spend by category", xref: "paper", yref: "paper", x: 0, y: 0.955, showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 13 } },
       { text: stackTitle, xref: "paper", yref: "paper", x: 0, y: 0.455, showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 13 } },
+      ...categoryLabelAnnotations(barCats, amounts, { xMax: xRange[1] }),
       {
         text: `Total: ${money(grand)} · Categories: ${categories.length} · Months: ${months.length}`,
         xref: "paper",
@@ -206,11 +219,10 @@ export function plotCategoryAveragesPlotly(
       x: avgVals,
       customdata: barCats.map((c) => barPeriodTotals[c] || 0),
       marker: { color: barCats.map((c) => colors[c] || "#999") },
-      text: avgVals.map((a) => `${money(a)}/mo`),
-      textposition: "outside",
       hovertemplate:
         `<b>%{y}</b><br>Avg / month: $%{x:,.2f}<br>Period total: $%{customdata:,.2f}<br>Months: ${nMonths}<extra></extra>`,
       showlegend: false,
+      cliponaxis: false,
       xaxis: "x",
       yaxis: "y",
     },
@@ -238,25 +250,32 @@ export function plotCategoryAveragesPlotly(
 
   const grandAvg = Object.values(totals).reduce((a, b) => a + b, 0) / nMonths;
   const maxAvg = Math.max(...avgVals, 0);
+  const xRange = horizontalBarRange(maxAvg);
   const layout = {
     ...DARK,
     title: { text: title, x: 0.01, xanchor: "left", y: 0.98, yanchor: "top" },
     legend: categoryLegend(),
     height: 900,
-    margin: { l: 120, r: 80, t: 128, b: 88 },
+    margin: { l: 72, r: 16, t: 128, b: 88 },
     xaxis: axis({
       title: "Average monthly spending ($)",
       tickprefix: "$",
       domain: [0, 1],
       anchor: "y",
-      range: [0, maxAvg * 1.22 || 1],
+      range: xRange,
     }),
-    yaxis: axis({ title: "", domain: [0.62, 0.90], anchor: "x" }),
+    yaxis: axis({
+      title: "",
+      domain: [0.62, 0.90],
+      anchor: "x",
+      ...amountAxisTicks(barCats, avgVals, { suffix: "/mo" }),
+    }),
     xaxis2: axis({ title: "Month", tickangle: -30, domain: [0, 1], anchor: "y2" }),
     yaxis2: axis({
       title: "Spending that month ($)",
       tickprefix: "$",
       separatethousands: true,
+      automargin: true,
       domain: [0, 0.40],
       anchor: "x2",
     }),
@@ -283,6 +302,7 @@ export function plotCategoryAveragesPlotly(
         yanchor: "bottom",
         font: { size: 13 },
       },
+      ...categoryLabelAnnotations(barCats, avgVals, { xMax: xRange[1] }),
       {
         text: `Overall avg / month: ${money(grandAvg)} · Months: ${nMonths} · Categories: ${categories.length}`,
         xref: "paper",

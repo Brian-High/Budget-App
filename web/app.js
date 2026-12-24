@@ -26,6 +26,12 @@ import {
   loadMonthlyByCard,
   monthlyTotals,
 } from "./js/plot_spending.js";
+import {
+  compactTickSpec,
+  isCategoryLabel,
+  maxTraceValue,
+  refineCategoryLabels,
+} from "./js/chart_layout.js";
 import { plotCategoriesPlotly, plotCategoryAveragesPlotly } from "./js/plotly_categories.js";
 import { plotMonthlyPlotly } from "./js/plotly_spending.js";
 import {
@@ -825,6 +831,66 @@ function shortenMobileAnnotation(text) {
     .replace("Average per month (÷ ", "Avg / month (÷ ");
 }
 
+function isFooterAnnotation(note) {
+  return note?.yref === "paper" && typeof note.y === "number" && note.y < 0;
+}
+
+function seriesForAxis(traces, axisKey) {
+  return traces.filter((trace) => {
+    if (trace.orientation === "h") return false;
+    if (axisKey === "y2") return trace.yaxis === "y2";
+    return !trace.yaxis || trace.yaxis === "y";
+  });
+}
+
+function axisMaxValue(traces, axisKey, stacked) {
+  const series = seriesForAxis(traces, axisKey);
+  if (stacked && series.some((trace) => trace.type === "bar")) {
+    const length = Math.max(0, ...series.map((trace) => (Array.isArray(trace.y) ? trace.y.length : 0)));
+    let max = 0;
+    for (let index = 0; index < length; index += 1) {
+      const total = series
+        .filter((trace) => trace.type === "bar")
+        .reduce((sum, trace) => sum + (Number(trace.y?.[index]) || 0), 0);
+      if (total > max) max = total;
+    }
+    const lineMax = maxTraceValue(
+      series.filter((trace) => trace.type === "scatter"),
+      { axis: "y" },
+    );
+    return Math.max(max, lineMax);
+  }
+  return maxTraceValue(series, { axis: "y" });
+}
+
+function applyCompactYAxis(axis, traces, axisKey, { stacked = false } = {}) {
+  if (!axis) return axis;
+  const max = axisMaxValue(traces, axisKey, stacked);
+  const rangeMax = Array.isArray(axis.range) ? Number(axis.range[1]) || max : max * 1.18;
+  const ticks = compactTickSpec(rangeMax || max || 1);
+  delete ticks.range;
+  return {
+    ...axis,
+    ...ticks,
+    range: axis.range,
+    title: "",
+    automargin: true,
+  };
+}
+
+function applyCompactXAxis(axis, maxValue) {
+  if (!axis) return axis;
+  const ticks = compactTickSpec(maxValue || axis.range?.[1] || 1);
+  delete ticks.range;
+  return {
+    ...axis,
+    ...ticks,
+    range: axis.range,
+    title: "",
+    automargin: true,
+  };
+}
+
 function drawChart(spec) {
   lastChartSpec = spec;
   const el = document.getElementById("chart");
@@ -834,45 +900,70 @@ function drawChart(spec) {
     ...spec.layout,
     margin: { ...(spec.layout.margin || {}) },
     legend: { ...(spec.layout.legend || {}) },
+    annotations: [...(spec.layout.annotations || [])],
   };
   if (spec.layout.xaxis) layout.xaxis = { ...spec.layout.xaxis };
   if (spec.layout.yaxis) layout.yaxis = { ...spec.layout.yaxis };
   if (spec.layout.xaxis2) layout.xaxis2 = { ...spec.layout.xaxis2 };
   if (spec.layout.yaxis2) layout.yaxis2 = { ...spec.layout.yaxis2 };
   muteAxes(layout);
+  const horizontal = traces.some((trace) => trace.orientation === "h");
   if (isNarrow(MOBILE_CHART)) {
     traces = spec.traces.map((trace) =>
       trace.text ? { ...trace, textposition: "none", text: undefined } : trace,
     );
     layout.title = { text: "" };
     layout.showlegend = false;
-    layout.margin = { t: layout.yaxis2 ? 28 : 18, r: 12, l: 52, b: 78 };
+    layout.margin = {
+      t: layout.yaxis2 ? 28 : 18,
+      r: 8,
+      l: horizontal ? 70 : 38,
+      b: 52,
+    };
     layout.height = layout.yaxis2 ? 860 : 430;
     const monthLabels =
       traces.find((trace) => Array.isArray(trace.x) && trace.xaxis === "x2")?.x ||
-      traces.find((trace) => Array.isArray(trace.x) && (trace.type === "bar" || trace.type === "scatter"))?.x;
+      traces.find((trace) => Array.isArray(trace.x) && (trace.type === "bar" || trace.type === "scatter") && trace.orientation !== "h")?.x;
     if (layout.xaxis2) layout.xaxis2 = { ...thinMonthTicks(layout.xaxis2, monthLabels), title: "" };
-    else if (layout.xaxis) layout.xaxis = { ...thinMonthTicks(layout.xaxis, monthLabels), title: "" };
+    else if (layout.xaxis && !horizontal) layout.xaxis = { ...thinMonthTicks(layout.xaxis, monthLabels), title: "" };
+    if (horizontal && layout.xaxis) {
+      layout.xaxis = applyCompactXAxis(layout.xaxis, layout.xaxis.range?.[1]);
+    }
     if (layout.yaxis2) {
       layout.yaxis = { ...layout.yaxis, domain: [0.60, 0.92] };
-      layout.yaxis2 = { ...layout.yaxis2, domain: [0, 0.42] };
+      layout.yaxis2 = applyCompactYAxis(
+        { ...layout.yaxis2, domain: [0, 0.42] },
+        traces,
+        "y2",
+        { stacked: traces.some((trace) => trace.xaxis === "x2" && trace.type === "bar") },
+      );
+    } else if (layout.yaxis && !horizontal) {
+      layout.yaxis = applyCompactYAxis(layout.yaxis, traces, "y", {
+        stacked: layout.barmode === "stack",
+      });
     }
-    const footnotes = (layout.annotations || []).filter((note) => note.y < 0);
+    const footnotes = (layout.annotations || []).filter(isFooterAnnotation);
     layout.annotations = (layout.annotations || [])
-      .filter((note) => note.y >= 0)
+      .filter((note) => !isFooterAnnotation(note))
       .map((note) => {
+        if (isCategoryLabel(note)) return note;
         const text = shortenMobileAnnotation(note.text);
         if (note.y > 0.9) return { ...note, text, y: 0.955, font: { size: 12 } };
         if (note.y > 0.4 && note.y < 0.55) return { ...note, text, y: 0.475, font: { size: 12 } };
         return { ...note, text };
       });
-    layout.margin.b = 52;
     const footnoteEl = document.getElementById("chart-footnote");
     if (footnoteEl) footnoteEl.textContent = footnotes.map((note) => note.text).join(" · ");
   } else {
+    layout.margin = {
+      ...layout.margin,
+      r: Math.min(layout.margin.r ?? 16, 16),
+      l: horizontal ? Math.min(layout.margin.l ?? 64, 76) : Math.min(layout.margin.l ?? 52, 56),
+    };
     const footnoteEl = document.getElementById("chart-footnote");
     if (footnoteEl) footnoteEl.textContent = "";
   }
+  refineCategoryLabels(layout, traces, el.clientWidth || window.innerWidth);
   renderMobileLegend(traces);
   window.Plotly.newPlot(el, traces, layout, {
     responsive: true,
