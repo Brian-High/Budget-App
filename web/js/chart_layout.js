@@ -1,4 +1,4 @@
-/** Shared Plotly layout helpers for full-width budget charts. */
+/** Shared layout helpers for full-width budget charts. */
 
 export function moneyLabel(n, { suffix = "" } = {}) {
   return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}${suffix}`;
