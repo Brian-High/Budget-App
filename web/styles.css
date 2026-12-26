@@ -389,6 +389,17 @@ td.delta-neg { color: var(--bad); }
   color: var(--label);
   font-size: 0.78rem;
 }
+.sample-banner { margin: 0 0 0.85rem; }
+.account-rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  align-items: flex-end;
+  margin-top: 0.45rem;
+}
+.account-rename .field { margin: 0; min-width: min(100%, 12rem); flex: 1 1 10rem; }
+.statement-table .account-rename { margin-top: 0.35rem; }
+.statement-card .file-actions { margin-top: 0.55rem; }
 .statement-cards { display: none; }
 .statement-card {
   background: var(--panel);
