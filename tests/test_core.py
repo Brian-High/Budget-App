@@ -8,7 +8,14 @@ from pathlib import Path
 
 from combine_statements import format_amount, parse_date, parse_money
 from date_ranges import resolve_preset
-from import_mapping import import_statement_files, suggest_columns
+from import_mapping import (
+    FileMapping,
+    account_name_for_file,
+    account_name_from_filename,
+    import_statement_files,
+    read_statement_dicts,
+    suggest_columns,
+)
 from merchant_rules import match_merchant_rule
 from plot_categories import aggregate, load_transactions, normalize_category
 from plot_spending import load_monthly_by_card, moving_average
@@ -52,6 +59,42 @@ class RuleAndRangeTests(unittest.TestCase):
     def test_normalize_category(self):
         self.assertEqual(normalize_category("Dining"), "Restaurant")
         self.assertEqual(normalize_category(""), "Uncategorized")
+
+
+class AccountNameTests(unittest.TestCase):
+    def test_generic_filename_uses_headers(self):
+        self.assertIsNone(account_name_from_filename("Account_activity.csv"))
+        text = (
+            "Date,Description,Amount,Category\n"
+            "01/12/2026,WHOLEFDS ABQ #10791,42.18,Merchandise-Groceries\n"
+            "01/13/2026,SMITHS FOOD #4496,31.07,Merchandise-Groceries\n"
+        )
+        headers, _rows = read_statement_dicts(text)
+        self.assertEqual(account_name_for_file("Account_activity.csv", headers, text), "Amex")
+        result = import_statement_files([("Account_activity.csv", text.encode("utf-8"))])
+        self.assertEqual(result.reports[0].accounts, ["Amex"])
+        self.assertTrue(all(tx.card == "Amex" for tx in result.transactions))
+
+    def test_account_override_wins(self):
+        text = (
+            "Date,Description,Amount,Category\n"
+            "01/12/2026,WHOLEFDS ABQ #10791,42.18,Merchandise-Groceries\n"
+        )
+        headers, _rows = read_statement_dicts(text)
+        mode, cols = suggest_columns(headers)
+        mapping = FileMapping(
+            card="Brian Amex",
+            amount_mode=mode,
+            columns=cols,
+            spend_only=True,
+            invert_amount=False,
+        )
+        result = import_statement_files(
+            [("Account_activity.csv", text.encode("utf-8"))],
+            overrides={"Account_activity.csv": mapping},
+        )
+        self.assertEqual(result.reports[0].accounts, ["Brian Amex"])
+        self.assertTrue(all(tx.card == "Brian Amex" for tx in result.transactions))
 
 
 class SampleImportTests(unittest.TestCase):

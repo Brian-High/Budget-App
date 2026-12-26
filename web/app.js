@@ -11,7 +11,7 @@ import { resolveDateRange, resolvePreset } from "./js/date_ranges.js";
 import {
   NONE_LABEL,
   TARGET_FIELDS,
-  accountNameFromFilename,
+  accountNameForFile,
   fileMapping,
   importStatementFiles,
   mappingIsComplete,
@@ -45,6 +45,15 @@ import {
   loadMemory,
   saveMemory,
 } from "./js/statement_memory.js";
+import {
+  SAMPLE_BANNER,
+  applyIncomingUploads,
+  bundledSampleMap,
+  filesAreOnlyBundledSamples,
+  reconcileLoadedFiles,
+  removeStatementFile,
+  shouldPersistStatements,
+} from "./js/sample_guard.js";
 
 const PRESET_LABELS = {
   all: "All time",
@@ -84,6 +93,8 @@ const state = {
   avgTopN: 8,
   maWindow: 3,
   editFile: "",
+  sampleMode: false,
+  bundledSamples: {},
   filtersOpen: false,
   addOpen: false,
   cardBarMode: "auto",
@@ -140,23 +151,6 @@ async function filesFromList(fileList) {
     records.push({ name, data });
   }
   return records;
-}
-
-function mergeStatementFiles(previous, incoming) {
-  const incomingByName = Object.fromEntries(incoming.map((row) => [row.name, row]));
-  const merged = [];
-  const seen = new Set();
-  for (const row of previous) {
-    merged.push(incomingByName[row.name] || row);
-    seen.add(row.name);
-  }
-  for (const row of incoming) {
-    if (!seen.has(row.name)) {
-      merged.push(row);
-      seen.add(row.name);
-    }
-  }
-  return merged;
 }
 
 function parseRows() {
@@ -251,6 +245,16 @@ function effectiveCardBarMode() {
 }
 
 async function persist() {
+  if (!shouldPersistStatements(state.sampleMode)) {
+    await forgetMemory();
+    return;
+  }
+  if (!state.files.length) {
+    const forgotten = await forgetMemory();
+    if (forgotten.status !== "forgotten") state.memoryError = FORGET_FAILED;
+    else state.memoryError = "";
+    return;
+  }
   state.revision += 1;
   const result = await saveMemory({
     files: state.files,
@@ -266,15 +270,79 @@ async function persist() {
 
 async function rememberUploads(records) {
   const previous = state.files;
-  const merged = mergeStatementFiles(previous, records);
+  const next = applyIncomingUploads({
+    previousFiles: previous,
+    previousMaps: state.maps,
+    incoming: records,
+    sampleMode: state.sampleMode,
+  });
   const changed =
-    merged.length !== previous.length ||
-    merged.some((row, i) => row.name !== previous[i]?.name || row.data !== previous[i]?.data);
-  state.files = merged;
-  const kept = new Set(merged.map((row) => row.name));
-  state.maps = Object.fromEntries(Object.entries(state.maps).filter(([name]) => kept.has(name)));
+    next.replacedSamples ||
+    next.files.length !== previous.length ||
+    next.files.some((row, i) => row.name !== previous[i]?.name || row.data !== previous[i]?.data);
+  state.files = next.files;
+  state.maps = next.maps;
+  state.sampleMode = next.sampleMode;
   if (changed) await persist();
   return changed;
+}
+
+async function loadBundledSamples() {
+  const records = [];
+  for (const path of SAMPLE_FILES) {
+    const res = await fetch(path);
+    if (!res.ok) continue;
+    const name = path.split("/").pop();
+    records.push({ name, data: new Uint8Array(await res.arrayBuffer()) });
+  }
+  state.bundledSamples = bundledSampleMap(records);
+  return records;
+}
+
+function sampleBannerHtml() {
+  if (!state.sampleMode) return "";
+  return `<div class="info sample-banner">${escapeHtml(SAMPLE_BANNER)}</div>`;
+}
+
+async function clearSavedStatements() {
+  const result = await forgetMemory();
+  if (result.status !== "forgotten") state.memoryError = FORGET_FAILED;
+  else state.memoryError = "";
+  state.files = [];
+  state.maps = {};
+  state.importResult = null;
+  state.sampleMode = false;
+  state.showUpload = false;
+  state.selectedCards = null;
+  state.editFile = "";
+}
+
+async function removeOneStatement(name) {
+  const next = removeStatementFile({ files: state.files, maps: state.maps, name });
+  state.files = next.files;
+  state.maps = next.maps;
+  if (state.editFile === name) state.editFile = "";
+  if (!state.files.length) {
+    await clearSavedStatements();
+    return;
+  }
+  if (state.sampleMode && !filesAreOnlyBundledSamples(state.files, state.bundledSamples)) {
+    state.sampleMode = false;
+  }
+  await persist();
+}
+
+async function saveAccountName(filename, card) {
+  const report = (state.importResult?.reports || []).find((row) => row.name === filename);
+  if (!report?.mapping) return;
+  const mapping = fileMapping({
+    ...report.mapping,
+    card: String(card || "").trim() || "Account",
+  });
+  if (!mappingIsComplete(mapping)) return;
+  state.maps[filename] = mapping;
+  await persist();
+  parseRows();
 }
 
 function renderTitle() {
@@ -291,6 +359,7 @@ function renderTitle() {
 }
 
 function uploadControls(id) {
+  const showSample = !state.files.length || state.sampleMode;
   return `
     <div class="drop" data-drop="${id}">
       <input id="${id}" type="file" accept=".csv,text/csv" multiple>
@@ -299,9 +368,13 @@ function uploadControls(id) {
         <span>or click to choose files. They stay in this browser.</span>
       </label>
     </div>
-    <div class="file-actions">
+    ${
+      showSample
+        ? `<div class="file-actions">
       <button class="secondary" id="try-sample" type="button">Try sample statements</button>
-    </div>`;
+    </div>`
+        : ""
+    }`;
 }
 
 function bindDropzone(id, after) {
@@ -343,14 +416,13 @@ function bindUpload(id, after) {
   const sample = document.getElementById("try-sample");
   if (sample) {
     sample.onclick = async () => {
-      const records = [];
-      for (const path of SAMPLE_FILES) {
-        const res = await fetch(path);
-        if (!res.ok) throw new Error(`Could not load ${path}`);
-        const name = path.split("/").pop();
-        records.push({ name, data: new Uint8Array(await res.arrayBuffer()) });
+      const records = await loadBundledSamples();
+      if (records.length !== SAMPLE_FILES.length) {
+        throw new Error("Could not load the sample statements");
       }
-      await rememberUploads(records);
+      state.files = records.map((row) => ({ name: row.name, data: row.data }));
+      state.maps = {};
+      state.sampleMode = true;
       await after();
     };
   }
@@ -407,7 +479,7 @@ function mappingEditorHtml(name, headers, mapping) {
           ${pick("Card last 4", "card_last4")}
         </div>
       </div>
-      <label class="field">Account name<input data-card value="${escapeHtml(mapping.card || accountNameFromFilename(name) || "Account")}"></label>
+      <label class="field">Account name<input data-card value="${escapeHtml(mapping.card || accountNameForFile(name, headers) || "Account")}"></label>
       <div class="checks">
         <label class="check-row"><input type="checkbox" data-spend ${mapping.spend_only ? "checked" : ""}> Spend only (drop amount ≤ 0)</label>
         <label class="check-row"><input type="checkbox" data-invert ${mapping.invert_amount ? "checked" : ""}> Invert amount sign (purchases are negative in the file)</label>
@@ -470,19 +542,34 @@ function columnPills(columnsUsed) {
   return `<div class="pills">${parts.map((part) => `<span class="pill">${escapeHtml(part)}</span>`).join("")}</div>`;
 }
 
+function accountRenameHtml(report) {
+  const account = (report.accounts || [])[0] || report.mapping?.card || "Account";
+  return `
+    <div class="account-rename" data-rename-file="${escapeHtml(report.name)}">
+      <label class="field">Account name
+        <input data-account-name type="text" value="${escapeHtml(account)}" maxlength="40">
+      </label>
+      <button class="secondary compact" data-save-account type="button">Save name</button>
+    </div>`;
+}
+
 function statementsReadHtml(recognized) {
   const table = `
     <div class="table-wrap statement-table">
       <table>
-        <thead><tr><th>File</th><th>Account</th><th class="num">Rows</th><th>Columns</th></tr></thead>
+        <thead><tr><th>File</th><th>Account</th><th class="num">Rows</th><th>Columns</th><th></th></tr></thead>
         <tbody>
           ${recognized
             .map(
               (r) => `<tr>
                 <td>${escapeHtml(r.name)}</td>
-                <td>${escapeHtml((r.accounts || []).join(", ") || "—")}</td>
+                <td>
+                  <span class="account-badge">${escapeHtml((r.accounts || []).join(", ") || "—")}</span>
+                  ${accountRenameHtml(r)}
+                </td>
                 <td class="num">${Number(r.rows_kept).toLocaleString("en-US")}</td>
                 <td>${columnPills(r.columns_used)}</td>
+                <td><button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">Remove</button></td>
               </tr>`,
             )
             .join("")}
@@ -500,6 +587,10 @@ function statementsReadHtml(recognized) {
               <span class="rows">${Number(r.rows_kept).toLocaleString("en-US")} rows</span>
             </header>
             ${columnPills(r.columns_used)}
+            ${accountRenameHtml(r)}
+            <div class="file-actions">
+              <button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">Remove</button>
+            </div>
           </article>`,
         )
         .join("")}
@@ -513,7 +604,12 @@ function renderStatements() {
   const files = state.files;
   let body = `
     <h1>Statements</h1>
-    <p class="caption">Add files, or correct a column guess. A copy stays in this browser until you forget it. Anyone using this browser can open the app and see those statements.</p>
+    ${sampleBannerHtml()}
+    <p class="caption">${
+      state.sampleMode
+        ? "These sample files stay in this visit only. Upload your own CSVs to replace them."
+        : "Add files, or correct a column guess. A copy stays in this browser until you forget it. Anyone using this browser can open the app and see those statements."
+    }</p>
     ${uploadControls("add-statements")}
     <div class="file-actions">
       ${files.length ? `<button class="danger" id="forget" type="button">Forget saved statements</button>` : ""}
@@ -545,18 +641,26 @@ function renderStatements() {
     const empty = result.reports.filter((r) => r.status === "empty");
     if (empty.length) {
       body += `<p class="caption">Skipped empty files: ${escapeHtml(empty.map((r) => r.name).join(", "))}</p>`;
+      body += empty
+        .map(
+          (report) =>
+            `<button class="ghost compact" data-remove-file="${escapeHtml(report.name)}" type="button">Remove ${escapeHtml(report.name)}</button>`,
+        )
+        .join("");
     }
     const skipped = result.reports.filter((r) => r.status === "unrecognized" || r.status === "error");
     if (skipped.length) {
       body += `<h2>Couldn't read</h2>`;
       for (const report of skipped) {
         if (report.status === "error") {
-          body += `<div class="error">${escapeHtml(report.name)}: ${escapeHtml(report.message)}</div>`;
+          body += `<div class="error">${escapeHtml(report.name)}: ${escapeHtml(report.message)}</div>
+            <button class="ghost compact" data-remove-file="${escapeHtml(report.name)}" type="button">Remove</button>`;
         } else {
           body += `<details open><summary>${escapeHtml(report.name)}</summary>
             <p class="caption">${escapeHtml(report.message)}</p>
             <p class="caption">Columns: ${escapeHtml((report.headers || []).join(" · "))}</p>
             ${mappingEditorHtml(report.name, report.headers, report.mapping || fileMapping())}
+            <button class="ghost compact" data-remove-file="${escapeHtml(report.name)}" type="button">Remove</button>
           </details>`;
         }
       }
@@ -1134,6 +1238,7 @@ function renderApp() {
     const heading =
       state.page === "By card" ? "Spending by card" : state.page === "By category" ? "Spending by category" : "Category averages";
     main = `
+      ${sampleBannerHtml()}
       ${unread.length ? `<div class="warn">Couldn’t read ${escapeHtml(unread.map((r) => r.name).join(", "))}.</div>
         <button class="ghost" id="fix-files" type="button">Fix those files</button>` : ""}
       ${stale ? `<p class="as-of-stale">More than two months old. Upload a newer statement if you have one.</p>` : ""}
@@ -1147,7 +1252,11 @@ function renderApp() {
         </div>
       </div>
       <div class="add-drawer ${state.addOpen ? "" : "hidden"}" id="add-drawer">
-        <p class="caption">Added to the ones already open, and kept in this browser.</p>
+        <p class="caption">${
+          state.sampleMode
+            ? "Uploading your own CSVs replaces these sample statements."
+            : "Added to the ones already open, and kept in this browser."
+        }</p>
         ${uploadControls("add-more")}
       </div>
     `;
@@ -1164,17 +1273,32 @@ function renderApp() {
     const forget = document.getElementById("forget");
     if (forget) {
       forget.onclick = async () => {
-        const result = await forgetMemory();
-        if (result.status !== "forgotten") state.memoryError = FORGET_FAILED;
-        else state.memoryError = "";
-        state.files = [];
-        state.maps = {};
-        state.importResult = null;
-        state.showUpload = false;
-        state.selectedCards = null;
+        await clearSavedStatements();
         render();
       };
     }
+    document.querySelectorAll("[data-remove-file]").forEach((btn) => {
+      btn.onclick = async () => {
+        await removeOneStatement(btn.dataset.removeFile);
+        render();
+      };
+    });
+    document.querySelectorAll("[data-rename-file]").forEach((root) => {
+      const save = root.querySelector("[data-save-account]");
+      const input = root.querySelector("[data-account-name]");
+      if (!save || !input) return;
+      const apply = async () => {
+        await saveAccountName(root.dataset.renameFile, input.value);
+        render();
+      };
+      save.onclick = apply;
+      input.onkeydown = (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          apply();
+        }
+      };
+    });
     const edit = document.getElementById("edit-choice");
     if (edit) {
       edit.onchange = () => {
@@ -1229,11 +1353,15 @@ document.addEventListener("keydown", (event) => {
 async function boot() {
   const payload = await fetch("data/merchant_rules.json").then((r) => r.json());
   setRules(loadRules(payload));
+  await loadBundledSamples();
   const memory = await loadMemory();
   if (memory.status === "loaded") {
-    state.files = memory.files;
-    state.maps = memory.maps || {};
+    const reconciled = reconcileLoadedFiles(memory.files, memory.maps || {}, state.bundledSamples);
+    state.files = reconciled.files;
+    state.maps = reconciled.maps;
+    state.sampleMode = reconciled.sampleMode;
     state.revision = memory.revision || 0;
+    if (reconciled.changed || reconciled.sampleMode) await persist();
     const rows = parseRows();
     state.page = rows.length ? "By category" : "Statements";
   } else if (memory.status === "rejected") {

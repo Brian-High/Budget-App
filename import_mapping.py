@@ -756,6 +756,9 @@ _FILENAME_NOISE = {
     "csv",
     "ofx",
     "qfx",
+    "account",
+    "accounts",
+    "history",
 }
 
 
@@ -782,6 +785,69 @@ def account_name_from_filename(filename: str) -> str | None:
     return name.title() if name.islower() else name
 
 
+def _header_lows(headers: list[str] | None) -> list[str]:
+    return [str(header or "").lower().strip() for header in (headers or []) if str(header or "").strip()]
+
+
+def _title_preamble(text: str) -> str:
+    kept: list[str] = []
+    for line in (text or "").splitlines()[:30]:
+        cells = [cell.strip() for cell in line.split(",")]
+        if _looks_like_header(cells):
+            break
+        kept.append(line)
+    return "\n".join(kept).lower()
+
+
+def infer_account_from_headers(headers: list[str] | None, text: str = "") -> str | None:
+    """Guess the card issuer from column names, then from a title above the header."""
+    lows = _header_lows(headers)
+    has = lows.__contains__
+    has_part = lambda part: any(part in header for header in lows)
+
+    if (
+        has_part("appears on your statement")
+        or has("card member")
+        or has("account #")
+        or has("account#")
+    ):
+        return "Amex"
+    if has("trans. date") and has("post date"):
+        return "Discover"
+    if (
+        has("card no.")
+        or has("card no")
+        or has("card number")
+        or has_part("card no")
+    ) and (has("debit") or has("credit") or has_part("debit") or has_part("credit")):
+        return "Capital One"
+    if has("transaction date") and has("post date") and has("type") and has("memo"):
+        return "Chase"
+    if (
+        has("date")
+        and has("description")
+        and has("amount")
+        and not has("trans. date")
+        and not has("transaction date")
+    ):
+        return "Amex"
+
+    blob = _title_preamble(text)
+    if "american express" in blob or re.search(r"\bamex\b", blob):
+        return "Amex"
+    if "discover" in blob:
+        return "Discover"
+    if "capital one" in blob:
+        return "Capital One"
+    if re.search(r"\bchase\b", blob):
+        return "Chase"
+    return None
+
+
+def account_name_for_file(filename: str, headers: list[str] | None, text: str = "") -> str | None:
+    return account_name_from_filename(filename) or infer_account_from_headers(headers, text)
+
+
 def describe_columns(mapping: FileMapping) -> str:
     """Short 'Header → role' list for the statements page."""
     labels = (
@@ -804,10 +870,10 @@ def describe_columns(mapping: FileMapping) -> str:
     return ", ".join(parts)
 
 
-def _guess_mapping(headers: list[str], filename: str) -> FileMapping:
+def _guess_mapping(headers: list[str], filename: str, text: str = "") -> FileMapping:
     amount_mode, columns = suggest_columns(headers)
     return FileMapping(
-        card=account_name_from_filename(filename) or "",
+        card=account_name_for_file(filename, headers, text) or "",
         amount_mode=amount_mode,
         columns=columns,
         spend_only=True,
@@ -903,13 +969,15 @@ def _label_rows(
     *,
     filename: str,
     last4_names: dict[str, str],
+    headers: list[str] | None = None,
+    text: str = "",
 ) -> list[Transaction]:
-    """Pick an account name from the filename, else the last 4.
+    """Pick an account name from the filename or headers, else the last 4.
 
     A file with no name of its own reuses the name already learned for that
     same last 4, so an unnamed download does not become a second account.
     """
-    named = account_name_from_filename(filename)
+    named = account_name_for_file(filename, headers, text)
     labeled: list[Transaction] = []
     for row in rows:
         last4 = (row.card_last4 or "").strip()
@@ -966,7 +1034,7 @@ def import_statement_files(
     """
     overrides = overrides or {}
     reports: list[FileImportReport] = []
-    auto_parsed: list[tuple[str, list[Transaction], FileMapping, list[str]]] = []
+    auto_parsed: list[tuple[str, list[Transaction], FileMapping, list[str], str]] = []
     manual_rows: list[Transaction] = []
 
     for name, data in files:
@@ -1030,7 +1098,7 @@ def import_statement_files(
             )
             continue
 
-        guess = _guess_mapping(headers, name)
+        guess = _guess_mapping(headers, name, text)
         if not mapping_is_complete(guess):
             reports.append(
                 FileImportReport(
@@ -1061,11 +1129,11 @@ def import_statement_files(
                 )
             )
             continue
-        auto_parsed.append((name, kept, guess, headers))
+        auto_parsed.append((name, kept, guess, headers, text))
 
     last4_names: dict[str, str] = {}
-    for filename, parsed, _guess, _headers in auto_parsed:
-        named = account_name_from_filename(filename)
+    for filename, parsed, _guess, file_headers, file_text in auto_parsed:
+        named = account_name_for_file(filename, file_headers, file_text)
         if not named:
             continue
         for row in parsed:
@@ -1074,8 +1142,14 @@ def import_statement_files(
                 last4_names[last4] = named
 
     labeled_by_file: dict[str, list[Transaction]] = {}
-    for filename, parsed, guess, file_headers in auto_parsed:
-        labeled = _label_rows(parsed, filename=filename, last4_names=last4_names)
+    for filename, parsed, guess, file_headers, file_text in auto_parsed:
+        labeled = _label_rows(
+            parsed,
+            filename=filename,
+            last4_names=last4_names,
+            headers=file_headers,
+            text=file_text,
+        )
         labeled_by_file[filename] = labeled
         reports.append(
             FileImportReport(

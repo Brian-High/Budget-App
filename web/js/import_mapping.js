@@ -43,6 +43,9 @@ const FILENAME_NOISE = new Set([
   "csv",
   "ofx",
   "qfx",
+  "account",
+  "accounts",
+  "history",
 ]);
 
 const CREDIT_TYPE_WORDS = ["credit", "payment", "refund", "deposit", "return"];
@@ -288,6 +291,66 @@ export function accountNameFromFilename(filename) {
   return name;
 }
 
+function headerLows(headers) {
+  return (headers || []).map((header) => String(header || "").toLowerCase().trim()).filter(Boolean);
+}
+
+function titlePreamble(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  const kept = [];
+  for (const line of lines.slice(0, 30)) {
+    const cells = line.split(",").map((cell) => cell.trim());
+    if (looksLikeHeader(cells)) break;
+    kept.push(line);
+  }
+  return kept.join("\n").toLowerCase();
+}
+
+export function inferAccountFromHeaders(headers, text = "") {
+  const lows = headerLows(headers);
+  const has = (name) => lows.includes(name);
+  const hasPart = (part) => lows.some((header) => header.includes(part));
+
+  if (
+    hasPart("appears on your statement") ||
+    has("card member") ||
+    has("account #") ||
+    has("account#")
+  ) {
+    return "Amex";
+  }
+  if (has("trans. date") && has("post date")) return "Discover";
+  if (
+    (has("card no.") || has("card no") || has("card number") || hasPart("card no")) &&
+    (has("debit") || has("credit") || hasPart("debit") || hasPart("credit"))
+  ) {
+    return "Capital One";
+  }
+  if (has("transaction date") && has("post date") && has("type") && has("memo")) {
+    return "Chase";
+  }
+  if (
+    has("date") &&
+    has("description") &&
+    has("amount") &&
+    !has("trans. date") &&
+    !has("transaction date")
+  ) {
+    return "Amex";
+  }
+
+  const blob = titlePreamble(text);
+  if (blob.includes("american express") || /\bamex\b/.test(blob)) return "Amex";
+  if (blob.includes("discover")) return "Discover";
+  if (blob.includes("capital one")) return "Capital One";
+  if (/\bchase\b/.test(blob)) return "Chase";
+  return null;
+}
+
+export function accountNameForFile(filename, headers, text = "") {
+  return accountNameFromFilename(filename) || inferAccountFromHeaders(headers, text) || null;
+}
+
 export function describeColumns(mapping) {
   const labels = [
     ["transaction_date", "date"],
@@ -306,10 +369,10 @@ export function describeColumns(mapping) {
   return parts.join(", ");
 }
 
-function guessMapping(headers, filename) {
+function guessMapping(headers, filename, text = "") {
   const [amountMode, columns] = suggestColumns(headers);
   return fileMapping({
-    card: accountNameFromFilename(filename) || "",
+    card: accountNameForFile(filename, headers, text) || "",
     amount_mode: amountMode,
     columns,
     spend_only: true,
@@ -455,8 +518,8 @@ export function parseDictsWithMapping(
   return [rows, stats];
 }
 
-function labelRows(rows, { filename, last4Names }) {
-  const named = accountNameFromFilename(filename);
+function labelRows(rows, { filename, headers, text, last4Names }) {
+  const named = accountNameForFile(filename, headers, text);
   return rows.map((row) => {
     const last4 = String(row.card_last4 || "").trim();
     let card;
@@ -496,8 +559,9 @@ export function importStatementFiles(files, overrides = {}) {
   for (const [name, data] of files) {
     let headers;
     let dicts;
+    let text = "";
     try {
-      const text = typeof data === "string" ? data.replace(/^\uFEFF/, "") : decodeCsvBytes(data);
+      text = typeof data === "string" ? data.replace(/^\uFEFF/, "") : decodeCsvBytes(data);
       [headers, dicts] = readStatementDicts(text);
     } catch (exc) {
       reports.push({
@@ -554,7 +618,7 @@ export function importStatementFiles(files, overrides = {}) {
       continue;
     }
 
-    let guess = guessMapping(headers, name);
+    let guess = guessMapping(headers, name, text);
     if (!mappingIsComplete(guess)) {
       reports.push({
         name,
@@ -587,12 +651,12 @@ export function importStatementFiles(files, overrides = {}) {
       });
       continue;
     }
-    autoParsed.push([name, kept, guess, headers]);
+    autoParsed.push([name, kept, guess, headers, text]);
   }
 
   const last4Names = {};
-  for (const [filename, parsed] of autoParsed) {
-    const named = accountNameFromFilename(filename);
+  for (const [filename, parsed, guess, fileHeaders, fileText] of autoParsed) {
+    const named = accountNameForFile(filename, fileHeaders, fileText);
     if (!named) continue;
     for (const row of parsed) {
       const last4 = String(row.card_last4 || "").trim();
@@ -601,8 +665,8 @@ export function importStatementFiles(files, overrides = {}) {
   }
 
   const labeledByFile = {};
-  for (const [filename, parsed, guess, fileHeaders] of autoParsed) {
-    const labeled = labelRows(parsed, { filename, last4Names });
+  for (const [filename, parsed, guess, fileHeaders, fileText] of autoParsed) {
+    const labeled = labelRows(parsed, { filename, headers: fileHeaders, text: fileText, last4Names });
     labeledByFile[filename] = labeled;
     reports.push({
       name: filename,
