@@ -9,6 +9,8 @@ import {
   moneyLabel,
   placeCategoryLabel,
 } from "../js/chart_layout.js";
+import { buildAveragesChartModel, buildCardChartModel, buildCategoryChartModel } from "../js/chart_models.js";
+import { amountTick, placeBarName } from "../js/html_bars.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import {
@@ -21,8 +23,6 @@ import {
   dropEdgePartialMonths as dropEdgeCards,
   loadMonthlyByCard,
 } from "../js/plot_spending.js";
-import { plotCategoriesPlotly, plotCategoryAveragesPlotly } from "../js/plotly_categories.js";
-import { plotMonthlyPlotly } from "../js/plotly_spending.js";
 
 const rulesPayload = JSON.parse(readFileSync(new URL("../data/merchant_rules.json", import.meta.url), "utf8"));
 setRules(loadRules(rulesPayload));
@@ -67,38 +67,37 @@ test("category labels sit outside short bars and inside long bars", () => {
   assert.equal(longBar.text, "Groceries");
   const [, high] = horizontalBarRange(14934);
   assert.ok(high < 14934 * 1.08);
+  assert.equal(placeBarName("Other", 200, 10000, 640), "outside");
+  assert.equal(placeBarName("Groceries", 9700, 10000, 640), "inside");
 });
 
 test("category total chart puts amounts on the left and names in the plot", () => {
   const [categories, totals, months, monthly] = categoryInputs();
-  const { traces, layout } = plotCategoriesPlotly(categories, totals, months, monthly);
-  const bar = traces[0];
-  assert.equal(bar.orientation, "h");
-  assert.equal(bar.text, undefined);
-  assert.deepEqual(layout.yaxis.tickvals, bar.y);
-  assert.ok(layout.yaxis.ticktext.every((label) => label.startsWith("$")));
-  const names = layout.annotations.filter((note) => note.name === "category-label").map((note) => note.text);
-  assert.deepEqual(new Set(names), new Set(bar.y));
-  assert.ok(layout.margin.l <= 80);
-  assert.ok(layout.margin.r <= 20);
-  assert.ok(layout.xaxis.range[1] < Math.max(...bar.x) * 1.08);
+  const model = buildCategoryChartModel(categories, totals, months, monthly);
+  assert.ok(model.bars.length > 0);
+  assert.ok(model.bars.every((bar) => amountTick(bar.amount).startsWith("$")));
+  assert.deepEqual(new Set(model.bars.map((bar) => bar.category)), new Set(model.plotCats));
+  assert.equal(model.series[0].name, "Groceries");
+  assert.ok(model.bars[0].amount >= model.bars[model.bars.length - 1].amount);
+  assert.equal(model.totalsTitle, "Total spend by category");
 });
 
 test("category averages chart uses monthly amount ticks", () => {
   const [categories, totals, months, monthly] = categoryInputs();
-  const { traces, layout } = plotCategoryAveragesPlotly(categories, totals, months, monthly);
-  assert.ok(layout.yaxis.ticktext.every((label) => label.endsWith("/mo")));
-  const names = layout.annotations.filter((note) => note.name === "category-label");
-  assert.equal(names.length, traces[0].y.length);
-  assert.ok(layout.margin.l <= 80);
+  const model = buildAveragesChartModel(categories, totals, months, monthly);
+  assert.ok(model.bars.every((bar) => amountTick(bar.amount, { suffix: "/mo" }).endsWith("/mo")));
+  assert.equal(model.bars.length, model.plotCats.length);
+  assert.equal(model.series[0].name, "Groceries");
 });
 
-test("monthly card chart keeps tight side margins", () => {
+test("monthly card chart keeps stacked totals and overlay series", () => {
   const rows = sampleRows();
   let [months, cardNames, data] = loadMonthlyByCard({ rows, dropVenmoPaybacks: false });
   [months, data] = dropEdgeCards(months, data, { rows });
-  const { layout } = plotMonthlyPlotly(months, cardNames, data);
-  assert.ok(layout.margin.l <= 56);
-  assert.ok(layout.margin.r <= 16);
-  assert.equal(layout.yaxis.automargin, true);
+  const model = buildCardChartModel(months, cardNames, data, { window: 3, barmode: "stack" });
+  assert.equal(model.series.length, cardNames.length);
+  assert.equal(model.totals.length, months.length);
+  assert.equal(model.ma.length, months.length);
+  assert.ok(model.avg > 0);
+  assert.equal(model.barmode, "stack");
 });

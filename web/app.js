@@ -32,14 +32,10 @@ import {
   loadMonthlyByCard,
   monthlyTotals,
 } from "./js/plot_spending.js";
-import {
-  compactTickSpec,
-  isCategoryLabel,
-  maxTraceValue,
-  refineCategoryLabels,
-} from "./js/chart_layout.js";
-import { plotCategoriesPlotly, plotCategoryAveragesPlotly } from "./js/plotly_categories.js";
-import { plotMonthlyPlotly } from "./js/plotly_spending.js";
+import { buildAveragesChartModel, buildCardChartModel, buildCategoryChartModel } from "./js/chart_models.js";
+import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillState } from "./js/chart_view.js";
+import { cardSpendTransactions, keepMonths } from "./js/drilldown.js";
+import { TX_PAGE_SIZE } from "./js/tx_list.js";
 import {
   BAD_LOAD,
   BAD_SAVE,
@@ -66,8 +62,6 @@ const SAMPLE_FILES = [
 ];
 const MOBILE_NAV = 860;
 const MOBILE_CHART = 768;
-const GRID = "rgba(255, 255, 255, 0.08)";
-
 const state = {
   showUpload: false,
   page: "By category",
@@ -93,6 +87,12 @@ const state = {
   filtersOpen: false,
   addOpen: false,
   cardBarMode: "auto",
+  expandedCategory: null,
+  inspect: null,
+  txSort: "date",
+  txShown: TX_PAGE_SIZE,
+  hiddenSeries: [],
+  highlightSeries: null,
 };
 
 const app = document.getElementById("app");
@@ -661,17 +661,19 @@ function bindFilterControls(prefix) {
   if (preset) {
     preset.onchange = () => {
       state.preset = preset.value;
+      resetDrillState(state);
       render();
     };
   }
   const from = document.getElementById(`${prefix}custom-from`);
   const to = document.getElementById(`${prefix}custom-to`);
-  if (from) from.onchange = () => { state.customFrom = from.value; render(); };
-  if (to) to.onchange = () => { state.customTo = to.value; render(); };
+  if (from) from.onchange = () => { state.customFrom = from.value; resetDrillState(state); render(); };
+  if (to) to.onchange = () => { state.customTo = to.value; resetDrillState(state); render(); };
   const keep = document.getElementById(`${prefix}keep-partial`);
   if (keep) {
     keep.onchange = () => {
       state.keepPartial = keep.checked;
+      resetDrillState(state);
       render();
     };
   }
@@ -682,6 +684,7 @@ function bindSidebar(rows) {
     btn.onclick = () => {
       state.page = btn.dataset.page;
       state.filtersOpen = false;
+      resetDrillState(state);
       render();
     };
   });
@@ -695,6 +698,7 @@ function bindSidebar(rows) {
       });
       const scope = el.closest(".filters-panel") || el.closest(".sidebar") || document;
       state.selectedCards = [...scope.querySelectorAll('input[type="checkbox"][data-card]:checked')].map((n) => n.dataset.card);
+      resetDrillState(state);
       render();
     };
   });
@@ -794,234 +798,28 @@ function bindChartTitle(id, setter) {
   apply(mobile);
 }
 
-let lastChartSpec = null;
+let lastCharts = null;
 
-function muteAxes(layout) {
-  for (const key of Object.keys(layout)) {
-    if (!/^xaxis\d*$|^yaxis\d*$/.test(key) || !layout[key]) continue;
-    layout[key] = {
-      ...layout[key],
-      gridcolor: GRID,
-      zerolinecolor: GRID,
-      gridwidth: 1,
-      zerolinewidth: 1,
-    };
+function mountCharts(charts) {
+  lastCharts = charts;
+  const host = document.getElementById("charts-root");
+  if (!host || !charts) return;
+  if (state.expandedCategory && charts.model?.plotCats && !charts.model.plotCats.includes(state.expandedCategory)) {
+    state.expandedCategory = null;
   }
-}
-
-function conciseMonthLabel(label, labels) {
-  const years = new Set(labels.map((item) => String(item).split(" ")[1]).filter(Boolean));
-  if (years.size === 1) return String(label).split(" ")[0];
-  return label;
-}
-
-function thinMonthTicks(axis, labels) {
-  if (!axis || !labels?.length) return axis;
-  const step = labels.length > 6 ? 2 : 1;
-  const chosen = labels.filter((_, i) => i % step === 0);
-  const last = labels[labels.length - 1];
-  if (chosen[chosen.length - 1] !== last) {
-    if (labels.indexOf(chosen[chosen.length - 1]) === labels.length - 2) {
-      chosen[chosen.length - 1] = last;
-    } else {
-      chosen.push(last);
-    }
-  }
-  return {
-    ...axis,
-    tickmode: "array",
-    tickvals: chosen,
-    ticktext: chosen.map((label) => conciseMonthLabel(label, labels)),
-    tickangle: 0,
-    tickfont: { size: 10 },
-  };
-}
-
-function traceColor(trace) {
-  if (typeof trace.marker?.color === "string") return trace.marker.color;
-  if (Array.isArray(trace.marker?.color) && typeof trace.marker.color[0] === "string") {
-    return trace.marker.color[0];
-  }
-  if (trace.line?.color) return trace.line.color;
-  return "#94a3b8";
-}
-
-function renderMobileLegend(traces) {
-  const host = document.getElementById("chart-legend");
-  if (!host) return;
-  if (!isNarrow(MOBILE_CHART)) {
-    host.innerHTML = "";
-    host.classList.add("hidden");
-    return;
-  }
-  const items = traces.filter((trace) => trace.showlegend !== false && trace.name);
-  host.classList.remove("hidden");
-  host.innerHTML = items
-    .map((trace) => {
-      const color = escapeHtml(traceColor(trace));
-      const swatch = trace.type === "scatter"
-        ? `<i class="legend-line" style="background:${color}"></i>`
-        : `<i style="background:${color}"></i>`;
-      return `<span class="legend-item">${swatch}${escapeHtml(trace.name)}</span>`;
-    })
-    .join("");
-}
-
-function shortenMobileAnnotation(text) {
-  return String(text || "")
-    .replace(/ \(top \d+ \+ Other\)/, "")
-    .replace(" (top series)", "")
-    .replace("Average per month (÷ ", "Avg / month (÷ ");
-}
-
-function isFooterAnnotation(note) {
-  return note?.yref === "paper" && typeof note.y === "number" && note.y < 0;
-}
-
-function seriesForAxis(traces, axisKey) {
-  return traces.filter((trace) => {
-    if (trace.orientation === "h") return false;
-    if (axisKey === "y2") return trace.yaxis === "y2";
-    return !trace.yaxis || trace.yaxis === "y";
-  });
-}
-
-function axisMaxValue(traces, axisKey, stacked) {
-  const series = seriesForAxis(traces, axisKey);
-  if (stacked && series.some((trace) => trace.type === "bar")) {
-    const length = Math.max(0, ...series.map((trace) => (Array.isArray(trace.y) ? trace.y.length : 0)));
-    let max = 0;
-    for (let index = 0; index < length; index += 1) {
-      const total = series
-        .filter((trace) => trace.type === "bar")
-        .reduce((sum, trace) => sum + (Number(trace.y?.[index]) || 0), 0);
-      if (total > max) max = total;
-    }
-    const lineMax = maxTraceValue(
-      series.filter((trace) => trace.type === "scatter"),
-      { axis: "y" },
-    );
-    return Math.max(max, lineMax);
-  }
-  return maxTraceValue(series, { axis: "y" });
-}
-
-function applyCompactYAxis(axis, traces, axisKey, { stacked = false } = {}) {
-  if (!axis) return axis;
-  const max = axisMaxValue(traces, axisKey, stacked);
-  const rangeMax = Array.isArray(axis.range) ? Number(axis.range[1]) || max : max * 1.18;
-  const ticks = compactTickSpec(rangeMax || max || 1);
-  delete ticks.range;
-  return {
-    ...axis,
-    ...ticks,
-    range: axis.range,
-    title: "",
-    automargin: true,
-  };
-}
-
-function applyCompactXAxis(axis, maxValue) {
-  if (!axis) return axis;
-  const ticks = compactTickSpec(maxValue || axis.range?.[1] || 1);
-  delete ticks.range;
-  return {
-    ...axis,
-    ...ticks,
-    range: axis.range,
-    title: "",
-    automargin: true,
-  };
-}
-
-function drawChart(spec) {
-  lastChartSpec = spec;
-  const el = document.getElementById("chart");
-  if (!el || !window.Plotly) return;
-  let traces = spec.traces;
-  const layout = {
-    ...spec.layout,
-    margin: { ...(spec.layout.margin || {}) },
-    legend: { ...(spec.layout.legend || {}) },
-    annotations: [...(spec.layout.annotations || [])],
-  };
-  if (spec.layout.xaxis) layout.xaxis = { ...spec.layout.xaxis };
-  if (spec.layout.yaxis) layout.yaxis = { ...spec.layout.yaxis };
-  if (spec.layout.xaxis2) layout.xaxis2 = { ...spec.layout.xaxis2 };
-  if (spec.layout.yaxis2) layout.yaxis2 = { ...spec.layout.yaxis2 };
-  muteAxes(layout);
-  const horizontal = traces.some((trace) => trace.orientation === "h");
-  if (isNarrow(MOBILE_CHART)) {
-    traces = spec.traces.map((trace) =>
-      trace.text ? { ...trace, textposition: "none", text: undefined } : trace,
-    );
-    layout.title = { text: "" };
-    layout.showlegend = false;
-    layout.margin = {
-      t: layout.yaxis2 ? 28 : 18,
-      r: 8,
-      l: horizontal ? 70 : 38,
-      b: 52,
-    };
-    layout.height = layout.yaxis2 ? 860 : 430;
-    const monthLabels =
-      traces.find((trace) => Array.isArray(trace.x) && trace.xaxis === "x2")?.x ||
-      traces.find((trace) => Array.isArray(trace.x) && (trace.type === "bar" || trace.type === "scatter") && trace.orientation !== "h")?.x;
-    if (layout.xaxis2) layout.xaxis2 = { ...thinMonthTicks(layout.xaxis2, monthLabels), title: "" };
-    else if (layout.xaxis && !horizontal) layout.xaxis = { ...thinMonthTicks(layout.xaxis, monthLabels), title: "" };
-    if (horizontal && layout.xaxis) {
-      layout.xaxis = applyCompactXAxis(layout.xaxis, layout.xaxis.range?.[1]);
-    }
-    if (layout.yaxis2) {
-      layout.yaxis = { ...layout.yaxis, domain: [0.60, 0.92] };
-      layout.yaxis2 = applyCompactYAxis(
-        { ...layout.yaxis2, domain: [0, 0.42] },
-        traces,
-        "y2",
-        { stacked: traces.some((trace) => trace.xaxis === "x2" && trace.type === "bar") },
-      );
-    } else if (layout.yaxis && !horizontal) {
-      layout.yaxis = applyCompactYAxis(layout.yaxis, traces, "y", {
-        stacked: layout.barmode === "stack",
-      });
-    }
-    const footnotes = (layout.annotations || []).filter(isFooterAnnotation);
-    layout.annotations = (layout.annotations || [])
-      .filter((note) => !isFooterAnnotation(note))
-      .map((note) => {
-        if (isCategoryLabel(note)) return note;
-        const text = shortenMobileAnnotation(note.text);
-        if (note.y > 0.9) return { ...note, text, y: 0.955, font: { size: 12 } };
-        if (note.y > 0.4 && note.y < 0.55) return { ...note, text, y: 0.475, font: { size: 12 } };
-        return { ...note, text };
-      });
-    const footnoteEl = document.getElementById("chart-footnote");
-    if (footnoteEl) footnoteEl.textContent = footnotes.map((note) => note.text).join(" · ");
-  } else {
-    layout.margin = {
-      ...layout.margin,
-      r: Math.min(layout.margin.r ?? 16, 16),
-      l: horizontal ? Math.min(layout.margin.l ?? 64, 76) : Math.min(layout.margin.l ?? 52, 56),
-    };
-    const footnoteEl = document.getElementById("chart-footnote");
-    if (footnoteEl) footnoteEl.textContent = "";
-  }
-  refineCategoryLabels(layout, traces, el.clientWidth || window.innerWidth);
-  renderMobileLegend(traces);
-  window.Plotly.newPlot(el, traces, layout, {
-    responsive: true,
-    displaylogo: false,
-    displayModeBar: !isNarrow(MOBILE_CHART),
-  });
+  const ctx = { ...charts, state, rerender: render };
+  if (charts.kind === "category") mountCategoryCharts(host, ctx);
+  else if (charts.kind === "averages") mountAveragesCharts(host, ctx);
+  else if (charts.kind === "card") mountCardCharts(host, ctx);
 }
 
 let resizeTimer = 0;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (lastChartSpec && document.getElementById("chart")) {
+    if (lastCharts && document.getElementById("charts-root")) {
       if (state.page === "By card" && state.cardBarMode === "auto") render();
-      else drawChart(lastChartSpec);
+      else mountCharts(lastCharts);
     }
   }, 120);
 });
@@ -1058,7 +856,7 @@ function categoryPage(rows, filters) {
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, totals, state.catTopN, always);
   const otherTotal = otherDetail.reduce((sum, r) => sum + Number(r.total), 0);
   const title = state.catTitle.trim() || (filters.ranged ? `Spending by category (${filters.dateRange.label})` : null);
-  const spec = plotCategoriesPlotly(categories, totals, months, monthly, {
+  const model = buildCategoryChartModel(categories, totals, months, monthly, {
     topN: state.catTopN,
     title,
     always,
@@ -1090,9 +888,7 @@ function categoryPage(rows, filters) {
       ${chartTitleField("cat-title", state.catTitle)}
     </div>
     <p class="caption help-copy">Core categories always shown as their own series: ${CORE_CATEGORIES.join(", ")}. Everything else beyond the named-count limit is rolled into Other.</p>
-    <div id="chart-legend" class="chart-legend hidden"></div>
-    <div id="chart" class="chart"></div>
-    <p id="chart-footnote" class="chart-footnote"></p>
+    <div id="charts-root" class="charts-root"></div>
     <label class="field">Named categories (rest → Other)
       <input id="cat-topn" type="range" min="1" max="${nCats}" value="${Math.min(state.catTopN, nCats)}">
       <span id="cat-topn-val">${Math.min(state.catTopN, nCats)}</span>
@@ -1137,14 +933,14 @@ function categoryPage(rows, filters) {
         ["from", "to", "count", "dollars"],
       )}
     </details>`;
-  return { html, spec, bind() {
-    document.getElementById("cat-mode").onchange = (e) => { state.catMode = e.target.value; render(); };
+  return { html, charts: { kind: "category", model, rows: loaded }, bind() {
+    document.getElementById("cat-mode").onchange = (e) => { state.catMode = e.target.value; resetDrillState(state); render(); };
     bindChartTitle("cat-title", (value) => { state.catTitle = value; });
     document.getElementById("cat-topn").oninput = (e) => {
       state.catTopN = Number(e.target.value);
       document.getElementById("cat-topn-val").textContent = state.catTopN;
     };
-    document.getElementById("cat-topn").onchange = () => render();
+    document.getElementById("cat-topn").onchange = () => { resetDrillState(state); render(); };
   } };
 }
 
@@ -1183,7 +979,7 @@ function averagesPage(rows, filters) {
   }));
   const otherTotal = otherDetailTotals.reduce((sum, r) => sum + Number(r.period_total), 0);
   const title = state.avgTitle.trim() || (filters.ranged ? `Average monthly spend by category (${filters.dateRange.label})` : null);
-  const spec = plotCategoryAveragesPlotly(categories, totals, months, monthly, {
+  const model = buildAveragesChartModel(categories, totals, months, monthly, {
     topN: state.avgTopN,
     title,
     always,
@@ -1201,9 +997,7 @@ function averagesPage(rows, filters) {
       ${chartTitleField("avg-title", state.avgTitle)}
     </div>
     <p class="caption help-copy">Average = category total ÷ number of months in the selected date range (months with $0 still count). Core categories always shown: ${CORE_CATEGORIES.join(", ")}.</p>
-    <div id="chart-legend" class="chart-legend hidden"></div>
-    <div id="chart" class="chart"></div>
-    <p id="chart-footnote" class="chart-footnote"></p>
+    <div id="charts-root" class="charts-root"></div>
     <label class="field">Named categories (rest → Other)
       <input id="avg-topn" type="range" min="1" max="${nCats}" value="${Math.min(state.avgTopN, nCats)}">
       <span>${Math.min(state.avgTopN, nCats)}</span>
@@ -1234,10 +1028,10 @@ function averagesPage(rows, filters) {
         ["category", "avg_per_month", "period_total", "on_chart"],
       )}
     </details>`;
-  return { html, spec, bind() {
-    document.getElementById("avg-mode").onchange = (e) => { state.avgMode = e.target.value; render(); };
+  return { html, charts: { kind: "averages", model, rows: loaded }, bind() {
+    document.getElementById("avg-mode").onchange = (e) => { state.avgMode = e.target.value; resetDrillState(state); render(); };
     bindChartTitle("avg-title", (value) => { state.avgTitle = value; });
-    document.getElementById("avg-topn").onchange = (e) => { state.avgTopN = Number(e.target.value); render(); };
+    document.getElementById("avg-topn").onchange = (e) => { state.avgTopN = Number(e.target.value); resetDrillState(state); render(); };
   } };
 }
 
@@ -1262,7 +1056,11 @@ function cardPage(rows, filters) {
     }
     const title = state.cardTitle.trim() || (filters.ranged ? `Monthly spending (${filters.dateRange.label})` : null);
     const barmode = effectiveCardBarMode();
-    const spec = plotMonthlyPlotly(months, cardNames, data, { window: win, title, barmode });
+    const model = buildCardChartModel(months, cardNames, data, { window: win, title, barmode });
+    const cardRows = keepMonths(
+      cardSpendTransactions(rows, { cards: filters.cardSet, dateRange: filters.dateRange }),
+      months,
+    );
     const totals = monthlyTotals(months, cardNames, data);
     const total = totals.reduce((a, b) => a + b, 0);
     const avg = totals.length ? total / totals.length : 0;
@@ -1278,9 +1076,7 @@ function cardPage(rows, filters) {
         ${chartTitleField("card-title", state.cardTitle)}
       </div>
       ${note}
-      <div id="chart-legend" class="chart-legend hidden"></div>
-      <div id="chart" class="chart"></div>
-      <p id="chart-footnote" class="chart-footnote"></p>
+      <div id="charts-root" class="charts-root"></div>
       ${metricsHtml([
         { label: "Total spend", value: money(total) },
         { label: "Monthly avg", value: money(avg) },
@@ -1297,8 +1093,8 @@ function cardPage(rows, filters) {
           ["card", "total"],
         )}
       </details>`;
-    return { html, spec, bind() {
-      document.getElementById("ma-window").onchange = (e) => { state.maWindow = Number(e.target.value) || 3; render(); };
+    return { html, charts: { kind: "card", model, rows: cardRows }, bind() {
+      document.getElementById("ma-window").onchange = (e) => { state.maWindow = Number(e.target.value) || 3; resetDrillState(state); render(); };
       bindChartTitle("card-title", (value) => { state.cardTitle = value; });
       document.querySelectorAll("[data-barmode]").forEach((btn) => {
         btn.onclick = () => {
@@ -1402,7 +1198,8 @@ function renderApp() {
     const fix = document.getElementById("fix-files");
     if (fix) fix.onclick = () => { state.page = "Statements"; render(); };
     if (page?.bind) page.bind();
-    if (page?.spec) drawChart(page.spec);
+    if (page?.charts) mountCharts(page.charts);
+    else lastCharts = null;
   }
 }
 
