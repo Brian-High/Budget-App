@@ -146,6 +146,11 @@ export function isSpend(row) {
   return Number(row.amount) > 0;
 }
 
+/** Collapse exact repeat rows, ignoring which file they came from.
+
+Kept for the Python parity fixture. Statement imports use the file-aware
+``dedupeStatementFiles`` in dedupe.js so genuine repeats inside one file survive.
+ */
 export function dedupeTransactions(rows) {
   const seen = new Map();
   const unique = [];

@@ -307,6 +307,7 @@
       "errors": 0,
       "rows_kept": 793,
       "duplicates_removed": 0,
+      "redundant_files": 0,
       "final": 793
     },
     "reports": [
@@ -8281,6 +8282,7 @@
       "errors": 0,
       "rows_kept": 264,
       "duplicates_removed": 0,
+      "redundant_files": 0,
       "final": 264
     },
     "final": 264

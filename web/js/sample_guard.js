@@ -76,6 +76,15 @@ export function mergeStatementFiles(previous, incoming) {
   return merged;
 }
 
+/** A file whose bytes match an already-saved file under another name. */
+export function findSameContentFile(files, incoming) {
+  for (const file of files || []) {
+    if (!file || file.name === incoming?.name) continue;
+    if (bytesEqual(file.data, incoming.data)) return file;
+  }
+  return null;
+}
+
 export function applyIncomingUploads({ previousFiles, previousMaps, incoming, sampleMode }) {
   if (sampleMode) {
     return {
@@ -83,14 +92,23 @@ export function applyIncomingUploads({ previousFiles, previousMaps, incoming, sa
       maps: {},
       sampleMode: false,
       replacedSamples: true,
+      skipped: [],
     };
   }
-  const files = mergeStatementFiles(previousFiles, incoming);
+  const accepted = [];
+  const skipped = [];
+  for (const file of incoming || []) {
+    const same = findSameContentFile([...(previousFiles || []), ...accepted], file);
+    if (same) skipped.push({ name: file.name, existing: same.name });
+    else accepted.push(file);
+  }
+  const files = mergeStatementFiles(previousFiles, accepted);
   return {
     files,
     maps: pruneMaps(previousMaps, files),
     sampleMode: false,
     replacedSamples: false,
+    skipped,
   };
 }
 
@@ -112,6 +130,35 @@ export function reconcileLoadedFiles(files, maps, bundledByName) {
     changed: cleaned.mixed,
     removed: cleaned.removed,
   };
+}
+
+/** Drop saved files whose bytes duplicate another saved file under a new name.
+ *
+ * ``score`` ranks a file name; the higher-scoring name (a named card such as
+ * Quicksilver over a generic download) is the copy that stays.
+ */
+export function dropDuplicateContentFiles({ files, maps, score }) {
+  const rank = typeof score === "function" ? score : () => 0;
+  const kept = [];
+  const removed = [];
+  const carried = {};
+  for (const file of files || []) {
+    const same = kept.find((row) => bytesEqual(row.data, file.data));
+    if (!same) {
+      kept.push(file);
+      continue;
+    }
+    if (rank(file.name) > rank(same.name)) {
+      const index = kept.indexOf(same);
+      kept[index] = file;
+      removed.push(same.name);
+      if (maps?.[same.name] && !maps[file.name]) carried[file.name] = maps[same.name];
+    } else {
+      removed.push(file.name);
+    }
+  }
+  const nextMaps = pruneMaps({ ...(maps || {}), ...carried }, kept);
+  return { files: kept, maps: nextMaps, removed };
 }
 
 export function shouldPersistStatements(sampleMode) {
