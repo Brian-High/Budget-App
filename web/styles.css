@@ -605,41 +605,47 @@ td.delta-neg { color: var(--bad); }
 button.sa-year { color: var(--accent); }
 .sa-chart-caption { color: var(--muted); font-size: 0.74rem; }
 
-/* Plot area for the month bars plus the average line. The average line is
-   positioned inside the bar track only, so it can never touch the month
-   labels or the selected-month pill. --sa-track-h mirrors .sa-month-track and
-   --sa-label-h is the gap + label + bottom padding below the track.
+/* Plot area for the month bars plus the average line.
+   The overlay box is exactly the bar track (same top padding, same height), so
+   a line at X% of it sits at the same height as a bar of height X% — no
+   hardcoded label-row offset that could drift when the labels resize.
    The right gutter holds the "Avg $…" label, so it never covers a bar. */
 .spend-analyzer {
   --sa-track-h: 6.4rem;
-  --sa-label-h: 1.95rem;
-  --sa-gutter: 4.6rem;
+  --sa-gutter: 5.6rem;
+  --sa-label-font: 0.58rem;
 }
 .sa-plot { position: relative; padding-right: var(--sa-gutter); }
 .sa-avg {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--sa-label-h) + var(--sa-track-h) * var(--sa-avg-pct, 0) / 100);
-  display: flex;
-  align-items: center;
+  /* Matches .sa-months' top padding; the height matches .sa-month-track. */
+  top: 0.1rem;
+  height: var(--sa-track-h);
   pointer-events: none;
   z-index: 2;
 }
+/* Anchored to the same box as the bars: bottom X% of the track height. */
 .sa-avg-line {
-  flex: 1 1 auto;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--sa-avg-pct, 0) * 1%);
   height: 0;
   border-top: 1px dashed var(--chart-avg);
   opacity: 0.9;
 }
 .sa-avg-label {
-  flex: 0 0 auto;
-  margin-left: 0.3rem;
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--sa-avg-pct, 0) * 1%);
+  transform: translateY(50%);
   padding: 0.04rem 0.34rem;
   border-radius: 999px;
   background: rgba(12, 15, 20, 0.9);
   color: var(--chart-avg);
-  font-size: 0.68rem;
+  font-size: var(--sa-label-font);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
   white-space: nowrap;
@@ -691,6 +697,15 @@ button.sa-year { color: var(--accent); }
   padding: 0.18rem 0.42rem;
   border-radius: 999px;
   line-height: 1.2;
+  /* Must not exceed the button's width: an overflowing label would run under
+     the neighbouring label, and the selected month's opaque pill would paint
+     over it (that is what clipped "Nov" to "No" on a phone). */
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 .sa-month.selected .sa-month-bar { background: var(--chart-accent); }
 .sa-month.selected .sa-month-label {
@@ -804,9 +819,15 @@ button.sa-year { color: var(--accent); }
     padding: 0.9rem 0.75rem 1rem;
     margin: 0.7rem 0 0.9rem;
   }
-  .sa-months { gap: 0.2rem; }
+  .sa-months { gap: 0.08rem; }
+  .sa-month-label {
+    /* 12 short month names have to share ~270px on a phone, so the padding and
+       type shrink with the viewport. */
+    font-size: 0.56rem;
+    padding: 0.16rem 0.1rem;
+  }
   .sa-month-track { height: 5.6rem; }
-  .spend-analyzer { --sa-track-h: 5.6rem; --sa-gutter: 5rem; }
+  .spend-analyzer { --sa-track-h: 5.6rem; --sa-gutter: 4.1rem; }
   .sa-summary-month { font-size: 1.16rem; }
   .sa-summary-total { font-size: 1.1rem; }
   .sa-row { padding: 0.55rem 0; gap: 0.5rem; }

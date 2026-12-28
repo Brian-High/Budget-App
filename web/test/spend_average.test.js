@@ -17,7 +17,7 @@ import {
   isPartialMonth,
   BAR_HEADROOM,
 } from "../js/spend_analyzer.js";
-import { spendAnalyzerHtml } from "../js/spend_analyzer_view.js";
+import { spendAnalyzerHtml, averageLinePct } from "../js/spend_analyzer_view.js";
 
 const rulesPayload = JSON.parse(readFileSync(new URL("../data/merchant_rules.json", import.meta.url), "utf8"));
 setRules(loadRules(rulesPayload));
@@ -177,6 +177,70 @@ test("the average line sits between zero and the tallest bar", () => {
   assert.ok(pct > 0 && pct < 100);
 });
 
+test("the line's position matches the bars' scale: equal value means equal height", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const linePct = averageLinePct(model);
+  assert.ok(linePct != null);
+  // Every bar is drawn at heightPct of the track. A month whose value equals
+  // the average must therefore reach exactly the line's height.
+  const avg = model.average.average;
+  const peak = Math.max(...model.months.map((bar) => bar.total));
+  const scale = peak / BAR_HEADROOM;
+  assert.ok(Math.abs(linePct - (avg / scale) * 100) < 1e-9);
+
+  // Synthesise a month whose value is exactly the average and confirm its bar
+  // top and the line land on the same percentage of the track.
+  const synth = {
+    ...model,
+    months: [
+      ...model.months,
+      { month: "2026-13", total: avg, heightPct: (avg / scale) * 100, count: 1, selected: false },
+    ],
+  };
+  const equalBar = synth.months[synth.months.length - 1];
+  assert.ok(
+    Math.abs(equalBar.heightPct - averageLinePct(synth)) < 1e-9,
+    `bar at the average is ${equalBar.heightPct}%, line at ${averageLinePct(synth)}%`,
+  );
+});
+
+test("months above the average reach past the line, months below do not", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const linePct = averageLinePct(model);
+  const avg = model.average.average;
+  for (const bar of model.months) {
+    if (bar.total > avg + 1e-9) {
+      assert.ok(bar.heightPct > linePct, `${bar.month} (${bar.total}) should poke above the line`);
+    } else if (bar.total < avg - 1e-9) {
+      assert.ok(bar.heightPct < linePct, `${bar.month} (${bar.total}) should fall short of the line`);
+    } else {
+      assert.ok(Math.abs(bar.heightPct - linePct) < 1e-9);
+    }
+  }
+});
+
+test("the tallest bar clears the line so the average is never above every bar", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const linePct = averageLinePct(model);
+  const tallest = Math.max(...model.months.map((bar) => bar.heightPct));
+  assert.ok(tallest > linePct, `tallest bar ${tallest}% must exceed the line at ${linePct}%`);
+});
+
+test("the line is not anchored to the whole chart container", () => {
+  // The bug: the line was offset from the container bottom, which includes the
+  // month-label row, so it drifted above the bars. The offset must be a
+  // percentage of the bar track only.
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const avgLine = css.match(/\.sa-avg-line\s*\{[^}]*\}/)[0];
+  assert.match(avgLine, /bottom:\s*calc\(var\(--sa-avg-pct, 0\) \* 1%\)/);
+  const avgBox = css.match(/\.sa-avg\s*\{[^}]*\}/)[0];
+  assert.match(avgBox, /height:\s*var\(--sa-track-h\)/, "the overlay must be the height of the bar track");
+  assert.ok(!/--sa-label-h/.test(css), "no hardcoded label-row offset should remain");
+});
+
 test("the tallest bar leaves headroom so the average line never clips", () => {
   const rows = categoryRows();
   const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
@@ -202,6 +266,22 @@ test("a finished year has no asterisk and no footnote", () => {
   const html = spendAnalyzerHtml({ model });
   assert.ok(!html.includes("sa-avg-note"));
   assert.ok(!/Avg \$[\d,]+\*/.test(html));
+});
+
+test("month labels are constrained so the selected pill cannot cover its neighbour", () => {
+  // Bug: labels were wider than their column, so they overflowed into the next
+  // label and the opaque selected-month pill painted over it ("Nov" -> "No").
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const labelRule = css.match(/\.sa-month-label\s*\{[^}]*\}/)[0];
+  assert.match(labelRule, /max-width:\s*100%/, "labels must not exceed their column");
+  assert.match(labelRule, /box-sizing:\s*border-box/, "padding must be inside max-width");
+  assert.match(labelRule, /white-space:\s*nowrap/);
+
+  // And the row must not reserve so much per-column width that 12 short names
+  // cannot fit on a phone.
+  const mobile = css.match(/@media \(max-width: 860px\)[\s\S]*?\n\}/)[0];
+  assert.match(mobile, /\.sa-months\s*\{\s*gap:\s*0\.0[0-9]rem/, "mobile gap must be tight");
+  assert.match(mobile, /\.sa-month-label\s*\{[\s\S]*?font-size:\s*0\.5[0-9]rem/, "mobile label type must shrink");
 });
 
 test("an empty month set renders no average line", () => {
