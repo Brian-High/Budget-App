@@ -1,5 +1,6 @@
 /** Accessible HTML/CSS horizontal category bars with inline expand slots. */
 
+import { sortBarsDescending } from "./bar_order.js";
 import { estimateLabelWidth, moneyLabel } from "./chart_layout.js";
 import { escapeHtml } from "./tx_list.js";
 
@@ -25,10 +26,11 @@ export function horizontalBarsHtml({
   expandHtml = "",
   labelledBy = "hbar-title",
 } = {}) {
-  const maxAmount = Math.max(...bars.map((bar) => Number(bar.amount) || 0), 1);
+  const ordered = sortBarsDescending(bars || []);
+  const maxAmount = Math.max(...ordered.map((bar) => Number(bar.amount) || 0), 1);
   return `
     <div class="hbars" role="list" aria-labelledby="${escapeHtml(labelledBy)}">
-      ${bars
+      ${ordered
         .map((bar) => {
           const open = expanded === bar.category;
           const width = Math.max(0, (Number(bar.amount) / maxAmount) * 100);

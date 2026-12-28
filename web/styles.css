@@ -494,6 +494,260 @@ td.delta-neg { color: var(--bad); }
   white-space: nowrap;
 }
 
+/* ---------- Spend analyzer ---------- */
+.spend-analyzer {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 1.1rem 1rem 1.2rem;
+  margin: 0.9rem 0 1.1rem;
+}
+.sa-head { margin: 0 0 0.85rem; }
+.sa-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sa-sub { margin: 0.2rem 0 0; font-size: 0.84rem; }
+.sa-note { margin: 0.1rem 0 0; font-size: 0.78rem; color: var(--warn); }
+.sa-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+.sa-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0 0 0.35rem;
+}
+.sa-accounts-wrap { position: relative; display: inline-block; max-width: 100%; }
+.sa-accounts {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.32rem 0.75rem;
+  font-size: 0.82rem;
+  max-width: 100%;
+}
+.sa-accounts:hover { border-color: rgba(125, 211, 192, 0.45); }
+.sa-accounts .sa-accounts-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-accounts .sa-accounts-caret { color: var(--muted); font-size: 0.7rem; }
+.sa-accounts-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 20;
+  min-width: 12rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.5rem 0.6rem;
+  background: #10151c;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.sa-account-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.22rem 0.1rem;
+  font-size: 0.88rem;
+  color: var(--label);
+  white-space: nowrap;
+}
+.sa-year {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.1rem 0;
+}
+button.sa-year { color: var(--accent); }
+.sa-chart-caption { color: var(--muted); font-size: 0.74rem; }
+
+.sa-months {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.3rem;
+  padding: 0.1rem 0 0.3rem;
+}
+.sa-month {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 12px;
+}
+.sa-month-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 6.4rem;
+  width: 100%;
+}
+.sa-month-bar {
+  display: block;
+  width: min(100%, 2.4rem);
+  min-height: 0.35rem;
+  border-radius: 7px 7px 4px 4px;
+  background: rgba(125, 211, 192, 0.2);
+  transition: background 0.18s ease;
+}
+.sa-month:hover .sa-month-bar { background: rgba(125, 211, 192, 0.34); }
+.sa-month-label {
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-align: center;
+  padding: 0.18rem 0.42rem;
+  border-radius: 999px;
+  line-height: 1.2;
+}
+.sa-month.selected .sa-month-bar { background: var(--accent); }
+.sa-month.selected .sa-month-label {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.sa-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  width: 100%;
+  margin: 0.55rem 0 0;
+  padding: 0.7rem 0.2rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+}
+.sa-summary:hover { background: rgba(255, 255, 255, 0.03); }
+.sa-summary.open { background: rgba(125, 211, 192, 0.08); }
+.sa-summary-text { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+.sa-summary-month { font-size: 1.28rem; font-weight: 600; letter-spacing: -0.015em; }
+.sa-summary-count { color: var(--muted); font-size: 0.82rem; }
+.sa-summary-total {
+  font-size: 1.22rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sa-month-tx:not(:empty) { margin: 0.2rem 0 0; }
+
+.sa-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 0.85rem 0 0.9rem;
+}
+.sa-breakdown-title { margin: 0 0 0.15rem; font-size: 1.02rem; font-weight: 600; }
+.sa-tabs {
+  display: flex;
+  gap: 1.15rem;
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 0.5rem;
+}
+.sa-tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0.45rem 0 0.5rem;
+  font-size: 0.92rem;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.sa-tab.active {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.sa-rows { display: flex; flex-direction: column; }
+.sa-row-block + .sa-row-block { border-top: 1px solid rgba(231, 236, 243, 0.06); }
+.sa-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.62rem 0.1rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.sa-row:hover { background: rgba(255, 255, 255, 0.03); }
+.sa-row-block.open .sa-row { background: rgba(125, 211, 192, 0.08); }
+.sa-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.16rem; }
+.sa-row-name {
+  font-size: 0.98rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-row-pct { color: var(--muted); font-size: 0.78rem; }
+.sa-row-bar {
+  display: block;
+  height: 0.32rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+  max-width: 15rem;
+}
+.sa-row-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.sa-row-amount {
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sa-more { margin: 0.55rem 0 0; }
+.sa-empty { margin: 0.6rem 0 0; }
+.ytd-note { margin: 0.15rem 0 0.5rem; }
+
+@media (max-width: 860px) {
+  .spend-analyzer {
+    border-radius: 18px;
+    padding: 0.9rem 0.75rem 1rem;
+    margin: 0.7rem 0 0.9rem;
+  }
+  .sa-months { gap: 0.2rem; }
+  .sa-month-track { height: 5.6rem; }
+  .sa-summary-month { font-size: 1.16rem; }
+  .sa-summary-total { font-size: 1.1rem; }
+  .sa-row { padding: 0.55rem 0; gap: 0.5rem; }
+  .sa-row-bar { max-width: 100%; }
+}
+
+@media (min-width: 1200px) {
+  .spend-analyzer { padding: 1.35rem 1.4rem 1.5rem; }
+  .sa-month-track { height: 7.4rem; }
+  .sa-months { gap: 0.45rem; }
+}
+
 @media (max-width: 860px) {
   .layout { display: block; }
   .topbar {

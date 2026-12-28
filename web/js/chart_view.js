@@ -311,4 +311,9 @@ export function resetDrillState(state) {
   state.txShown = TX_PAGE_SIZE;
   state.hiddenSeries = [];
   state.highlightSeries = null;
+  state.analyzerMonth = null;
+  state.analyzerRow = null;
+  state.analyzerMonthOpen = false;
+  state.analyzerAll = false;
+  state.analyzerYear = null;
 }
