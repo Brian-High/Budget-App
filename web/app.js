@@ -1011,6 +1011,7 @@ function analyzerSection(loaded, filters) {
     tab: state.analyzerTab,
     year: state.analyzerYear,
     all: state.analyzerAll,
+    today: isoToday(),
   });
   if (!model.selected) {
     return { html: `<div class="warn">No transactions match these filters.</div>`, bind() {} };

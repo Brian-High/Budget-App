@@ -10,6 +10,9 @@ import { sortBarsDescending } from "./bar_order.js";
 export const ANALYZER_MAX_ROWS = 6;
 export const ANALYZER_TABS = ["category", "merchant"];
 
+/** Share of the track the tallest month fills, leaving room for the avg line. */
+export const BAR_HEADROOM = 0.88;
+
 const MONTH_NAMES = [
   "January",
   "February",
@@ -48,6 +51,61 @@ export function shortMonth(ym) {
 
 export function monthYear(ym) {
   return Number(String(ym).slice(0, 4));
+}
+
+function daysInMonth(year, month) {
+  return new Date(year, month, 0).getDate();
+}
+
+/**
+ * True when `monthKey` is the calendar month we are currently inside and that
+ * month has not finished yet. Such a month only holds part of its spending, so
+ * including it would drag a "typical month" average down.
+ */
+export function isPartialMonth(monthKey, today) {
+  const key = String(monthKey).slice(0, 7);
+  const now = String(today).slice(0, 10);
+  if (!/^\d{4}-\d{2}$/.test(key) || !/^\d{4}-\d{2}-\d{2}$/.test(now)) return false;
+  if (key !== now.slice(0, 7)) return false;
+  const year = Number(key.slice(0, 4));
+  const month = Number(key.slice(5, 7));
+  return Number(now.slice(8, 10)) < daysInMonth(year, month);
+}
+
+/**
+ * Average monthly spend across the months the chart shows.
+ *
+ * The current, still-running month is left out (and reported as `excluded`) so
+ * the line means "a typical full month" rather than being dragged down by a
+ * partial one. Months with no spending still count, because they are months
+ * the chart shows. When every shown month is partial the newest one is used
+ * anyway, so the line is never undefined.
+ *
+ * @param {Array<{month: string, total: number}>} bars
+ * @param {object} [options]
+ * @param {string} [options.today] ISO date; defaults to the wall clock
+ * @returns {{average: number, included: string[], excluded: string[], count: number}}
+ */
+export function averageMonthlySpend(bars, { today = null } = {}) {
+  const todayIso = today
+    ? String(today).slice(0, 10)
+    : (() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      })();
+  const list = (bars || []).filter((bar) => bar && bar.month);
+  const full = list.filter((bar) => !isPartialMonth(bar.month, todayIso));
+  const excluded = list.filter((bar) => isPartialMonth(bar.month, todayIso)).map((bar) => bar.month);
+
+  const use = full.length ? full : list;
+  const count = use.length;
+  const average = count ? use.reduce((sum, bar) => sum + (Number(bar.total) || 0), 0) / count : 0;
+  return {
+    average,
+    included: use.map((bar) => bar.month),
+    excluded: full.length ? excluded : [],
+    count,
+  };
 }
 
 /** Sum and count spending per month. */
@@ -138,6 +196,7 @@ export function buildSpendAnalyzerModel({
   year = null,
   maxRows = ANALYZER_MAX_ROWS,
   all = false,
+  today = null,
 } = {}) {
   const activeTab = ANALYZER_TABS.includes(tab) ? tab : "category";
   const byMonth = monthTotals(rows);
@@ -153,7 +212,10 @@ export function buildSpendAnalyzerModel({
   const newestInYear = months.length ? months[months.length - 1] : null;
   const selected = month && byMonth.has(month) ? month : newestInYear;
 
+  // Leave headroom above the tallest bar so the average line and its label
+  // have room when the average sits near the peak.
   const peak = months.reduce((max, key) => Math.max(max, byMonth.get(key)?.total || 0), 0);
+  const scale = peak > 0 ? peak / BAR_HEADROOM : 0;
   const monthBars = months.map((key) => {
     const entry = byMonth.get(key) || { total: 0, count: 0 };
     return {
@@ -162,7 +224,7 @@ export function buildSpendAnalyzerModel({
       short: shortMonth(key),
       total: entry.total,
       count: entry.count,
-      heightPct: peak > 0 ? Math.max(2, (entry.total / peak) * 100) : 0,
+      heightPct: scale > 0 ? Math.max(2, (entry.total / scale) * 100) : 0,
       selected: key === selected,
     };
   });
@@ -183,6 +245,8 @@ export function buildSpendAnalyzerModel({
   });
   const visible = all ? breakdown : breakdown.slice(0, Math.max(1, Number(maxRows) || ANALYZER_MAX_ROWS));
 
+  const average = averageMonthlySpend(monthBars, { today });
+
   return {
     tab: activeTab,
     year: selectedYear,
@@ -197,5 +261,6 @@ export function buildSpendAnalyzerModel({
     visible,
     hiddenCount: breakdown.length - visible.length,
     all,
+    average,
   };
 }

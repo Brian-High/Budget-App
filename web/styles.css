@@ -16,16 +16,16 @@
 
   /* Chart palette. These mirror web/js/palette.js (CSS_PALETTE_VARS); the JS
      palette is pushed onto :root at boot and a test asserts the two agree. */
-  --chart-accent: #7fada8;
-  --chart-accent-soft: rgba(127, 173, 168, 0.24);
-  --chart-accent-hover: rgba(127, 173, 168, 0.38);
-  --chart-avg: #c8cdd4;
-  --chart-ma: #d3b98c;
-  --chart-grid: rgba(231, 236, 243, 0.07);
-  --chart-axis: rgba(231, 236, 243, 0.13);
+  --chart-accent: #7bc1bb;
+  --chart-accent-soft: rgba(123, 193, 187, 0.26);
+  --chart-accent-hover: rgba(123, 193, 187, 0.40);
+  --chart-avg: #c9cccf;
+  --chart-ma: #d7c6a7;
+  --chart-grid: rgba(231, 236, 243, 0.08);
+  --chart-axis: rgba(231, 236, 243, 0.14);
   --chart-tick: #9aa6b2;
   --chart-label: #e7ecf3;
-  --chart-track: rgba(255, 255, 255, 0.05);
+  --chart-track: rgba(255, 255, 255, 0.06);
 
   background: var(--bg);
   color: var(--text);
@@ -382,6 +382,17 @@ td.delta-neg { color: var(--bad); }
 .checks { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; margin: 0.6rem 0; }
 .file-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.7rem 0; }
 .hidden { display: none !important; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .label-short { display: none; }
 .pills { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .pill {
@@ -594,6 +605,51 @@ td.delta-neg { color: var(--bad); }
 button.sa-year { color: var(--accent); }
 .sa-chart-caption { color: var(--muted); font-size: 0.74rem; }
 
+/* Plot area for the month bars plus the average line. The average line is
+   positioned inside the bar track only, so it can never touch the month
+   labels or the selected-month pill. --sa-track-h mirrors .sa-month-track and
+   --sa-label-h is the gap + label + bottom padding below the track.
+   The right gutter holds the "Avg $…" label, so it never covers a bar. */
+.spend-analyzer {
+  --sa-track-h: 6.4rem;
+  --sa-label-h: 1.95rem;
+  --sa-gutter: 4.6rem;
+}
+.sa-plot { position: relative; padding-right: var(--sa-gutter); }
+.sa-avg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--sa-label-h) + var(--sa-track-h) * var(--sa-avg-pct, 0) / 100);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
+.sa-avg-line {
+  flex: 1 1 auto;
+  height: 0;
+  border-top: 1px dashed var(--chart-avg);
+  opacity: 0.9;
+}
+.sa-avg-label {
+  flex: 0 0 auto;
+  margin-left: 0.3rem;
+  padding: 0.04rem 0.34rem;
+  border-radius: 999px;
+  background: rgba(12, 15, 20, 0.9);
+  color: var(--chart-avg);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.sa-avg-note {
+  margin: 0.2rem 0 0;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
 .sa-months {
   display: flex;
   align-items: flex-end;
@@ -750,6 +806,7 @@ button.sa-year { color: var(--accent); }
   }
   .sa-months { gap: 0.2rem; }
   .sa-month-track { height: 5.6rem; }
+  .spend-analyzer { --sa-track-h: 5.6rem; --sa-gutter: 5rem; }
   .sa-summary-month { font-size: 1.16rem; }
   .sa-summary-total { font-size: 1.1rem; }
   .sa-row { padding: 0.55rem 0; gap: 0.5rem; }
@@ -759,6 +816,7 @@ button.sa-year { color: var(--accent); }
 @media (min-width: 1200px) {
   .spend-analyzer { padding: 1.35rem 1.4rem 1.5rem; }
   .sa-month-track { height: 7.4rem; }
+  .spend-analyzer { --sa-track-h: 7.4rem; --sa-gutter: 5.2rem; }
   .sa-months { gap: 0.45rem; }
 }
 

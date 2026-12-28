@@ -1,0 +1,211 @@
+/** Average monthly spend line on the analyzer's month chart. */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { importStatementFiles } from "../js/import_mapping.js";
+import { loadRules, setRules } from "../js/merchant_rules.js";
+import {
+  CORE_CATEGORIES,
+  dropEdgePartialMonths as dropEdgeCats,
+  loadTransactions,
+} from "../js/plot_categories.js";
+import {
+  averageMonthlySpend,
+  buildSpendAnalyzerModel,
+  isPartialMonth,
+  BAR_HEADROOM,
+} from "../js/spend_analyzer.js";
+import { spendAnalyzerHtml } from "../js/spend_analyzer_view.js";
+
+const rulesPayload = JSON.parse(readFileSync(new URL("../data/merchant_rules.json", import.meta.url), "utf8"));
+setRules(loadRules(rulesPayload));
+
+const SAMPLE_FILES = ["2026 Amex.csv", "2026 Discover.csv", "2026 Journey.csv"];
+
+function sampleRows() {
+  return importStatementFiles(
+    SAMPLE_FILES.map((name) => [name, readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8")]),
+  ).transactions;
+}
+
+function categoryRows() {
+  return dropEdgeCats(
+    loadTransactions({
+      rows: sampleRows(),
+      normalize: true,
+      useMerchantRules: true,
+      dropVenmoPaybacks: false,
+    }),
+  );
+}
+
+function bars(pairs) {
+  return pairs.map(([month, total]) => ({ month, total }));
+}
+
+test("the average is the mean of the months the chart shows", () => {
+  const result = averageMonthlySpend(bars([["2026-01", 100], ["2026-02", 200], ["2026-03", 300]]), {
+    today: "2026-12-28",
+  });
+  assert.equal(result.average, 200);
+  assert.equal(result.count, 3);
+  assert.deepEqual(result.included, ["2026-01", "2026-02", "2026-03"]);
+  assert.deepEqual(result.excluded, []);
+});
+
+test("months with no spending still count, because the chart shows them", () => {
+  const result = averageMonthlySpend(bars([["2026-01", 100], ["2026-02", 0], ["2026-03", 200]]), {
+    today: "2026-12-28",
+  });
+  assert.equal(result.average, 100);
+  assert.equal(result.count, 3);
+});
+
+test("a still-running current month is excluded so it cannot drag the line down", () => {
+  const result = averageMonthlySpend(
+    bars([["2026-01", 100], ["2026-02", 200], ["2026-03", 300], ["2026-04", 20]]),
+    { today: "2026-04-10" },
+  );
+  assert.equal(result.average, 200);
+  assert.equal(result.count, 3);
+  assert.deepEqual(result.excluded, ["2026-04"]);
+});
+
+test("a finished current month is included", () => {
+  const result = averageMonthlySpend(bars([["2026-01", 100], ["2026-02", 300]]), { today: "2026-02-28" });
+  assert.equal(result.count, 2);
+  assert.equal(result.average, 200);
+  assert.deepEqual(result.excluded, []);
+});
+
+test("a past year is never treated as partial", () => {
+  const result = averageMonthlySpend(bars([["2025-01", 100], ["2025-02", 200]]), { today: "2026-01-05" });
+  assert.equal(result.average, 150);
+  assert.deepEqual(result.excluded, []);
+});
+
+test("when every shown month is partial the newest is still averaged", () => {
+  const result = averageMonthlySpend(bars([["2026-05", 50]]), { today: "2026-05-03" });
+  assert.equal(result.count, 1);
+  assert.equal(result.average, 50);
+  assert.deepEqual(result.excluded, []);
+});
+
+test("no bars yields a zero average and no count", () => {
+  const result = averageMonthlySpend([], { today: "2026-12-28" });
+  assert.equal(result.average, 0);
+  assert.equal(result.count, 0);
+});
+
+test("isPartialMonth only flags the calendar month we are inside", () => {
+  assert.equal(isPartialMonth("2026-04", "2026-04-10"), true);
+  assert.equal(isPartialMonth("2026-04", "2026-04-30"), false);
+  assert.equal(isPartialMonth("2026-03", "2026-04-10"), false);
+  assert.equal(isPartialMonth("2025-04", "2026-04-10"), false);
+  assert.equal(isPartialMonth("nonsense", "2026-04-10"), false);
+});
+
+test("the average matches the rendered month bars for the sample statements", () => {
+  const rows = categoryRows();
+  // Dec 28 is still inside December, so that month is partial and left out.
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  assert.deepEqual(model.average.excluded, ["2026-12"]);
+  const full = model.months.filter((bar) => !model.average.excluded.includes(bar.month));
+  const total = full.reduce((sum, bar) => sum + bar.total, 0);
+  assert.equal(model.average.count, full.length);
+  assert.ok(Math.abs(model.average.average - total / full.length) < 1e-9);
+
+  // Once the year is over, every month counts.
+  const closed = buildSpendAnalyzerModel({ rows, today: "2027-01-05" });
+  const closedTotal = closed.months.reduce((sum, bar) => sum + bar.total, 0);
+  assert.equal(closed.average.count, closed.months.length);
+  assert.ok(Math.abs(closed.average.average - closedTotal / closed.months.length) < 1e-9);
+});
+
+test("the average follows the card/account filter", () => {
+  const rows = categoryRows();
+  const all = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const amex = buildSpendAnalyzerModel({
+    rows: rows.filter((row) => row.card === "Amex"),
+    today: "2026-12-28",
+  });
+  assert.ok(amex.average.average > 0);
+  assert.ok(amex.average.average < all.average.average);
+});
+
+test("the average follows the year being shown", () => {
+  const rows = [
+    { transaction_date: "2025-11-02", month: "2025-11", amount: 40, category: "Groceries", description: "SHOP" },
+    { transaction_date: "2025-12-02", month: "2025-12", amount: 60, category: "Groceries", description: "SHOP" },
+    { transaction_date: "2026-01-03", month: "2026-01", amount: 500, category: "Gas", description: "FUEL" },
+  ];
+  const latest = buildSpendAnalyzerModel({ rows, today: "2026-06-15" });
+  assert.equal(latest.year, 2026);
+  assert.equal(latest.average.average, 500);
+  const older = buildSpendAnalyzerModel({ rows, year: 2025, today: "2026-06-15" });
+  assert.equal(older.year, 2025);
+  assert.equal(older.average.average, 50);
+});
+
+test("the average ignores the selected month", () => {
+  const rows = categoryRows();
+  const a = buildSpendAnalyzerModel({ rows, month: "2026-01", today: "2026-12-28" });
+  const b = buildSpendAnalyzerModel({ rows, month: "2026-11", today: "2026-12-28" });
+  assert.equal(a.average.average, b.average.average);
+});
+
+test("the chart renders the average line with its label", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const html = spendAnalyzerHtml({ model });
+  assert.ok(html.includes("sa-avg-line"));
+  assert.ok(html.includes("Avg $"));
+  assert.match(html, /style="--sa-avg-pct:[\d.]+"/);
+});
+
+test("the average line sits between zero and the tallest bar", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const html = spendAnalyzerHtml({ model });
+  const pct = Number(html.match(/--sa-avg-pct:([\d.]+)/)[1]);
+  const peak = Math.max(...model.months.map((bar) => bar.total));
+  // Bars are scaled against peak / BAR_HEADROOM to leave room for the line.
+  const expected = (model.average.average / (peak / BAR_HEADROOM)) * 100;
+  assert.ok(Math.abs(pct - expected) < 0.02, `${pct} != ${expected}`);
+  assert.ok(pct > 0 && pct < 100);
+});
+
+test("the tallest bar leaves headroom so the average line never clips", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const tallest = Math.max(...model.months.map((bar) => bar.heightPct));
+  assert.ok(tallest <= 100, "bars must not overflow the track");
+  assert.ok(tallest <= BAR_HEADROOM * 100 + 1e-6, `tallest bar ${tallest} exceeds headroom`);
+});
+
+test("a partial month adds an asterisk and a footnote", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-10" });
+  assert.deepEqual(model.average.excluded, ["2026-12"]);
+  const html = spendAnalyzerHtml({ model });
+  assert.ok(html.includes(`Avg ${"$"}${Math.round(model.average.average).toLocaleString("en-US")}*`));
+  assert.ok(html.includes("sa-avg-note"));
+  assert.ok(html.includes("left out"));
+});
+
+test("a finished year has no asterisk and no footnote", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2027-01-05" });
+  assert.deepEqual(model.average.excluded, []);
+  const html = spendAnalyzerHtml({ model });
+  assert.ok(!html.includes("sa-avg-note"));
+  assert.ok(!/Avg \$[\d,]+\*/.test(html));
+});
+
+test("an empty month set renders no average line", () => {
+  const model = buildSpendAnalyzerModel({ rows: [], today: "2026-12-28" });
+  const html = spendAnalyzerHtml({ model });
+  assert.ok(!html.includes("sa-avg-line"));
+});
