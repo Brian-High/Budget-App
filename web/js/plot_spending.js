@@ -1,25 +1,16 @@
 /** Monthly spending by card. Mirrors plot_spending.py. */
 
 import { shouldDropVenmoPayback } from "./import_mapping.js";
+import { AVG_COLOR, MA_COLOR, SERIES_COLORS, cardColor as paletteCardColor } from "./palette.js";
 
 export const CARD_ORDER = ["Amex", "Discover", "Journey", "Quicksilver", "Venmo", "Venmo paybacks"];
-export const CARD_COLORS = {
-  Amex: "#1f77b4",
-  Discover: "#ff7f0e",
-  Journey: "#2ca02c",
-  Quicksilver: "#9467bd",
-  Venmo: "#008CFF",
-  "Venmo paybacks": "#10b981",
-};
-export const EXTRA_COLORS = ["#d62728", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"];
-export const AVG_COLOR = "#94a3b8";
-export const MA_COLOR = "#f59e0b";
+export const EXTRA_COLORS = SERIES_COLORS;
+export { AVG_COLOR, MA_COLOR };
 export const VENMO_PAYBACKS_CARD = "Venmo paybacks";
 export const VENMO_SOURCE_CARDS = new Set(["venmo"]);
 
 export function cardColor(card, index) {
-  if (CARD_COLORS[card]) return CARD_COLORS[card];
-  return EXTRA_COLORS[index % EXTRA_COLORS.length];
+  return paletteCardColor(card, index);
 }
 
 export function monthLabel(ym) {

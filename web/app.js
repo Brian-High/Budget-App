@@ -39,6 +39,7 @@ import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillSt
 import { cardSpendTransactions, keepMonths } from "./js/drilldown.js";
 import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
 import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
+import { applyPaletteToCss } from "./js/palette.js";
 import { TX_PAGE_SIZE, transactionListHtml } from "./js/tx_list.js";
 import {
   BAD_LOAD,
@@ -1599,6 +1600,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 async function boot() {
+  applyPaletteToCss();
   const payload = await fetch("data/merchant_rules.json").then((r) => r.json());
   setRules(loadRules(payload));
   await loadBundledSamples();

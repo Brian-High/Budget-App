@@ -2,6 +2,7 @@
 
 import { matchMerchantRule, refineCategory } from "./merchant_rules.js";
 import { shouldDropVenmoPayback } from "./import_mapping.js";
+import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
 
 export const CORE_CATEGORIES = ["Gas", "Groceries", "Restaurant"];
 
@@ -85,36 +86,9 @@ export const GROUP_ORDER = [
   "Uncategorized",
 ];
 
-export const GROUP_COLORS = {
-  Groceries: "#2ca02c",
-  Restaurant: "#ff7f0e",
-  Gas: "#d62728",
-  Merchandise: "#1f77b4",
-  Amazon: "#ff9900",
-  "Home improvement": "#8c564b",
-  Outdoor: "#98df8a",
-  Entertainment: "#9467bd",
-  Travel: "#17becf",
-  Auto: "#7f7f7f",
-  Subscriptions: "#e377c2",
-  Services: "#bcbd22",
-  Health: "#aec7e8",
-  Insurance: "#c49c94",
-  Education: "#dbdb8d",
-  "Fees & interest": "#c7c7c7",
-  Other: "#9edae5",
-  Uncategorized: "#d62728",
-};
+export const GROUP_COLORS = CATEGORY_COLORS;
 
-export const EXTRA_COLORS = [
-  "#393b79",
-  "#637939",
-  "#8c6d31",
-  "#843c39",
-  "#7b4173",
-  "#5254a3",
-  "#6b6ecf",
-];
+export const EXTRA_COLORS = SERIES_COLORS;
 
 export function normalizeCategory(raw) {
   const label = String(raw || "").trim();
@@ -130,8 +104,7 @@ export function normalizeCategory(raw) {
 }
 
 export function colorFor(group, index) {
-  if (GROUP_COLORS[group]) return GROUP_COLORS[group];
-  return EXTRA_COLORS[index % EXTRA_COLORS.length];
+  return categoryColor(group, index);
 }
 
 export function monthLabel(ym) {
