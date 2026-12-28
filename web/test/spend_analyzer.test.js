@@ -14,6 +14,7 @@ import {
   loadTransactions,
 } from "../js/plot_categories.js";
 import {
+  BAR_HEADROOM,
   ANALYZER_MAX_ROWS,
   buildSpendAnalyzerModel,
   monthName,
@@ -84,9 +85,10 @@ test("bar heights are proportional to the month totals", () => {
   const rows = categoryRows();
   const model = buildSpendAnalyzerModel({ rows });
   const peak = Math.max(...model.months.map((bar) => bar.total));
+  const scale = peak / BAR_HEADROOM;
   for (const bar of model.months) {
     if (bar.total === 0) continue;
-    assert.ok(Math.abs(bar.heightPct - Math.max(2, (bar.total / peak) * 100)) < 1e-9, bar.month);
+    assert.ok(Math.abs(bar.heightPct - Math.max(2, (bar.total / scale) * 100)) < 1e-9, bar.month);
   }
 });
 

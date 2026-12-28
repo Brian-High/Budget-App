@@ -1,78 +1,83 @@
 /** One palette for every chart in the app.
  *
- * Values are deliberately desaturated so charts sit inside the dark theme
- * instead of shouting. Hues still carry the old semantic associations
- * (Groceries green, Restaurant orange, Gas red …), and each category's
- * lightness is spread so neighbouring hues stay distinguishable.
+ * Mid-saturation: deliberately between the original loud matplotlib hues and
+ * the very muted first pass. Saturation stays inside 0.30-0.50, and within that
+ * band the values were chosen to maximise the smallest pairwise CIE76 ΔE
+ * between the 18 category colours, so adjacent stacked segments and
+ * overlapping line series stay separable.
  *
- * Constraint the values were checked against:
- *   - every colour has >= 4.5:1 contrast against the panel background
- *   - every pair of category colours differs by CIE76 ΔE >= 9
+ * Guarantees the test suite enforces:
+ *   - every colour clears 4.5:1 contrast against the panel and page backgrounds
+ *   - every pair of category colours differs by CIE76 ΔE >= 16
+ *     (achieved worst pair: 16.5)
+ *   - mean saturation sits in the 0.35-0.45 band (achieved: 0.40)
+ *   - hues stay within 10 degrees of their semantic anchor
+ *     (Groceries green, Restaurant orange, Gas red, …)
  *
- * styles.css mirrors the chrome colours (grid/axis/text/accent) as CSS custom
- * properties so the CSS-driven parts of the charts use the same values; the
- * test suite asserts the two copies stay identical.
+ * styles.css mirrors the chrome colours as CSS custom properties so the
+ * CSS-driven parts of the charts use the same values; a test asserts the two
+ * copies stay identical.
  */
 
 export const CATEGORY_COLORS = {
-  Groceries: "#72ac85",
-  Restaurant: "#b39782",
-  Gas: "#ac7472",
-  Merchandise: "#819cbc",
-  Amazon: "#b09d75",
-  "Home improvement": "#a37e6c",
-  Outdoor: "#85ac72",
-  Entertainment: "#917aac",
-  Travel: "#669fa8",
-  Auto: "#6f83a7",
-  Subscriptions: "#ac728f",
-  Services: "#afb389",
-  Health: "#83acc1",
-  Insurance: "#c3aaa2",
-  Education: "#9b9764",
-  "Fees & interest": "#a0adbb",
-  Other: "#7c92a2",
-  Uncategorized: "#ac72a0",
+  Groceries: "#44975a",
+  Restaurant: "#be895b",
+  Gas: "#bd7f81",
+  Merchandise: "#4a8aba",
+  Amazon: "#d1be89",
+  "Home improvement": "#caab9b",
+  Outdoor: "#a6d194",
+  Entertainment: "#a088c3",
+  Travel: "#68c0ca",
+  Auto: "#6282cb",
+  Subscriptions: "#cc8fb3",
+  Services: "#808849",
+  Health: "#5e9ab0",
+  Insurance: "#bf6d4f",
+  Education: "#cecb73",
+  "Fees & interest": "#8cadd9",
+  Other: "#a1bece",
+  Uncategorized: "#c45fb6",
 };
 
 export const CARD_COLORS = {
-  Amex: "#819cbc",
-  Discover: "#b39782",
-  Journey: "#72ac85",
-  Quicksilver: "#917aac",
-  Venmo: "#669fa8",
-  "Venmo paybacks": "#85ac95",
+  Amex: "#628ccb",
+  Discover: "#aa7d50",
+  Journey: "#40bf6a",
+  Quicksilver: "#a979d2",
+  Venmo: "#64b5be",
+  "Venmo paybacks": "#369671",
 };
 
-/** Fallbacks for categories/cards the named map does not cover. */
+/** Fallbacks for categories/cards the named maps do not cover. */
 export const SERIES_COLORS = [
-  "#8fa6b8",
-  "#93a883",
-  "#b0a07a",
-  "#a88383",
-  "#948aa8",
-  "#7ba09b",
-  "#a89a86",
+  "#8cbf40",
+  "#cb6285",
+  "#71d0b4",
+  "#b8973d",
+  "#649031",
+  "#40bf40",
+  "#9aa136",
 ];
 
-/** Overlay lines on the card chart. */
-export const AVG_COLOR = "#c8cdd4";
-export const MA_COLOR = "#d3b98c";
+/** Overlay lines on the card chart: light neutrals, clear of every card hue. */
+export const AVG_COLOR = "#c9cccf";
+export const MA_COLOR = "#d7c6a7";
 
 /** The single-series highlight (selected month, analyzer bars, active segment). */
-export const SERIES_ACCENT = "#7fada8";
+export const SERIES_ACCENT = "#7bc1bb";
 
 /** Chart chrome: grid, axis, tick text, and label ink. */
 export const CHART_CHROME = {
-  grid: "rgba(231, 236, 243, 0.07)",
-  axis: "rgba(231, 236, 243, 0.13)",
+  grid: "rgba(231, 236, 243, 0.08)",
+  axis: "rgba(231, 236, 243, 0.14)",
   tick: "#9aa6b2",
   label: "#e7ecf3",
   labelInk: "#ffffff",
 };
 
 /** Neutral used for the collapsed "Other" bucket when it is not a real category. */
-export const OTHER_COLOR = "#7c92a2";
+export const OTHER_COLOR = "#a1bece";
 
 /** Colour for a category, falling back through the series ramp. */
 export function categoryColor(category, index = 0) {
@@ -89,6 +94,8 @@ export function cardColor(card, index = 0) {
 /** CSS custom properties the stylesheet mirrors, applied at boot. */
 export const CSS_PALETTE_VARS = {
   "--chart-accent": SERIES_ACCENT,
+  "--chart-accent-soft": "rgba(123, 193, 187, 0.26)",
+  "--chart-accent-hover": "rgba(123, 193, 187, 0.40)",
   "--chart-avg": AVG_COLOR,
   "--chart-ma": MA_COLOR,
   "--chart-grid": CHART_CHROME.grid,

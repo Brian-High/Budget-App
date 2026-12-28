@@ -116,32 +116,42 @@ test("every chart colour stays readable on the panel and page backgrounds", () =
   }
 });
 
-test("the palette is muted, not saturated", () => {
+test("the palette is mid-saturated: calmer than the originals, livelier than the muted pass", () => {
+  const sats = allPaletteColors().map(([, hex]) => saturation(hex));
+  const mean = sats.reduce((a, b) => a + b, 0) / sats.length;
+  assert.ok(mean >= 0.35 && mean <= 0.45, `mean saturation ${mean.toFixed(3)} outside 0.35-0.45`);
   for (const [name, hex] of allPaletteColors()) {
-    assert.ok(saturation(hex) <= 0.45, `${name} (${hex}) saturation ${saturation(hex).toFixed(2)} is too loud`);
+    assert.ok(saturation(hex) <= 0.52, `${name} (${hex}) saturation ${saturation(hex).toFixed(2)} is too loud`);
   }
 });
 
 test("category colours stay distinguishable from one another", () => {
   const names = Object.keys(CATEGORY_COLORS);
+  let worst = Infinity;
+  let worstPair = null;
   for (let i = 0; i < names.length; i += 1) {
     for (let j = i + 1; j < names.length; j += 1) {
-      const a = CATEGORY_COLORS[names[i]];
-      const b = CATEGORY_COLORS[names[j]];
-      const distance = deltaE(a, b);
-      assert.ok(distance >= 8, `${names[i]} vs ${names[j]} only ΔE ${distance.toFixed(1)}`);
+      const distance = deltaE(CATEGORY_COLORS[names[i]], CATEGORY_COLORS[names[j]]);
+      if (distance < worst) {
+        worst = distance;
+        worstPair = [names[i], names[j]];
+      }
     }
   }
+  // The palette was optimised for this: report the pair that actually binds.
+  console.log(`worst category pair: ${worstPair[0]} vs ${worstPair[1]} ΔE ${worst.toFixed(2)}`);
+  assert.ok(worst >= 16, `worst pair ${worstPair.join(" vs ")} only ΔE ${worst.toFixed(1)}`);
 });
 
 test("card colours stay distinguishable from one another", () => {
   const names = Object.keys(CARD_COLORS);
+  let worst = Infinity;
   for (let i = 0; i < names.length; i += 1) {
     for (let j = i + 1; j < names.length; j += 1) {
-      const distance = deltaE(CARD_COLORS[names[i]], CARD_COLORS[names[j]]);
-      assert.ok(distance >= 8, `${names[i]} vs ${names[j]} only ΔE ${distance.toFixed(1)}`);
+      worst = Math.min(worst, deltaE(CARD_COLORS[names[i]], CARD_COLORS[names[j]]));
     }
   }
+  assert.ok(worst >= 16, `worst card pair only ΔE ${worst.toFixed(1)}`);
 });
 
 test("the selected-month accent is clearly separated from the unselected fill", () => {
@@ -152,7 +162,7 @@ test("the selected-month accent is clearly separated from the unselected fill", 
     const mix = fg.map((c, i) => Math.round(c * 0.24 + bg[i] * 0.76));
     return `#${mix.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
   })();
-  assert.ok(deltaE(SERIES_ACCENT, blended) >= 8, "selected month must stand out from the rest");
+  assert.ok(deltaE(SERIES_ACCENT, blended) >= 10, "selected month must stand out from the rest");
   assert.ok(contrast(SERIES_ACCENT, PANEL) >= 4.5);
 });
 
@@ -168,9 +178,40 @@ test("the card chart's overlay lines stand apart from every card colour", () => 
   for (const [name, overlay] of [["avg", AVG_COLOR], ["ma", MA_COLOR]]) {
     for (const [card, hex] of Object.entries(CARD_COLORS)) {
       const distance = deltaE(overlay, hex);
-      assert.ok(distance >= 12, `${name} (${overlay}) vs ${card} (${hex}) only ΔE ${distance.toFixed(1)}`);
+      assert.ok(distance >= 20, `${name} (${overlay}) vs ${card} (${hex}) only ΔE ${distance.toFixed(1)}`);
     }
   }
+});
+
+test("the fallback ramp stays clear of the named category colours", () => {
+  for (const hex of SERIES_COLORS) {
+    for (const [name, cat] of Object.entries(CATEGORY_COLORS)) {
+      assert.ok(deltaE(hex, cat) >= 16, `ramp ${hex} vs ${name} only ΔE ${deltaE(hex, cat).toFixed(1)}`);
+    }
+  }
+});
+
+test("semantic hues survive: Groceries green, Restaurant orange, Gas red", () => {
+  const hueOf = (hex) => {
+    const [r, g, b] = rgb(hex).map((c) => c / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (max === min) return 0;
+    let h;
+    if (max === r) h = ((g - b) / (max - min)) % 6;
+    else if (max === g) h = (b - r) / (max - min) + 2;
+    else h = (r - g) / (max - min) + 4;
+    return ((h * 60) % 360 + 360) % 360;
+  };
+  const near = (hex, target, tolerance = 25) => {
+    const delta = Math.abs(((hueOf(hex) - target + 180) % 360) - 180);
+    return delta <= tolerance;
+  };
+  assert.ok(near(CATEGORY_COLORS.Groceries, 140), `Groceries hue ${hueOf(CATEGORY_COLORS.Groceries).toFixed(0)}`);
+  assert.ok(near(CATEGORY_COLORS.Restaurant, 26), `Restaurant hue ${hueOf(CATEGORY_COLORS.Restaurant).toFixed(0)}`);
+  assert.ok(near(CATEGORY_COLORS.Gas, 2), `Gas hue ${hueOf(CATEGORY_COLORS.Gas).toFixed(0)}`);
+  assert.ok(near(CATEGORY_COLORS.Merchandise, 212), `Merchandise hue ${hueOf(CATEGORY_COLORS.Merchandise).toFixed(0)}`);
+  assert.ok(near(CATEGORY_COLORS.Travel, 188), `Travel hue ${hueOf(CATEGORY_COLORS.Travel).toFixed(0)}`);
 });
 
 test("chart chrome keeps tick text readable and grid lines subtle", () => {

@@ -5,7 +5,7 @@
  * and the existing transactionsFor* helpers.
  */
 
-import { monthName, rowsForBreakdownRow, rowsForMonth } from "./spend_analyzer.js";
+import { monthName, rowsForBreakdownRow, rowsForMonth, shortMonth, BAR_HEADROOM } from "./spend_analyzer.js";
 import { escapeHtml } from "./tx_list.js";
 
 export function moneyWhole(n) {
@@ -25,26 +25,63 @@ function monthChartHtml(model) {
     : `<span class="sa-year static">${model.year}</span>`;
   return `
     <div class="sa-chart-head">${yearLabel}<span class="sa-chart-caption">Monthly spend</span></div>
-    <div class="sa-months" role="tablist" aria-label="Months in ${model.year}">
-      ${model.months
-        .map(
-          (bar) => `
-        <button
-          type="button"
-          class="sa-month${bar.selected ? " selected" : ""}"
-          data-sa-month="${bar.month}"
-          role="tab"
-          aria-selected="${bar.selected ? "true" : "false"}"
-          aria-label="${escapeHtml(bar.label)}: ${escapeHtml(moneyWhole(bar.total))}, ${bar.count} transactions"
-        >
-          <span class="sa-month-track">
-            <span class="sa-month-bar" style="height:${bar.heightPct.toFixed(1)}%"></span>
-          </span>
-          <span class="sa-month-label">${escapeHtml(bar.short)}</span>
-        </button>`,
-        )
-        .join("")}
+    <div class="sa-plot">
+      ${averageLineHtml(model)}
+      <div class="sa-months" role="tablist" aria-label="Months in ${model.year}">
+        ${model.months
+          .map(
+            (bar) => `
+          <button
+            type="button"
+            class="sa-month${bar.selected ? " selected" : ""}"
+            data-sa-month="${bar.month}"
+            role="tab"
+            aria-selected="${bar.selected ? "true" : "false"}"
+            aria-label="${escapeHtml(bar.label)}: ${escapeHtml(moneyWhole(bar.total))}, ${bar.count} transactions"
+          >
+            <span class="sa-month-track">
+              <span class="sa-month-bar" style="height:${bar.heightPct.toFixed(1)}%"></span>
+            </span>
+            <span class="sa-month-label">${escapeHtml(bar.short)}</span>
+          </button>`,
+          )
+          .join("")}
+      </div>
     </div>`;
+}
+
+/**
+ * Dashed average line across the month chart, drawn in the plot area only
+ * (the month labels sit below it, so the pill can never collide with the line).
+ * The label is parked on the right, where the tallest bars are least likely to
+ * be, and the whole line is a text alternative for the value.
+ */
+function averageLineHtml(model) {
+  const avg = model.average;
+  if (!avg || !avg.count) return "";
+  const peak = model.months.reduce((max, bar) => Math.max(max, bar.total), 0);
+  if (peak <= 0) return "";
+  // Bars are drawn against peak / BAR_HEADROOM, so the line uses the same scale.
+  const pct = Math.min(100, Math.max(0, (avg.average / (peak / BAR_HEADROOM)) * 100));
+  const excluded = avg.excluded.length
+    ? `, excluding the partial ${avg.excluded.map(shortMonth).join(", ")}`
+    : "";
+  const title = `Average of ${avg.count} ${avg.count === 1 ? "month" : "months"}${excluded}`;
+  return `
+    <div class="sa-avg" style="--sa-avg-pct:${pct.toFixed(2)}" title="${escapeHtml(title)}" aria-hidden="true">
+      <span class="sa-avg-line"></span>
+      <span class="sa-avg-label">Avg ${escapeHtml(moneyWhole(avg.average))}${avg.excluded.length ? "*" : ""}</span>
+    </div>
+    <span class="sr-only">${escapeHtml(title)}: ${escapeHtml(moneyWhole(avg.average))}</span>`;
+}
+
+/** Explains the asterisk on the average label when a partial month is left out. */
+function averageFootnoteHtml(model) {
+  const avg = model.average;
+  if (!avg || !avg.count || !avg.excluded.length) return "";
+  const which = avg.excluded.map(shortMonth).join(", ");
+  const noun = avg.excluded.length === 1 ? "month" : "months";
+  return `<p class="caption sa-avg-note">* Avg of ${avg.count} full ${avg.count === 1 ? "month" : "months"}; the partial ${which} ${noun === "month" ? "is" : "are"} still running and left out.</p>`;
 }
 
 function summaryHtml(model, monthOpen) {
@@ -171,6 +208,7 @@ export function spendAnalyzerHtml(ctx) {
       </div>
       <div class="sa-filter-row">${accountsPillHtml(ctx.accounts)}</div>
       ${monthChartHtml(model)}
+      ${averageFootnoteHtml(model)}
       ${summaryHtml(model, monthOpen)}
       <div class="sa-month-tx">${monthOpen ? ctx.monthTxHtml || "" : ""}</div>
       <div class="sa-divider" role="presentation"></div>
