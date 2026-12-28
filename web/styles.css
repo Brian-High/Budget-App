@@ -13,6 +13,20 @@
   --bad: #fca5a5;
   --line: rgba(231, 236, 243, 0.12);
   --focus: 2px solid var(--accent);
+
+  /* Chart palette. These mirror web/js/palette.js (CSS_PALETTE_VARS); the JS
+     palette is pushed onto :root at boot and a test asserts the two agree. */
+  --chart-accent: #7fada8;
+  --chart-accent-soft: rgba(127, 173, 168, 0.24);
+  --chart-accent-hover: rgba(127, 173, 168, 0.38);
+  --chart-avg: #c8cdd4;
+  --chart-ma: #d3b98c;
+  --chart-grid: rgba(231, 236, 243, 0.07);
+  --chart-axis: rgba(231, 236, 243, 0.13);
+  --chart-tick: #9aa6b2;
+  --chart-label: #e7ecf3;
+  --chart-track: rgba(255, 255, 255, 0.05);
+
   background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", "Avenir Next", sans-serif;
@@ -277,7 +291,7 @@ select {
 .svg-chart { position: relative; width: 100%; max-width: 100%; min-width: 0; }
 .svg-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart-seg { cursor: pointer; }
-.chart-seg.active { stroke: #e7ecf3; stroke-width: 1.4; }
+.chart-seg.active { stroke: var(--chart-label); stroke-width: 1.4; }
 .chart-tooltip {
   position: absolute;
   z-index: 5;
@@ -304,7 +318,7 @@ select {
 .chart-footnote.visible {
   display: block;
   margin: 0.35rem 0 0.4rem;
-  color: #94a3b8;
+  color: var(--chart-tick);
   font-size: 0.78rem;
   text-align: right;
 }
@@ -460,7 +474,7 @@ td.delta-neg { color: var(--bad); }
 .chart-footnote {
   display: none;
   margin: 0.15rem 0 0.7rem;
-  color: #94a3b8;
+  color: var(--chart-tick);
   font-size: 0.78rem;
   text-align: right;
 }
@@ -610,10 +624,10 @@ button.sa-year { color: var(--accent); }
   width: min(100%, 2.4rem);
   min-height: 0.35rem;
   border-radius: 7px 7px 4px 4px;
-  background: rgba(125, 211, 192, 0.2);
+  background: var(--chart-accent-soft);
   transition: background 0.18s ease;
 }
-.sa-month:hover .sa-month-bar { background: rgba(125, 211, 192, 0.34); }
+.sa-month:hover .sa-month-bar { background: var(--chart-accent-hover); }
 .sa-month-label {
   font-size: 0.74rem;
   color: var(--muted);
@@ -622,9 +636,9 @@ button.sa-year { color: var(--accent); }
   border-radius: 999px;
   line-height: 1.2;
 }
-.sa-month.selected .sa-month-bar { background: var(--accent); }
+.sa-month.selected .sa-month-bar { background: var(--chart-accent); }
 .sa-month.selected .sa-month-label {
-  background: var(--accent);
+  background: var(--chart-accent);
   color: var(--accent-ink);
   font-weight: 600;
 }
@@ -679,7 +693,7 @@ button.sa-year { color: var(--accent); }
 .sa-tab.active {
   color: var(--text);
   font-weight: 600;
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--chart-accent);
 }
 
 .sa-rows { display: flex; flex-direction: column; }
@@ -708,7 +722,7 @@ button.sa-year { color: var(--accent); }
   display: block;
   height: 0.32rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--chart-track);
   overflow: hidden;
   max-width: 15rem;
 }
@@ -716,7 +730,7 @@ button.sa-year { color: var(--accent); }
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--chart-accent);
 }
 .sa-row-amount {
   font-size: 1rem;

@@ -1,6 +1,7 @@
 /** Chart data models built from existing aggregation helpers. No rendering library. */
 
 import { sortBarsDescending } from "./bar_order.js";
+import { OTHER_COLOR } from "./palette.js";
 import {
   GROUP_COLORS,
   categoriesRolledIntoOther,
@@ -19,7 +20,7 @@ import {
 
 function categoryColors(plotCats) {
   const colors = Object.fromEntries(plotCats.map((cat, index) => [cat, colorFor(cat, index)]));
-  if ("Other" in colors && !("Other" in GROUP_COLORS)) colors.Other = "#c7c7c7";
+  if ("Other" in colors && !("Other" in GROUP_COLORS)) colors.Other = OTHER_COLOR;
   return colors;
 }
 
@@ -49,7 +50,7 @@ export function buildCategoryChartModel(
     Object.keys(barTotals).map((category) => ({
       category,
       amount: barTotals[category] || 0,
-      color: colors[category] || "#999",
+      color: colors[category] || OTHER_COLOR,
     })),
   );
   const monthTotals = Object.fromEntries(
@@ -57,7 +58,7 @@ export function buildCategoryChartModel(
   );
   const series = plotCats.map((category, index) => ({
     name: category,
-    color: colors[category] || "#999",
+    color: colors[category] || OTHER_COLOR,
     values: months.map((month) => monthlyPlot[month][category] || 0),
     legendrank: index + 1,
   }));
@@ -111,12 +112,12 @@ export function buildAveragesChartModel(
       category,
       amount: barAvgs[category] || 0,
       periodTotal: barPeriodTotals[category] || 0,
-      color: colors[category] || "#999",
+      color: colors[category] || OTHER_COLOR,
     })),
   );
   const series = plotCats.map((category, index) => ({
     name: category,
-    color: colors[category] || "#999",
+    color: colors[category] || OTHER_COLOR,
     values: months.map((month) => monthlyPlot[month][category] || 0),
     average: barAvgs[category] || 0,
     legendrank: index + 1,

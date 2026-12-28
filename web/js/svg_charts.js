@@ -1,12 +1,14 @@
 /** Zero-dependency SVG stacked/grouped bars and line charts. */
 
+import { sortBarsDescending } from "./bar_order.js";
 import { compactMoney, compactTickSpec } from "./chart_layout.js";
+import { AVG_COLOR, CHART_CHROME, MA_COLOR } from "./palette.js";
 import { escapeHtml } from "./tx_list.js";
 
-const GRID = "rgba(255, 255, 255, 0.08)";
-const AXIS = "rgba(255, 255, 255, 0.14)";
-const TEXT = "#9aa6b2";
-const LABEL = "#e7ecf3";
+const GRID = CHART_CHROME.grid;
+const AXIS = CHART_CHROME.axis;
+const TEXT = CHART_CHROME.tick;
+const LABEL = CHART_CHROME.label;
 
 function svgEl(name, attrs = {}) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -145,6 +147,22 @@ function visibleSeries(series, hidden) {
   return series.filter((item) => !skip.has(item.name));
 }
 
+/**
+ * Series order for one month's stack: that month's largest value at the
+ * bottom, then descending upward. Zero/empty values sort last and render
+ * nothing, so they never take a slot. Ties break by name for stability.
+ */
+export function stackedOrder(series, monthIndex) {
+  const present = (series || []).filter((item) => (Number(item.values[monthIndex]) || 0) > 0);
+  return sortBarsDescending(
+    present.map((item) => ({
+      item,
+      name: item.name,
+      amount: Number(item.values[monthIndex]) || 0,
+    })),
+  ).map((entry) => entry.item);
+}
+
 function stackedMax(series, monthCount) {
   let max = 0;
   for (let i = 0; i < monthCount; i += 1) {
@@ -215,9 +233,9 @@ export function renderBarChart(host, model, options = {}) {
     const x0 = box.left + monthIndex * groupW;
     if (stacked) {
       let acc = 0;
-      series.forEach((item) => {
+      // Largest segment of this month at the bottom, descending upward.
+      for (const item of stackedOrder(series, monthIndex)) {
         const value = Number(item.values[monthIndex]) || 0;
-        if (!value) return;
         const y1 = yPos(acc + value, scale, box);
         const y0 = yPos(acc, scale, box);
         acc += value;
@@ -239,7 +257,7 @@ export function renderBarChart(host, model, options = {}) {
           "aria-label": `${model.monthLabels[monthIndex]} ${item.name} ${compactMoney(value)}`,
         });
         svg.appendChild(rect);
-      });
+      }
     } else {
       const barW = Math.max(2, slotW / Math.max(series.length, 1) - 1);
       series.forEach((item, seriesIndex) => {
@@ -274,14 +292,14 @@ export function renderBarChart(host, model, options = {}) {
       const x = box.left + (index + 0.5) * groupW;
       const y = yPos(value, scale, box);
       points.push(`${x},${y}`);
-      svg.appendChild(svgEl("circle", { cx: x, cy: y, r: 3, fill: model.maColor || "#f59e0b" }));
+      svg.appendChild(svgEl("circle", { cx: x, cy: y, r: 3, fill: model.maColor || MA_COLOR }));
     });
     if (points.length > 1) {
       svg.appendChild(
         svgEl("polyline", {
           points: points.join(" "),
           fill: "none",
-          stroke: model.maColor || "#f59e0b",
+          stroke: model.maColor || MA_COLOR,
           "stroke-width": 2.2,
         }),
       );
@@ -296,7 +314,7 @@ export function renderBarChart(host, model, options = {}) {
         x2: box.left + box.plotW,
         y1: y,
         y2: y,
-        stroke: model.avgColor || "#94a3b8",
+        stroke: model.avgColor || AVG_COLOR,
         "stroke-width": 1.6,
         "stroke-dasharray": "4 4",
       }),
