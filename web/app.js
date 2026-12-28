@@ -8,6 +8,8 @@ import {
 } from "./js/chart_filters.js";
 import { decodeCsvBytes } from "./js/csv.js";
 import { resolveDateRange, resolvePreset } from "./js/date_ranges.js";
+import { resolveYearToDate } from "./js/date_defaults.js";
+import { categoryTitle, rangeCaption as rangeCaptionFor, ytdNote as ytdNoteFor } from "./js/range_caption.js";
 import {
   NONE_LABEL,
   TARGET_FIELDS,
@@ -35,7 +37,9 @@ import {
 import { buildAveragesChartModel, buildCardChartModel, buildCategoryChartModel } from "./js/chart_models.js";
 import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillState } from "./js/chart_view.js";
 import { cardSpendTransactions, keepMonths } from "./js/drilldown.js";
-import { TX_PAGE_SIZE } from "./js/tx_list.js";
+import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
+import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
+import { TX_PAGE_SIZE, transactionListHtml } from "./js/tx_list.js";
 import {
   BAD_LOAD,
   BAD_SAVE,
@@ -71,6 +75,12 @@ const SAMPLE_FILES = [
 ];
 const MOBILE_NAV = 860;
 const MOBILE_CHART = 768;
+
+function isoToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 const state = {
   showUpload: false,
   page: "By category",
@@ -79,9 +89,9 @@ const state = {
   importResult: null,
   memoryError: "",
   revision: 0,
-  preset: "all",
+  preset: "ytd",
   customFrom: `${new Date().getFullYear()}-01-01`,
-  customTo: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`,
+  customTo: isoToday(),
   selectedCards: null,
   keepPartial: false,
   catMode: "merchant",
@@ -104,6 +114,15 @@ const state = {
   txShown: TX_PAGE_SIZE,
   hiddenSeries: [],
   highlightSeries: null,
+  analyzerMonth: null,
+  analyzerTab: "category",
+  analyzerAll: false,
+  analyzerRow: null,
+  analyzerMonthOpen: false,
+  analyzerYear: null,
+  analyzerAccountsOpen: false,
+  parsedRows: [],
+  ytdRange: null,
 };
 
 const app = document.getElementById("app");
@@ -168,7 +187,21 @@ function currentRange() {
   if (state.preset === "custom") {
     return resolveDateRange({ start: state.customFrom, end: state.customTo });
   }
+  if (state.preset === "ytd") {
+    if (!state.ytdRange) state.ytdRange = resolveYearToDate({ rows: state.parsedRows || [] });
+    return state.ytdRange;
+  }
   return resolvePreset(state.preset);
+}
+
+/** Re-anchor the year-to-date default whenever the data changes. */
+function refreshDefaultRange(rows) {
+  state.parsedRows = rows;
+  state.ytdRange = resolveYearToDate({ rows });
+  if (state.preset === "ytd") {
+    state.customFrom = state.ytdRange.start;
+    state.customTo = state.ytdRange.end;
+  }
 }
 
 function cardsFromRows(rows) {
@@ -202,10 +235,19 @@ function transactionCaption(rows, filters) {
   const selected = [...(filters.cardSet || [])];
   const noun = visible.length === 1 ? "transaction" : "transactions";
   const cardLabel = selected.length ? selected.join(", ") : "none";
-  if (visible.length === rows.length && selected.length === cardsFromRows(rows).length && !filters.ranged && !state.keepPartial) {
-    return `${visible.length.toLocaleString()} ${noun} · cards: ${cardLabel}`;
-  }
-  return `${visible.length.toLocaleString()} of ${rows.length.toLocaleString()} ${noun} · cards: ${cardLabel}`;
+  const count =
+    visible.length === rows.length
+      ? visible.length.toLocaleString("en-US")
+      : `${visible.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}`;
+  const range = rangeCaption(filters.dateRange);
+  const parts = [`${count} ${noun}`, `cards: ${cardLabel}`];
+  if (range && range !== "all time") parts.push(range);
+  return parts.join(" · ");
+}
+
+/** Human wording for the applied range, matching what the charts actually use. */
+function rangeCaption(range) {
+  return rangeCaptionFor(range);
 }
 
 function shiftMonths(day, months) {
@@ -683,6 +725,12 @@ function navButtons() {
   ).join("");
 }
 
+function ytdNoteHtml(range) {
+  if (state.preset !== "ytd" || !range) return "";
+  const note = ytdNoteFor(range, isoToday());
+  return note ? `<p class="caption ytd-note">${escapeHtml(note)}</p>` : "";
+}
+
 function filtersHtml(rows, idPrefix, filters) {
   const cards = cardsFromRows(rows);
   syncSelectedCards(cards);
@@ -706,6 +754,7 @@ function filtersHtml(rows, idPrefix, filters) {
         : ""
     }
     <p class="caption">${range.start || range.end ? `Bounds: ${range.start || "…"} → ${range.end || "…"}` : "Bounds: entire dataset"}</p>
+    ${ytdNoteHtml(range)}
     <h3>Cards</h3>
     <div class="cards">
       ${cards
@@ -932,6 +981,184 @@ function noCardsSelected(filters) {
   return Boolean(filters.cardSet && filters.cardSet.size === 0);
 }
 
+/** Rows (category, total, card…) largest first — used by every summary table. */
+function sortRowsDescending(rows, key) {
+  return [...rows].sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0));
+}
+
+/** One transaction list shared by the analyzer drill-downs. */
+function analyzerTxList(rows, heading, listId, extra = {}) {
+  return transactionListHtml({
+    rows,
+    sort: state.txSort,
+    shown: state.txShown,
+    showCategory: extra.showCategory ?? true,
+    heading,
+    listId,
+    actionsHtml: extra.actionsHtml || "",
+  });
+}
+
+/**
+ * The Spend analyzer block: month selector → selected-month summary → Breakdown.
+ * Tapping the summary or a breakdown row expands the matching transactions.
+ */
+function analyzerSection(loaded, filters) {
+  const model = buildSpendAnalyzerModel({
+    rows: loaded,
+    month: state.analyzerMonth,
+    tab: state.analyzerTab,
+    year: state.analyzerYear,
+    all: state.analyzerAll,
+  });
+  if (!model.selected) {
+    return { html: `<div class="warn">No transactions match these filters.</div>`, bind() {} };
+  }
+  state.analyzerMonth = model.selected;
+  state.analyzerYear = model.year;
+  if (state.analyzerRow && !model.breakdown.some((row) => row.name === state.analyzerRow)) {
+    state.analyzerRow = null;
+  }
+
+  const monthOpen = state.analyzerMonthOpen;
+  const monthTxHtml = monthOpen
+    ? analyzerTxList(
+        analyzerTxRows({ model, rows: loaded }),
+        model.monthName,
+        "sa-month-tx-list",
+        { showCategory: true },
+      )
+    : "";
+
+  const rowOpen = state.analyzerRow;
+  let rowTxHtml = "";
+  if (rowOpen) {
+    const rowTx = analyzerTxRows({ model, rows: loaded, tab: model.tab, name: rowOpen });
+    rowTxHtml = analyzerTxList(rowTx, `${rowOpen} · ${model.monthName}`, "sa-row-tx-list", {
+      showCategory: model.tab === "merchant",
+    });
+  }
+
+  const range = filters.ranged ? rangeCaption(filters.dateRange) : "";
+  const subtitle = range && range !== "all time" ? `Spending by ${model.tab} · ${range}` : `Spending by ${model.tab}`;
+
+  const allCards = cardsFromRows(filters.rows || []);
+  const selectedCards = allCards.filter((card) => !filters.cardSet || filters.cardSet.has(card));
+  const accountsLabel =
+    selectedCards.length === allCards.length
+      ? "All accounts"
+      : selectedCards.length === 0
+        ? "No accounts"
+        : selectedCards.length === 1
+          ? selectedCards[0]
+          : `${selectedCards.length} accounts`;
+
+  const html = spendAnalyzerHtml({
+    model,
+    subtitle,
+    note: state.preset === "ytd" ? ytdNoteFor(filters.dateRange, isoToday()) : "",
+    accounts: {
+      label: accountsLabel,
+      cards: allCards,
+      selected: selectedCards,
+      open: state.analyzerAccountsOpen,
+    },
+    monthOpen,
+    monthTxHtml,
+    rowName: rowOpen,
+    rowTxHtml,
+  });
+
+  const resetTx = () => {
+    state.txShown = TX_PAGE_SIZE;
+    state.txSort = "date";
+  };
+
+  return {
+    html,
+    bind() {
+      const root = document.querySelector(".spend-analyzer");
+      bindSpendAnalyzer(root, {
+        onMonth(month) {
+          if (state.analyzerMonth === month) return;
+          state.analyzerMonth = month;
+          state.analyzerRow = null;
+          state.analyzerMonthOpen = false;
+          resetTx();
+          render();
+        },
+        onMonthTotal() {
+          state.analyzerMonthOpen = !state.analyzerMonthOpen;
+          if (state.analyzerMonthOpen) state.analyzerRow = null;
+          resetTx();
+          render();
+        },
+        onTab(tab) {
+          state.analyzerTab = tab;
+          state.analyzerRow = null;
+          resetTx();
+          render();
+        },
+        onRow(name) {
+          state.analyzerRow = state.analyzerRow === name ? null : name;
+          if (state.analyzerRow) state.analyzerMonthOpen = false;
+          resetTx();
+          render();
+        },
+        onAll() {
+          state.analyzerAll = !state.analyzerAll;
+          render();
+        },
+        onYear() {
+          // Step back through the years that have data, wrapping to the newest.
+          const older = model.years.filter((year) => year < model.year);
+          const next = older.length ? older[older.length - 1] : model.years[model.years.length - 1];
+          if (next == null || next === model.year) return;
+          state.analyzerYear = next;
+          state.analyzerMonth = null;
+          state.analyzerRow = null;
+          state.analyzerMonthOpen = false;
+          resetTx();
+          render();
+        },
+        onAccountsToggle() {
+          state.analyzerAccountsOpen = !state.analyzerAccountsOpen;
+          render();
+        },
+        onCardToggle(card, checked) {
+          const current = new Set(selectedCards);
+          if (checked) current.add(card);
+          else current.delete(card);
+          state.selectedCards = allCards.filter((name) => current.has(name));
+          resetDrillState(state);
+          render();
+        },
+      });
+      bindTxSortControls(root, resetTx);
+    },
+  };
+}
+
+/** Sort/paging controls inside a transaction panel. */
+function bindTxSortControls(root, resetTx) {
+  if (!root) return;
+  root.querySelectorAll("[data-tx-sort]").forEach((btn) => {
+    btn.onclick = () => {
+      state.txSort = btn.dataset.txSort;
+      state.txShown = TX_PAGE_SIZE;
+      render();
+    };
+  });
+  const more = root.querySelector("[data-tx-more]");
+  if (more) {
+    more.onclick = () => {
+      state.txShown = (state.txShown || TX_PAGE_SIZE) + TX_PAGE_SIZE;
+      render();
+    };
+  }
+  void resetTx;
+}
+
 function categoryPage(rows, filters) {
   if (noCardsSelected(filters)) return { html: `<div class="warn">No transactions match these filters.</div>` };
   const mode = state.catMode;
@@ -959,7 +1186,9 @@ function categoryPage(rows, filters) {
   if (state.catTopN > nCats) state.catTopN = nCats;
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, totals, state.catTopN, always);
   const otherTotal = otherDetail.reduce((sum, r) => sum + Number(r.total), 0);
-  const title = state.catTitle.trim() || (filters.ranged ? `Spending by category (${filters.dateRange.label})` : null);
+  const title =
+    state.catTitle.trim() ||
+    (filters.ranged ? categoryTitle(filters.dateRange, { fallback: "Spending by category" }) : null);
   const model = buildCategoryChartModel(categories, totals, months, monthly, {
     topN: state.catTopN,
     title,
@@ -980,6 +1209,9 @@ function categoryPage(rows, filters) {
       return { category: cat, bank: bank.toFixed(2), refined: refined.toFixed(2), delta: (refined - bank).toFixed(2) };
     })
     .filter((row) => Number(row.bank) || Number(row.refined));
+
+  const analyzer = analyzerSection(loaded, filters);
+
   const html = `
     <div class="row">
       <label class="field grow">Categorization
@@ -992,6 +1224,7 @@ function categoryPage(rows, filters) {
       ${chartTitleField("cat-title", state.catTitle)}
     </div>
     <p class="caption help-copy">Core categories always shown as their own series: ${CORE_CATEGORIES.join(", ")}. Everything else beyond the named-count limit is rolled into Other.</p>
+    ${analyzer.html}
     <div id="charts-root" class="charts-root"></div>
     <label class="field">Named categories (rest → Other)
       <input id="cat-topn" type="range" min="1" max="${nCats}" value="${Math.min(state.catTopN, nCats)}">
@@ -1012,13 +1245,14 @@ function categoryPage(rows, filters) {
     <details>
       <summary>All categories (by total)</summary>
       ${tableHtml(
-        Object.entries(totals)
-          .sort((a, b) => b[1] - a[1])
-          .map(([category, total]) => ({
-            category,
-            total: total.toFixed(2),
-            on_chart: named.includes(category) ? "named" : "in Other",
-          })),
+        sortRowsDescending(
+          Object.entries(totals).map(([category, total]) => ({ category, total })),
+          "total",
+        ).map(({ category, total }) => ({
+          category,
+          total: total.toFixed(2),
+          on_chart: named.includes(category) ? "named" : "in Other",
+        })),
         ["category", "total", "on_chart"],
       )}
     </details>
@@ -1045,6 +1279,7 @@ function categoryPage(rows, filters) {
       document.getElementById("cat-topn-val").textContent = state.catTopN;
     };
     document.getElementById("cat-topn").onchange = () => { resetDrillState(state); render(); };
+    analyzer.bind();
   } };
 }
 
@@ -1082,7 +1317,9 @@ function averagesPage(rows, filters) {
     period_total: (totals[r.category] || 0).toFixed(2),
   }));
   const otherTotal = otherDetailTotals.reduce((sum, r) => sum + Number(r.period_total), 0);
-  const title = state.avgTitle.trim() || (filters.ranged ? `Average monthly spend by category (${filters.dateRange.label})` : null);
+  const title =
+    state.avgTitle.trim() ||
+    (filters.ranged ? categoryTitle(filters.dateRange, { fallback: "Average monthly spend by category" }) : null);
   const model = buildAveragesChartModel(categories, totals, months, monthly, {
     topN: state.avgTopN,
     title,
@@ -1121,14 +1358,19 @@ function averagesPage(rows, filters) {
     <details>
       <summary>Average monthly spend by category</summary>
       ${tableHtml(
-        Object.entries(averages)
-          .sort((a, b) => b[1] - a[1])
-          .map(([category, avg]) => ({
+        sortRowsDescending(
+          Object.entries(averages).map(([category, avg]) => ({
             category,
-            avg_per_month: avg.toFixed(2),
-            period_total: (totals[category] || 0).toFixed(2),
-            on_chart: named.includes(category) ? "named" : "in Other",
+            avg,
+            period_total: totals[category] || 0,
           })),
+          "avg",
+        ).map(({ category, avg, period_total }) => ({
+          category,
+          avg_per_month: avg.toFixed(2),
+          period_total: period_total.toFixed(2),
+          on_chart: named.includes(category) ? "named" : "in Other",
+        })),
         ["category", "avg_per_month", "period_total", "on_chart"],
       )}
     </details>`;
@@ -1158,7 +1400,9 @@ function cardPage(rows, filters) {
       win = Math.max(1, months.length);
       note = `<p class="caption">MA window reduced to ${win} (only ${months.length} month(s)).</p>`;
     }
-    const title = state.cardTitle.trim() || (filters.ranged ? `Monthly spending (${filters.dateRange.label})` : null);
+    const title =
+      state.cardTitle.trim() ||
+      (filters.ranged ? categoryTitle(filters.dateRange, { fallback: "Monthly spending" }) : null);
     const barmode = effectiveCardBarMode();
     const model = buildCardChartModel(months, cardNames, data, { window: win, title, barmode });
     const cardRows = keepMonths(
@@ -1190,10 +1434,13 @@ function cardPage(rows, filters) {
       <details>
         <summary>Per-card totals</summary>
         ${tableHtml(
-          cardNames.map((card) => ({
-            card,
-            total: months.reduce((sum, m) => sum + (data[m]?.[card] || 0), 0).toFixed(2),
-          })),
+          sortRowsDescending(
+            cardNames.map((card) => ({
+              card,
+              total: months.reduce((sum, m) => sum + (data[m]?.[card] || 0), 0),
+            })),
+            "total",
+          ).map(({ card, total: cardTotal }) => ({ card, total: cardTotal.toFixed(2) })),
           ["card", "total"],
         )}
       </details>`;
@@ -1215,6 +1462,7 @@ function cardPage(rows, filters) {
 function renderApp() {
   const rows = parseRows();
   if (!rows.length && state.page !== "Statements") state.page = "Statements";
+  refreshDefaultRange(rows);
   const cards = cardsFromRows(rows);
   syncSelectedCards(cards);
   const dateRange = currentRange();

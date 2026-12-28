@@ -1,5 +1,6 @@
 /** Chart data models built from existing aggregation helpers. No rendering library. */
 
+import { sortBarsDescending } from "./bar_order.js";
 import {
   GROUP_COLORS,
   categoriesRolledIntoOther,
@@ -44,13 +45,13 @@ export function buildCategoryChartModel(
     months,
   );
   const colors = categoryColors(plotCats);
-  const bars = Object.keys(barTotals)
-    .map((category) => ({
+  const bars = sortBarsDescending(
+    Object.keys(barTotals).map((category) => ({
       category,
       amount: barTotals[category] || 0,
       color: colors[category] || "#999",
-    }))
-    .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
+    })),
+  );
   const monthTotals = Object.fromEntries(
     months.map((month) => [month, plotCats.reduce((sum, cat) => sum + (monthlyPlot[month][cat] || 0), 0)]),
   );
@@ -105,14 +106,14 @@ export function buildAveragesChartModel(
   );
   const [, barPeriodTotals] = foldRemainderIntoOther(named, remainder, totals, monthly, months);
   const colors = categoryColors(plotCats);
-  const bars = Object.keys(barAvgs)
-    .map((category) => ({
+  const bars = sortBarsDescending(
+    Object.keys(barAvgs).map((category) => ({
       category,
       amount: barAvgs[category] || 0,
       periodTotal: barPeriodTotals[category] || 0,
       color: colors[category] || "#999",
-    }))
-    .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
+    })),
+  );
   const series = plotCats.map((category, index) => ({
     name: category,
     color: colors[category] || "#999",
