@@ -1,13 +1,13 @@
 /** Flexible CSV import. Mirrors import_mapping.py for the static site. */
 
 import {
-  dedupeTransactions,
   formatAmount,
   inferCardFromFilename,
   parseDate,
   parseMoney,
 } from "./combine_statements.js";
 import { decodeCsvBytes, parseCsv } from "./csv.js";
+import { dedupeStatementFiles, dominantLabel, rowsSignature } from "./dedupe.js";
 
 export const KNOWN_CARDS = ["Amex", "Discover", "Journey", "Quicksilver"];
 
@@ -554,7 +554,7 @@ function parseGuess(rows, headers, mapping, sourceFile) {
 export function importStatementFiles(files, overrides = {}) {
   const reports = [];
   const autoParsed = [];
-  const manualRows = [];
+  const manualFiles = [];
 
   for (const [name, data] of files) {
     let headers;
@@ -603,7 +603,7 @@ export function importStatementFiles(files, overrides = {}) {
       });
       const account = String(override.card || "").trim() || "Account";
       parsed = parsed.map((row) => ({ ...row, card: account }));
-      manualRows.push(...parsed);
+      manualFiles.push({ name, rows: parsed, label: account, explicit: true, headers, mapping: override });
       reports.push({
         name,
         status: "recognized",
@@ -651,55 +651,87 @@ export function importStatementFiles(files, overrides = {}) {
       });
       continue;
     }
-    autoParsed.push([name, kept, guess, headers, text]);
+    autoParsed.push({ name, rows: kept, mapping: guess, headers, text });
   }
 
   const last4Names = {};
-  for (const [filename, parsed, guess, fileHeaders, fileText] of autoParsed) {
-    const named = accountNameForFile(filename, fileHeaders, fileText);
+  for (const file of autoParsed) {
+    const named = accountNameForFile(file.name, file.headers, file.text);
     if (!named) continue;
-    for (const row of parsed) {
+    for (const row of file.rows) {
       const last4 = String(row.card_last4 || "").trim();
       if (last4 && !(last4 in last4Names)) last4Names[last4] = named;
     }
   }
 
-  const labeledByFile = {};
-  for (const [filename, parsed, guess, fileHeaders, fileText] of autoParsed) {
-    const labeled = labelRows(parsed, { filename, headers: fileHeaders, text: fileText, last4Names });
-    labeledByFile[filename] = labeled;
+  const parsedFiles = [
+    ...autoParsed.map((file) => ({
+      name: file.name,
+      rows: labelRows(file.rows, {
+        filename: file.name,
+        headers: file.headers,
+        text: file.text,
+        last4Names,
+      }),
+      label: accountNameForFile(file.name, file.headers, file.text) || dominantLabel(file.rows) || "Account",
+      explicit: false,
+      headers: file.headers,
+      mapping: file.mapping,
+    })),
+    ...manualFiles.map((file) => ({
+      name: file.name,
+      rows: file.rows,
+      label: file.label,
+      explicit: true,
+      headers: file.headers,
+      mapping: file.mapping,
+    })),
+  ];
+
+  for (const file of parsedFiles) {
     reports.push({
-      name: filename,
+      name: file.name,
       status: "recognized",
-      accounts: [...new Set(labeled.map((row) => row.card))].sort(),
-      rows_kept: labeled.length,
-      headers: fileHeaders,
+      accounts: [...new Set(file.rows.map((row) => row.card))].sort(),
+      rows_kept: file.rows.length,
+      headers: file.headers,
       message: "",
-      manual: false,
-      columns_used: describeColumns(guess),
-      mapping: guess,
+      manual: file.explicit,
+      columns_used: describeColumns(file.mapping),
+      mapping: file.mapping,
     });
   }
 
   const order = Object.fromEntries(files.map(([fileName], index) => [fileName, index]));
   reports.sort((a, b) => (order[a.name] ?? files.length) - (order[b.name] ?? files.length));
 
-  const allRows = [];
-  for (const parsed of Object.values(labeledByFile)) allRows.push(...parsed);
-  allRows.push(...manualRows);
-  const before = allRows.length;
-  const deduped = dedupeTransactions(allRows);
+  const deduped = dedupeStatementFiles(parsedFiles);
+  const perFile = new Map(deduped.files.map((file) => [file.name, file]));
+  for (const report of reports) {
+    const info = perFile.get(report.name);
+    if (!info || report.status !== "recognized") continue;
+    report.accounts = info.accounts.length ? info.accounts : report.accounts;
+    report.rows_kept = info.kept;
+    report.duplicate_rows = info.skipped;
+    report.duplicate_of = info.duplicate_of;
+    report.redundant = info.redundant;
+    const source = parsedFiles.find((file) => file.name === report.name);
+    report.rows_signature = rowsSignature(source?.rows || []);
+  }
+
+  const allRows = parsedFiles.reduce((sum, file) => sum + file.rows.length, 0);
   const stats = {
     files: files.length,
     recognized: reports.filter((r) => r.status === "recognized").length,
     unrecognized: reports.filter((r) => r.status === "unrecognized").length,
     empty: reports.filter((r) => r.status === "empty").length,
     errors: reports.filter((r) => r.status === "error").length,
-    rows_kept: before,
-    duplicates_removed: before - deduped.length,
-    final: deduped.length,
+    rows_kept: allRows,
+    duplicates_removed: allRows - deduped.transactions.length,
+    redundant_files: deduped.files.filter((file) => file.redundant).length,
+    final: deduped.transactions.length,
   };
-  return { transactions: deduped, reports, stats };
+  return { transactions: deduped.transactions, reports, stats };
 }
 
 export { inferCardFromFilename };

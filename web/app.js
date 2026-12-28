@@ -14,6 +14,7 @@ import {
   NONE_LABEL,
   TARGET_FIELDS,
   accountNameForFile,
+  accountNameFromFilename,
   fileMapping,
   importStatementFiles,
   mappingIsComplete,
@@ -41,6 +42,7 @@ import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
 import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
 import { applyPaletteToCss } from "./js/palette.js";
 import { TX_PAGE_SIZE, transactionListHtml } from "./js/tx_list.js";
+import { accountLabelScore } from "./js/dedupe.js";
 import {
   BAD_LOAD,
   BAD_SAVE,
@@ -54,6 +56,7 @@ import {
   SAMPLE_BANNER,
   applyIncomingUploads,
   bundledSampleMap,
+  dropDuplicateContentFiles,
   filesAreOnlyBundledSamples,
   reconcileLoadedFiles,
   removeStatementFile,
@@ -88,6 +91,7 @@ const state = {
   files: [],
   maps: {},
   importResult: null,
+  uploadNotice: [],
   memoryError: "",
   revision: 0,
   preset: "ytd",
@@ -326,6 +330,9 @@ async function rememberUploads(records) {
   state.files = next.files;
   state.maps = next.maps;
   state.sampleMode = next.sampleMode;
+  state.uploadNotice = (next.skipped || []).map(
+    (row) => `${row.name} was already loaded as ${row.existing}, so it wasn't stored twice.`,
+  );
   if (changed) await persist();
   return changed;
 }
@@ -345,6 +352,12 @@ async function loadBundledSamples() {
 function sampleBannerHtml() {
   if (!state.sampleMode) return "";
   return `<div class="info sample-banner">${escapeHtml(SAMPLE_BANNER)}</div>`;
+}
+
+function uploadNoticeHtml() {
+  if (!state.uploadNotice?.length) return "";
+  const items = state.uploadNotice.map((text) => `<li>${escapeHtml(text)}</li>`).join("");
+  return `<div class="info upload-notice"><strong>Already loaded</strong><ul>${items}</ul></div>`;
 }
 
 async function clearSavedStatements() {
@@ -371,6 +384,28 @@ async function removeOneStatement(name) {
   }
   if (state.sampleMode && !filesAreOnlyBundledSamples(state.files, state.bundledSamples)) {
     state.sampleMode = false;
+  }
+  await persist();
+}
+
+async function removeRedundantCopies() {
+  parseRows();
+  const redundant = new Set(
+    (state.importResult?.reports || []).filter((r) => r.redundant).map((r) => r.name),
+  );
+  if (!redundant.size) return;
+  let files = state.files;
+  let maps = state.maps;
+  for (const name of redundant) {
+    const next = removeStatementFile({ files, maps, name });
+    files = next.files;
+    maps = next.maps;
+  }
+  state.files = files;
+  state.maps = maps;
+  if (!state.files.length) {
+    await clearSavedStatements();
+    return;
   }
   await persist();
 }
@@ -596,11 +631,20 @@ function accountRenameHtml(report) {
     </div>`;
 }
 
+function duplicateNoteHtml(report) {
+  if (!report?.duplicate_rows) return "";
+  const target = report.duplicate_of ? ` already in ${report.duplicate_of}` : " already loaded";
+  const label = report.redundant
+    ? `${Number(report.duplicate_rows).toLocaleString("en-US")} rows${target} · redundant copy`
+    : `${Number(report.duplicate_rows).toLocaleString("en-US")} rows${target}`;
+  return `<span class="dup-note">${escapeHtml(label)}</span>`;
+}
+
 function statementsReadHtml(recognized) {
   const table = `
     <div class="table-wrap statement-table">
       <table>
-        <thead><tr><th>File</th><th>Account</th><th class="num">Rows</th><th>Columns</th><th></th></tr></thead>
+        <thead><tr><th>File</th><th>Account</th><th class="num">New rows</th><th>Overlap</th><th>Columns</th><th></th></tr></thead>
         <tbody>
           ${recognized
             .map(
@@ -611,8 +655,9 @@ function statementsReadHtml(recognized) {
                   ${accountRenameHtml(r)}
                 </td>
                 <td class="num">${Number(r.rows_kept).toLocaleString("en-US")}</td>
+                <td>${duplicateNoteHtml(r) || `<span class="caption">—</span>`}</td>
                 <td>${columnPills(r.columns_used)}</td>
-                <td><button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">Remove</button></td>
+                <td><button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">${r.redundant ? "Remove copy" : "Remove"}</button></td>
               </tr>`,
             )
             .join("")}
@@ -627,12 +672,13 @@ function statementsReadHtml(recognized) {
             <header>
               <div class="filename">${escapeHtml(r.name)}</div>
               <span class="account-badge">${escapeHtml((r.accounts || []).join(", ") || "—")}</span>
-              <span class="rows">${Number(r.rows_kept).toLocaleString("en-US")} rows</span>
+              <span class="rows">${Number(r.rows_kept).toLocaleString("en-US")} new rows</span>
             </header>
+            ${duplicateNoteHtml(r)}
             ${columnPills(r.columns_used)}
             ${accountRenameHtml(r)}
             <div class="file-actions">
-              <button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">Remove</button>
+              <button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">${r.redundant ? "Remove copy" : "Remove"}</button>
             </div>
           </article>`,
         )
@@ -645,9 +691,12 @@ function renderStatements() {
   parseRows();
   const result = state.importResult;
   const files = state.files;
+  const recognizedReports = (result?.reports || []).filter((r) => r.status === "recognized");
+  const redundant = recognizedReports.filter((r) => r.redundant);
   let body = `
     <h1>Statements</h1>
     ${sampleBannerHtml()}
+    ${uploadNoticeHtml()}
     <p class="caption">${
       state.sampleMode
         ? "These sample files stay in this visit only. Upload your own CSVs to replace them."
@@ -656,6 +705,11 @@ function renderStatements() {
     ${uploadControls("add-statements")}
     <div class="file-actions">
       ${files.length ? `<button class="danger" id="forget" type="button">Forget saved statements</button>` : ""}
+      ${
+        redundant.length
+          ? `<button class="secondary" id="remove-redundant" type="button">Remove ${redundant.length} redundant cop${redundant.length === 1 ? "y" : "ies"}</button>`
+          : ""
+      }
     </div>
     ${state.memoryError ? `<p class="caption">${escapeHtml(state.memoryError)}</p>` : ""}
   `;
@@ -665,7 +719,14 @@ function renderStatements() {
     const stats = result.stats;
     body += `<h2>What was read</h2>
       <p><strong>${stats.final.toLocaleString()}</strong> transactions from <strong>${stats.recognized}</strong> file${stats.recognized === 1 ? "" : "s"}
-      ${stats.duplicates_removed ? ` · ${stats.duplicates_removed.toLocaleString()} overlapping rows removed` : ""}</p>`;
+      ${stats.duplicates_removed ? ` · ${stats.duplicates_removed.toLocaleString()} overlapping rows counted once` : ""}</p>`;
+    if (recognizedReports.length > 1 && !redundant.length) {
+      body += `<p class="caption">Rows that appear in more than one file are counted once, so adding an overlapping export doesn't change the totals.</p>`;
+    }
+    if (redundant.length) {
+      body += `<div class="info"><strong>${redundant.length} file${redundant.length === 1 ? " holds" : "s hold"} no new transactions.</strong>
+        They duplicate another saved file, so their rows are counted once. Remove ${redundant.length === 1 ? "it" : "them"} to keep the list tidy.</div>`;
+    }
     const recognized = result.reports.filter((r) => r.status === "recognized");
     if (recognized.length) {
       body += statementsReadHtml(recognized);
@@ -1526,6 +1587,13 @@ function renderApp() {
         render();
       };
     }
+    const removeRedundant = document.getElementById("remove-redundant");
+    if (removeRedundant) {
+      removeRedundant.onclick = async () => {
+        await removeRedundantCopies();
+        render();
+      };
+    }
     document.querySelectorAll("[data-remove-file]").forEach((btn) => {
       btn.onclick = async () => {
         await removeOneStatement(btn.dataset.removeFile);
@@ -1599,6 +1667,55 @@ document.addEventListener("keydown", (event) => {
   render();
 });
 
+function accountNameScore(name) {
+  return name ? accountLabelScore(name) : 0;
+}
+
+async function repairSavedDuplicates() {
+  const notice = [];
+  const byBytes = dropDuplicateContentFiles({
+    files: state.files,
+    maps: state.maps,
+    score: (name) => accountNameScore(accountNameFromFilename(name)),
+  });
+  if (byBytes.removed.length) {
+    state.files = byBytes.files;
+    state.maps = byBytes.maps;
+    for (const name of byBytes.removed) notice.push(`${name} was stored twice, so one copy was dropped.`);
+  }
+  parseRows();
+  const reports = state.importResult?.reports || [];
+  const bySignature = new Map();
+  const removeNames = new Set();
+  for (const report of reports) {
+    if (report.status !== "recognized" || !report.rows_signature) continue;
+    const seen = bySignature.get(report.rows_signature);
+    if (!seen) {
+      bySignature.set(report.rows_signature, report);
+      continue;
+    }
+    const keepNew = accountNameScore(accountNameForFilename(seen.name)) < accountNameScore(accountNameForFilename(report.name));
+    const drop = keepNew ? seen : report;
+    if (keepNew) bySignature.set(report.rows_signature, report);
+    removeNames.add(drop.name);
+  }
+  if (removeNames.size) {
+    let files = state.files;
+    let maps = state.maps;
+    for (const name of removeNames) {
+      const next = removeStatementFile({ files, maps, name });
+      files = next.files;
+      maps = next.maps;
+      notice.push(`${name} held the same rows as another saved file, so it was dropped.`);
+    }
+    state.files = files;
+    state.maps = maps;
+    parseRows();
+  }
+  if (notice.length) await persist();
+  return notice;
+}
+
 async function boot() {
   applyPaletteToCss();
   const payload = await fetch("data/merchant_rules.json").then((r) => r.json());
@@ -1612,8 +1729,10 @@ async function boot() {
     state.sampleMode = reconciled.sampleMode;
     state.revision = memory.revision || 0;
     if (reconciled.changed || reconciled.sampleMode) await persist();
+    const repaired = await repairSavedDuplicates();
     const rows = parseRows();
     state.page = rows.length ? "By category" : "Statements";
+    state.uploadNotice = repaired;
   } else if (memory.status === "rejected") {
     await forgetMemory();
     state.memoryError = BAD_LOAD;

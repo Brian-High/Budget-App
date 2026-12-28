@@ -23,6 +23,12 @@ from combine_statements import (
     parse_money,
     write_combined,
 )
+from statement_dedupe import (
+    StatementFile,
+    dedupe_statement_files,
+    dominant_label,
+    rows_signature,
+)
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_MAPPINGS_PATH = ROOT / "data" / "import_mappings.json"
@@ -955,6 +961,10 @@ class FileImportReport:
     manual: bool = False
     columns_used: str = ""
     mapping: FileMapping | None = None
+    duplicate_rows: int = 0
+    duplicate_of: str = ""
+    redundant: bool = False
+    rows_signature: str = ""
 
 
 @dataclass
@@ -1035,7 +1045,7 @@ def import_statement_files(
     overrides = overrides or {}
     reports: list[FileImportReport] = []
     auto_parsed: list[tuple[str, list[Transaction], FileMapping, list[str], str]] = []
-    manual_rows: list[Transaction] = []
+    manual_files: list[tuple[str, list[Transaction], FileMapping]] = []
 
     for name, data in files:
         try:
@@ -1082,20 +1092,7 @@ def import_statement_files(
             )
             account = (override.card or "").strip() or "Account"
             parsed = [replace(row, card=account) for row in parsed]
-            manual_rows.extend(parsed)
-            reports.append(
-                FileImportReport(
-                    name=name,
-                    status="recognized",
-                    accounts=[account],
-                    rows_kept=len(parsed),
-                    headers=headers,
-                    message="",
-                    manual=True,
-                    columns_used=describe_columns(override),
-                    mapping=override,
-                )
-            )
+            manual_files.append((name, parsed, override))
             continue
 
         guess = _guess_mapping(headers, name, text)
@@ -1141,7 +1138,8 @@ def import_statement_files(
             if last4 and last4 not in last4_names:
                 last4_names[last4] = named
 
-    labeled_by_file: dict[str, list[Transaction]] = {}
+    parsed_files: list[StatementFile] = []
+    report_by_file: dict[str, FileImportReport] = {}
     for filename, parsed, guess, file_headers, file_text in auto_parsed:
         labeled = _label_rows(
             parsed,
@@ -1150,29 +1148,68 @@ def import_statement_files(
             headers=file_headers,
             text=file_text,
         )
-        labeled_by_file[filename] = labeled
-        reports.append(
-            FileImportReport(
+        parsed_files.append(
+            StatementFile(
                 name=filename,
-                status="recognized",
-                accounts=sorted({row.card for row in labeled}),
-                rows_kept=len(labeled),
-                headers=file_headers,
-                columns_used=describe_columns(guess),
-                mapping=guess,
+                rows=labeled,
+                label=account_name_for_file(filename, file_headers, file_text)
+                or dominant_label(labeled)
+                or "Account",
+                explicit=False,
             )
         )
+        report_by_file[filename] = FileImportReport(
+            name=filename,
+            status="recognized",
+            accounts=sorted({row.card for row in labeled}),
+            rows_kept=len(labeled),
+            headers=file_headers,
+            columns_used=describe_columns(guess),
+            mapping=guess,
+        )
+    for filename, parsed, override in manual_files:
+        parsed_files.append(
+            StatementFile(
+                name=filename,
+                rows=parsed,
+                label=(override.card or "").strip() or "Account",
+                explicit=True,
+            )
+        )
+        report_by_file[filename] = FileImportReport(
+            name=filename,
+            status="recognized",
+            accounts=[(override.card or "").strip() or "Account"],
+            rows_kept=len(parsed),
+            headers=[],
+            manual=True,
+            columns_used=describe_columns(override),
+            mapping=override,
+        )
+
+    for file in parsed_files:
+        if not file.label:
+            file.label = dominant_label(file.rows) or "Account"
+
+    deduped = dedupe_statement_files(parsed_files)
+    info_by_file = {info.name: info for info in deduped.files}
+    for filename, report in report_by_file.items():
+        info = info_by_file.get(filename)
+        if info is None:
+            continue
+        report.accounts = info.accounts or report.accounts
+        report.rows_kept = info.kept
+        report.duplicate_rows = info.skipped
+        report.duplicate_of = info.duplicate_of
+        report.redundant = info.redundant
+        report.rows_signature = rows_signature(next(f.rows for f in parsed_files if f.name == filename))
+        reports.append(report)
 
     # Reports were appended as each file was read, then guessed files at the end.
     order = {file_name: index for index, (file_name, _data) in enumerate(files)}
     reports.sort(key=lambda report: order.get(report.name, len(order)))
 
-    all_rows: list[Transaction] = []
-    for parsed in labeled_by_file.values():
-        all_rows.extend(parsed)
-    all_rows.extend(manual_rows)
-    before = len(all_rows)
-    deduped = dedupe_transactions(all_rows)
+    before = sum(len(file.rows) for file in parsed_files)
     stats = {
         "files": len(files),
         "recognized": sum(1 for report in reports if report.status == "recognized"),
@@ -1180,10 +1217,11 @@ def import_statement_files(
         "empty": sum(1 for report in reports if report.status == "empty"),
         "errors": sum(1 for report in reports if report.status == "error"),
         "rows_kept": before,
-        "duplicates_removed": before - len(deduped),
-        "final": len(deduped),
+        "duplicates_removed": before - len(deduped.transactions),
+        "redundant_files": sum(1 for info in deduped.files if info.redundant),
+        "final": len(deduped.transactions),
     }
-    return ImportResult(transactions=deduped, reports=reports, stats=stats)
+    return ImportResult(transactions=deduped.transactions, reports=reports, stats=stats)
 
 
 def _row_to_transaction(

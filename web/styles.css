@@ -875,3 +875,14 @@ button.sa-year { color: var(--accent); }
   .filters-panel { display: none !important; }
   .filters-backdrop { display: none !important; }
 }
+.upload-notice ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+.upload-notice li { margin: 0.15rem 0; }
+.dup-note {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  background: rgba(231, 236, 243, 0.08);
+  color: var(--label);
+  font-size: 0.78rem;
+}
+.statement-card .dup-note { margin: 0.35rem 0 0; }
