@@ -56,13 +56,25 @@ function monthChartHtml(model) {
  * The label is parked on the right, where the tallest bars are least likely to
  * be, and the whole line is a text alternative for the value.
  */
+/**
+ * Where the average line sits on the bars' own scale, as a percentage of the
+ * bar track. A bar of height h% rises h% of the track above the track's bottom
+ * edge, so the line must use exactly that scale — not the chart container's,
+ * which also contains the month-label row.
+ */
+export function averageLinePct(model) {
+  const avg = model?.average;
+  if (!avg || !avg.count) return null;
+  const peak = (model.months || []).reduce((max, bar) => Math.max(max, Number(bar.total) || 0), 0);
+  if (peak <= 0) return null;
+  const scale = peak / BAR_HEADROOM;
+  return Math.min(100, Math.max(0, (avg.average / scale) * 100));
+}
+
 function averageLineHtml(model) {
   const avg = model.average;
-  if (!avg || !avg.count) return "";
-  const peak = model.months.reduce((max, bar) => Math.max(max, bar.total), 0);
-  if (peak <= 0) return "";
-  // Bars are drawn against peak / BAR_HEADROOM, so the line uses the same scale.
-  const pct = Math.min(100, Math.max(0, (avg.average / (peak / BAR_HEADROOM)) * 100));
+  const pct = averageLinePct(model);
+  if (pct == null) return "";
   const excluded = avg.excluded.length
     ? `, excluding the partial ${avg.excluded.map(shortMonth).join(", ")}`
     : "";
