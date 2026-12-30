@@ -1026,7 +1026,11 @@ button.sa-year { color: var(--accent); }
   flex-direction: column;
   border: 1px solid var(--line);
   border-radius: 12px;
-  overflow: hidden;
+  /* The list scrolls on its own so Done and "Not spending" stay in reach
+     without scrolling the whole sheet. */
+  max-height: 11rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .cat-opt {
   display: flex;

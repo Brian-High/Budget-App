@@ -1158,10 +1158,7 @@ function hiddenEntries() {
       detail: `Every charge from this merchant${count ? ` · ${count} in your files` : ""}`,
     });
   }
-  const categories = Object.entries(state.decisions.merchant || {})
-    .filter(([, value]) => value.hidden)
-    .map(([key, value]) => ({ label: merchantName(key), detail: "hidden", key }));
-  return { entries: charges, hiddenCategories: categories };
+  return { entries: charges, hiddenCategories: [] };
 }
 
 function hiddenCount() {
@@ -1852,7 +1849,11 @@ function mountOverlays(rows) {
     !state.paymentsDismissed && !state.sheet && !state.hiddenOpen && !state.changesOpen
       ? paymentsPromptHtml({ entries: unhandledPayments(rows, state.decisions) })
       : "";
-  host.innerHTML = `${payments}${sheetHtml()}${toastHtml(state.toast)}`;
+  // A toast belongs to the page, not to a sheet: showing it over an open sheet
+  // would cover the sheet's own buttons.
+  const sheetOpen = Boolean(state.sheet || state.hiddenOpen || state.changesOpen);
+  const toast = sheetOpen ? "" : toastHtml(state.toast);
+  host.innerHTML = `${payments}${sheetHtml()}${toast}`;
   bindOverlays(rows);
 }
 
