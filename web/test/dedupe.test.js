@@ -180,6 +180,91 @@ test("card numbers let a generic file join the account it belongs to", () => {
   assert.equal(result.transactions.length, QUICKSILVER_MARCH.length + 1);
 });
 
+test("an identical charge on two different cards is two charges", () => {
+  // Both cards were used at the same shop on the same day for the same amount.
+  // Nothing about the two rows differs except the card, and they must not
+  // cancel each other out.
+  const quicksilver = capitalOneCsv([
+    { date: "2026-03-04", description: "COFFEE SHOP", amount: "5.00", last4: "4412" },
+  ]);
+  const journey = capitalOneCsv([
+    { date: "2026-03-04", description: "COFFEE SHOP", amount: "5.00", last4: "8890" },
+  ]);
+  const result = importStatementFiles([
+    ["Quicksilver.csv", quicksilver],
+    ["Journey.csv", journey],
+  ]);
+  assert.equal(result.transactions.length, 2);
+  assert.equal(result.stats.duplicates_removed, 0);
+  assert.deepEqual(
+    result.transactions.map((row) => row.card_last4).sort(),
+    ["4412", "8890"],
+  );
+});
+
+test("an identical charge on two cards stays two without card numbers", () => {
+  // The same case with no card column at all, where only the card name tells
+  // the two accounts apart.
+  const header = "Date,Description,Amount,Category";
+  const line = "03/04/2026,COFFEE SHOP,5.00,Dining";
+  const result = importStatementFiles([
+    ["Amex.csv", [header, line, ""].join("\n")],
+    ["Journey.csv", [header, line, ""].join("\n")],
+  ]);
+  assert.equal(result.transactions.length, 2);
+  assert.deepEqual(
+    [...new Set(result.transactions.map((row) => row.card))].sort(),
+    ["Amex", "Journey"],
+  );
+});
+
+test("one statement saved twice still dedupes when neither file has a card column", () => {
+  // PR #9's intent: the same export under two names counts once. Here neither
+  // file carries a card number, so whole-file overlap has to decide.
+  const header = "Date,Description,Amount,Category";
+  const body = QUICKSILVER_MARCH.map(
+    (row) => `${row.date},${row.description},${row.amount},${row.category}`,
+  );
+  const result = importStatementFiles([
+    ["statement.csv", [header, ...body, ""].join("\n")],
+    ["statement (1).csv", [header, ...body, ""].join("\n")],
+  ]);
+  assert.equal(result.transactions.length, QUICKSILVER_MARCH.length);
+  assert.equal(result.stats.duplicates_removed, QUICKSILVER_MARCH.length);
+});
+
+test("a generic and a card-named export of one card still dedupe without numbers", () => {
+  // The case PR #9 was written for: "Capital One" says nothing about which
+  // card, so it must still merge with the Quicksilver export.
+  const rows = QUICKSILVER_MARCH.map((row) => ({ ...row, last4: "" }));
+  const generic = rows.map((row) => ({ ...row, card: "Capital One" }));
+  const named = rows.map((row) => ({ ...row, card: "Quicksilver" }));
+  const result = dedupeStatementFiles([
+    { name: "download.csv", rows: generic, label: "Capital One" },
+    { name: "Quicksilver.csv", rows: named, label: "Quicksilver" },
+  ]);
+  assert.equal(result.transactions.length, rows.length);
+  assert.deepEqual([...new Set(result.transactions.map((row) => row.card))], ["Quicksilver"]);
+});
+
+test("one charge shared by two different cards is not enough to merge them", () => {
+  // A coincidental match must not make two accounts one, however identical.
+  const left = capitalOneCsv([
+    { date: "2026-03-04", description: "COFFEE SHOP", amount: "5.00", last4: "4412" },
+    { date: "2026-03-05", description: "GROCERY MART", amount: "31.10", last4: "4412" },
+  ]);
+  const right = capitalOneCsv([
+    { date: "2026-03-04", description: "COFFEE SHOP", amount: "5.00", last4: "8890" },
+    { date: "2026-03-09", description: "BOOK SHOP", amount: "18.40", last4: "8890" },
+  ]);
+  const result = importStatementFiles([
+    ["Quicksilver.csv", left],
+    ["Journey.csv", right],
+  ]);
+  assert.equal(result.transactions.length, 4);
+  assert.equal(result.stats.duplicates_removed, 0);
+});
+
 test("identical bytes are not stored twice under a second name", () => {
   const text = capitalOneCsv(QUICKSILVER_MARCH);
   const saved = [{ name: "Quicksilver.csv", data: bytes(text) }];
