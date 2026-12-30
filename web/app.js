@@ -1685,6 +1685,7 @@ function renderApp() {
           <button class="secondary compact" id="add-statements-btn" type="button" aria-expanded="${state.addOpen ? "true" : "false"}"><span class="label-full">Add statements</span><span class="label-short">Add</span></button>
         </div>
       </div>
+      ${paymentsPromptFor(rows)}
       ${decisionChipsHtml()}
       <div class="add-drawer ${state.addOpen ? "" : "hidden"}" id="add-drawer">
         ${uploadControls("add-more")}
@@ -1792,8 +1793,16 @@ function renderApp() {
 
 /* ---------- overlays: sheet, lists, toast, payments ---------- */
 
-/** The two counters under the heading: what is hidden, and what was changed. */
-function decisionChipsHtml() {
+/** Payments that look like card payments, offered rather than dropped.
+ *
+ * Kept near the top of the page, where a first-time visitor will see it, and
+ * never while a sheet is open. */
+function paymentsPromptFor(rows) {
+  if (state.paymentsDismissed || state.sheet || state.hiddenOpen || state.changesOpen) return "";
+  return paymentsPromptHtml({ entries: unhandledPayments(rows, state.decisions) });
+}
+
+/** The two counters under the heading: what is hidden, and what was changed. */function decisionChipsHtml() {
   const hidden = hiddenCount();
   const changed = countDecisions(state.decisions);
   if (!hidden && !changed) {
@@ -1845,15 +1854,11 @@ function sheetHtml() {
 function mountOverlays(rows) {
   const host = document.getElementById("overlay-root");
   if (!host) return;
-  const payments =
-    !state.paymentsDismissed && !state.sheet && !state.hiddenOpen && !state.changesOpen
-      ? paymentsPromptHtml({ entries: unhandledPayments(rows, state.decisions) })
-      : "";
   // A toast belongs to the page, not to a sheet: showing it over an open sheet
   // would cover the sheet's own buttons.
   const sheetOpen = Boolean(state.sheet || state.hiddenOpen || state.changesOpen);
   const toast = sheetOpen ? "" : toastHtml(state.toast);
-  host.innerHTML = `${payments}${sheetHtml()}${toast}`;
+  host.innerHTML = `${sheetHtml()}${toast}`;
   bindOverlays(rows);
 }
 
@@ -1974,19 +1979,23 @@ function bindOverlays(rows) {
     restoreInput.onchange = () => loadDecisionsFile(restoreInput.files?.[0]);
   }
 
-  // Payments prompt
-  const hide = host.querySelector("[data-pay-hide]");
-  if (hide) {
-    hide.onclick = () => {
-      const picks = [...host.querySelectorAll("[data-pay-pick]:checked")].map(
-        (box) => box.dataset.payPick,
-      );
-      if (picks.length) hidePayments(picks);
-      else dismissPayments();
-    };
+  // Payments prompt. It lives in the page head, not the overlay root, so it is
+  // looked up on the document.
+  const prompt = document.querySelector(".pay-prompt");
+  if (prompt) {
+    const hide = prompt.querySelector("[data-pay-hide]");
+    if (hide) {
+      hide.onclick = () => {
+        const picks = [...prompt.querySelectorAll("[data-pay-pick]:checked")].map(
+          (box) => box.dataset.payPick,
+        );
+        if (picks.length) hidePayments(picks);
+        else dismissPayments();
+      };
+    }
+    const dismiss = prompt.querySelector("[data-pay-dismiss]");
+    if (dismiss) dismiss.onclick = () => dismissPayments();
   }
-  const dismiss = host.querySelector("[data-pay-dismiss]");
-  if (dismiss) dismiss.onclick = () => dismissPayments();
 }
 
 
