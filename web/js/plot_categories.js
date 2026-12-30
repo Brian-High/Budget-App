@@ -7,6 +7,24 @@ import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
 
 export const CORE_CATEGORIES = ["Gas", "Groceries", "Restaurant"];
 
+/**
+ * A category that always exists, for the one-off purchase — a flight, a couch.
+ *
+ * It is ordinary spending: it counts in the totals and shows in the category
+ * charts like anything else. It is only kept out of the *typical month* — the
+ * average line and the Averages tab — because one big purchase would otherwise
+ * make every month look expensive. Distinct from "not spending", which takes a
+ * charge out of the totals altogether.
+ */
+export const ONE_OFFS = "One-offs";
+
+/** Categories that exist whether or not any charge uses them yet. */
+export const ALWAYS_PRESENT_CATEGORIES = [ONE_OFFS];
+
+export function isOneOffs(category) {
+  return String(category ?? "") === ONE_OFFS;
+}
+
 export const CATEGORY_EXACT = {
   Dining: "Restaurant",
   Merchandise: "Merchandise",
@@ -181,7 +199,13 @@ export function loadTransactions({
     const rawCat = String(row.category || "").trim();
     const description = row.description || "";
     let category;
-    if (useMerchantRules && normalize) {
+    // A category the visitor wrote into the statement — or into the export that
+    // carries their edits — is already an answer. The merchant patterns are a
+    // guess for the rows that have none, so they must not overwrite it.
+    const stated = rawCat && isOneOffs(rawCat);
+    if (stated) {
+      category = normalize ? ONE_OFFS : rawCat;
+    } else if (useMerchantRules && normalize) {
       category = refineCategory(description, rawCat, {
         normalizeBank: normalizeCategory,
         useRules: true,

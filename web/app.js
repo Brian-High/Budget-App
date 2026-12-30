@@ -23,6 +23,7 @@ import {
 import { loadRules, setRules } from "./js/merchant_rules.js";
 import {
   CORE_CATEGORIES,
+  ONE_OFFS,
   aggregate,
   categoriesRolledIntoOther,
   dropEdgePartialMonths as dropEdgeCats,
@@ -1087,6 +1088,9 @@ function analyzerTxList(rows, heading, listId, extra = {}) {
 /* ---------- decisions ---------- */
 
 const KNOWN_SHEET_CATEGORIES = [
+  // Near the top, because the one-off purchase is the case a visitor reaches
+  // for most: a flight, a couch, a wedding gift.
+  "One-offs",
   "Groceries",
   "Restaurant",
   "Gas",
@@ -1466,7 +1470,9 @@ function categoryPage(rows, filters) {
     return { html: `<div class="warn">${escapeHtml(err.message)}</div>` };
   }
   if (!loaded.length) return { html: `<div class="warn">No transactions match these filters.</div>` };
-  const always = normalize ? CORE_CATEGORIES : [];
+  // One-offs exists whether or not any charge uses it, so it is always offered
+  // and always has its own series.
+  const always = normalize ? [...CORE_CATEGORIES, ONE_OFFS] : [];
   const [categories, totals, months, monthly] = aggregate(loaded, { always });
   const nCats = Math.max(categories.length, 1);
   if (state.catTopN > nCats) state.catTopN = nCats;
@@ -1530,7 +1536,9 @@ function averagesPage(rows, filters) {
     return { html: `<div class="warn">${escapeHtml(err.message)}</div>` };
   }
   if (!loaded.length) return { html: `<div class="warn">No transactions match these filters.</div>` };
-  const always = normalize ? CORE_CATEGORIES : [];
+  // One-offs exists whether or not any charge uses it, so it is always offered
+  // and always has its own series.
+  const always = normalize ? [...CORE_CATEGORIES, ONE_OFFS] : [];
   const [categories, totals, months, monthly] = aggregate(loaded, { always });
   const nMonths = months.length;
   const averages = Object.fromEntries(categories.map((c) => [c, (totals[c] || 0) / nMonths]));

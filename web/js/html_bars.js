@@ -34,6 +34,9 @@ export function horizontalBarsHtml({
         .map((bar) => {
           const open = expanded === bar.category;
           const width = Math.max(0, (Number(bar.amount) / maxAmount) * 100);
+          // A bar may carry its own unit: One-offs has no monthly average, so
+          // it shows the period total and says so.
+          const barSuffix = bar.suffix != null ? bar.suffix : suffix;
           return `
             <div class="hbar-block${open ? " open" : ""}" role="listitem">
               <button
@@ -43,10 +46,10 @@ export function horizontalBarsHtml({
                 aria-expanded="${open ? "true" : "false"}"
                 aria-controls="hbar-expand-${escapeHtml(bar.category)}"
               >
-                <span class="hbar-amount">${escapeHtml(amountTick(bar.amount, { suffix }))}</span>
+                <span class="hbar-amount">${escapeHtml(amountTick(bar.amount, { suffix: barSuffix }))}</span>
                 <span class="hbar-track">
                   <span class="hbar-fill" style="width:${width.toFixed(2)}%;background:${escapeHtml(bar.color)}"></span>
-                  <span class="hbar-name" data-amount="${Number(bar.amount)}" data-max="${maxAmount}">${escapeHtml(bar.category)}</span>
+                  <span class="hbar-name" data-amount="${Number(bar.amount)}" data-max="${maxAmount}">${escapeHtml(bar.label || bar.category)}</span>
                 </span>
                 <span class="hbar-chevron" aria-hidden="true">${open ? "▾" : "▸"}</span>
               </button>

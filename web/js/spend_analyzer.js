@@ -6,6 +6,7 @@
  */
 
 import { sortBarsDescending } from "./bar_order.js";
+import { isOneOffs } from "./plot_categories.js";
 
 export const ANALYZER_MAX_ROWS = 6;
 export const ANALYZER_TABS = ["category", "merchant"];
@@ -115,10 +116,21 @@ export function monthTotals(rows) {
     const month = monthOf(row);
     if (!month) continue;
     const amount = Number(row.amount) || 0;
-    const entry = byMonth.get(month) || { month, total: 0, count: 0, credits: 0 };
+    const entry = byMonth.get(month) || {
+      month,
+      total: 0,
+      count: 0,
+      credits: 0,
+      oneOffs: 0,
+      typical: 0,
+    };
     entry.total += amount;
     entry.count += 1;
     if (amount < 0) entry.credits += 1;
+    // A one-off purchase still counts in the month; it is only kept out of the
+    // typical-month figure the average line and the Averages tab quote.
+    if (isOneOffs(row.category)) entry.oneOffs += amount;
+    else entry.typical += amount;
     byMonth.set(month, entry);
   }
   return byMonth;
@@ -227,7 +239,7 @@ export function buildSpendAnalyzerModel({
   const peak = months.reduce((max, key) => Math.max(max, byMonth.get(key)?.total || 0), 0);
   const scale = peak > 0 ? peak / BAR_HEADROOM : 0;
   const monthBars = months.map((key) => {
-    const entry = byMonth.get(key) || { total: 0, count: 0, credits: 0 };
+    const entry = byMonth.get(key) || { total: 0, count: 0, credits: 0, oneOffs: 0, typical: 0 };
     return {
       month: key,
       label: monthName(key),
@@ -235,6 +247,8 @@ export function buildSpendAnalyzerModel({
       total: entry.total,
       count: entry.count,
       credits: entry.credits || 0,
+      oneOffs: entry.oneOffs || 0,
+      typical: entry.typical || 0,
       heightPct: scale > 0 ? Math.max(2, (entry.total / scale) * 100) : 0,
       selected: key === selected,
     };
@@ -257,7 +271,11 @@ export function buildSpendAnalyzerModel({
   });
   const visible = all ? breakdown : breakdown.slice(0, Math.max(1, Number(maxRows) || ANALYZER_MAX_ROWS));
 
-  const average = averageMonthlySpend(monthBars, { today });
+  // The average is a typical month, so it is built from each month's total
+  // without its one-off purchases. The bars keep the full total.
+  const typicalBars = monthBars.map((bar) => ({ month: bar.month, total: bar.typical }));
+  const average = averageMonthlySpend(typicalBars, { today });
+  const oneOffsTotal = monthBars.reduce((sum, bar) => sum + bar.oneOffs, 0);
 
   return {
     tab: activeTab,
@@ -275,5 +293,7 @@ export function buildSpendAnalyzerModel({
     hiddenCount: breakdown.length - visible.length,
     all,
     average,
+    oneOffsTotal,
+    hasOneOffs: monthBars.some((bar) => bar.oneOffs !== 0),
   };
 }
