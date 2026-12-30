@@ -938,7 +938,6 @@ function titleCaseHeader(key) {
   const labels = {
     category: "Category",
     total: "Total",
-    on_chart: "On chart",
     avg_per_month: "Avg / month",
     period_total: "Period total",
     card: "Card",
