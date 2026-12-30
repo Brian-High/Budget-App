@@ -28,7 +28,9 @@ export function matchingSpendRows(rows, { cards = null, dateRange = null } = {})
     const card = String(row.card || "").trim();
     if (!card) return false;
     if (cards && (!cards.size || !cards.has(card))) return false;
-    if (Number(row.amount) <= 0) return false;
+    // Credits count here: a refund is part of the month it landed in, and
+    // leaving it out would make this count disagree with the totals beside it.
+    if (Number(row.amount) === 0) return false;
     if (dateRange && !dateRange.containsIso(row.transaction_date)) return false;
     return true;
   });

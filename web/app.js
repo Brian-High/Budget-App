@@ -39,7 +39,35 @@ import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
 import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
 import { applyPaletteToCss } from "./js/palette.js";
 import { TX_PAGE_SIZE, transactionListHtml } from "./js/tx_list.js";
-import { accountLabelScore } from "./js/dedupe.js";
+import { accountLabelScore, assignTransactionIds } from "./js/dedupe.js";
+import {
+  countDecisions,
+  decisionFor,
+  emptyDecisions,
+  exportDecisions,
+  importDecisions,
+  listDecisions,
+  merchantKey,
+  merchantName,
+  normalizeDecisions,
+  orphanedTransactions,
+  relinkDecision,
+  removeDecision,
+  setCategoryRename,
+  setMerchantDecision,
+  setTransactionDecision,
+  DECISION_VERSION,
+} from "./js/decisions.js";
+import { loadDecisions, saveDecisions, forgetDecisions } from "./js/decisions_store.js";
+import {
+  changesListHtml,
+  editSheetHtml,
+  hiddenListHtml,
+  paymentsPromptHtml,
+  sheetCategories,
+  toastHtml,
+} from "./js/decisions_view.js";
+import { paymentCandidates, unhandledPayments } from "./js/payments.js";
 import {
   BAD_LOAD,
   BAD_SAVE,
@@ -129,6 +157,15 @@ const state = {
   analyzerYear: null,
   parsedRows: [],
   ytdRange: null,
+  decisions: emptyDecisions(),
+  decisionsError: "",
+  sheet: null,
+  sheetDraft: null,
+  toast: "",
+  undo: null,
+  hiddenOpen: false,
+  changesOpen: false,
+  paymentsDismissed: false,
 };
 
 const app = document.getElementById("app");
@@ -186,7 +223,9 @@ function parseRows() {
   const files = state.files.map((item) => [item.name, decodeCsvBytes(item.data)]);
   const result = importStatementFiles(files, state.maps);
   state.importResult = result;
-  return result.transactions;
+  // Number the charges once, after dedupe, so a decision saved on one visit is
+  // found again on the next.
+  return assignTransactionIds(result.transactions);
 }
 
 function currentRange() {
@@ -1041,7 +1080,242 @@ function analyzerTxList(rows, heading, listId, extra = {}) {
     heading,
     listId,
     actionsHtml: extra.actionsHtml || "",
+    editable: true,
   });
+}
+
+/* ---------- decisions ---------- */
+
+const KNOWN_SHEET_CATEGORIES = [
+  "Groceries",
+  "Restaurant",
+  "Gas",
+  "Merchandise",
+  "Amazon",
+  "Home improvement",
+  "Outdoor",
+  "Entertainment",
+  "Travel",
+  "Auto",
+  "Subscriptions",
+  "Services",
+  "Health",
+  "Insurance",
+  "Education",
+  "Fees & interest",
+  "Other",
+  "No category",
+];
+
+/** Every category the sheet offers: the built-in list plus what the data uses. */
+function categoriesForSheet(current, extra = []) {
+  const fromData = [...new Set([...state.parsedRows.map((row) => row.category), ...extra])]
+    .map((name) => String(name || "").trim())
+    .filter(Boolean);
+  return sheetCategories([...KNOWN_SHEET_CATEGORIES, ...fromData], state.decisions, current);
+}
+
+function rowById(txId) {
+  return state.parsedRows.find((row) => row.tx_id === txId) || null;
+}
+
+/** Persist, then re-render. Every decision goes through here. */
+async function commitDecisions(next, message, undo = null) {
+  state.decisions = normalizeDecisions(next).decisions;
+  state.toast = message || "";
+  state.undo = undo;
+  const saved = await saveDecisions(state.decisions);
+  state.decisionsError = saved.status === "error" ? saved.message || "" : "";
+  render();
+}
+
+/** The charge list behind the "N not spending" counter. */
+function hiddenEntries() {
+  const rows = state.parsedRows;
+  const byId = new Map(rows.map((row) => [row.tx_id, row]));
+  const charges = [];
+  for (const [id, value] of Object.entries(state.decisions.tx || {})) {
+    if (!value.hidden) continue;
+    const row = byId.get(id);
+    charges.push({
+      kind: "charge",
+      decisionKind: "tx",
+      key: id,
+      label: row ? `${row.description}` : value.snapshot?.description || "A charge no longer in your files",
+      detail: row
+        ? `${formatTxDate(row.transaction_date)} · ${row.card} · ${moneyExact(row.amount)}`
+        : `${value.snapshot?.date || ""} · ${value.snapshot?.amount ? `$${value.snapshot.amount}` : ""}`,
+    });
+  }
+  for (const [key, value] of Object.entries(state.decisions.merchant || {})) {
+    if (!value.hidden) continue;
+    const count = rows.filter((row) => merchantKey(row.description) === key).length;
+    charges.push({
+      kind: "merchant",
+      decisionKind: "merchant",
+      key,
+      label: merchantName(key),
+      detail: `Every charge from this merchant${count ? ` · ${count} in your files` : ""}`,
+    });
+  }
+  const categories = Object.entries(state.decisions.merchant || {})
+    .filter(([, value]) => value.hidden)
+    .map(([key, value]) => ({ label: merchantName(key), detail: "hidden", key }));
+  return { entries: charges, hiddenCategories: categories };
+}
+
+function hiddenCount() {
+  const rows = state.parsedRows;
+  let count = 0;
+  for (const [id, value] of Object.entries(state.decisions.tx || {})) {
+    if (value.hidden && rows.some((row) => row.tx_id === id)) count += 1;
+  }
+  for (const [key, value] of Object.entries(state.decisions.merchant || {})) {
+    if (!value.hidden) continue;
+    count += rows.filter(
+      (row) => merchantKey(row.description) === key && !state.decisions.tx[row.tx_id]?.hidden,
+    ).length;
+  }
+  return count;
+}
+
+/** How many charges a merchant-wide line would cover, for the sheet's caption. */
+function merchantRowCount(description) {
+  const key = merchantKey(description);
+  return state.parsedRows.filter((row) => merchantKey(row.description) === key).length;
+}
+
+function openSheet(txId) {
+  const row = rowById(txId);
+  if (!row) return;
+  const decision = decisionFor(state.decisions, row);
+  state.sheet = txId;
+  state.sheetDraft = {
+    picked: decision.category || "",
+    hidden: decision.hidden,
+    note: decision.note || "",
+    scopeToMerchant: decision.fromMerchant,
+    newCategory: "",
+  };
+  render();
+}
+
+function closeSheet() {
+  state.sheet = null;
+  state.sheetDraft = null;
+  state.hiddenOpen = false;
+  state.changesOpen = false;
+  render();
+}
+
+/** Apply the sheet's draft. */
+async function applySheet() {
+  const row = rowById(state.sheet);
+  const draft = state.sheetDraft;
+  if (!row || !draft) return;
+  const picked = draft.picked === "No category" ? "" : draft.picked;
+  const before = state.decisions;
+  let next = state.decisions;
+
+  if (draft.scopeToMerchant) {
+    next = setMerchantDecision(next, row.description, { category: picked, hidden: draft.hidden });
+    // A merchant-wide answer replaces any one-off that would shadow it.
+    if (next.tx?.[row.tx_id]) {
+      next = setTransactionDecision(next, row, {
+        category: next.tx[row.tx_id].category,
+        hidden: next.tx[row.tx_id].hidden,
+      });
+    }
+  } else {
+    next = setTransactionDecision(next, row, { category: picked, hidden: draft.hidden });
+  }
+  next = setTransactionDecision(next, row, { note: draft.note });
+
+  const scope = draft.scopeToMerchant ? `every charge from ${merchantName(row.description)}` : "1 charge";
+  const what = draft.hidden
+    ? `Hid ${row.description} from totals`
+    : picked
+      ? `Set ${scope} to ${picked}`
+      : draft.note
+        ? "Saved a note"
+        : `Updated ${row.description}`;
+  state.sheet = null;
+  state.sheetDraft = null;
+  await commitDecisions(next, what, before);
+}
+
+async function toggleHidden(row) {
+  const before = state.decisions;
+  const decision = decisionFor(state.decisions, row);
+  const next = setTransactionDecision(state.decisions, row, { hidden: !decision.hidden });
+  await commitDecisions(
+    next,
+    decision.hidden ? `Counted ${row.description} again` : `Hid ${row.description} from totals`,
+    before,
+  );
+}
+
+async function restoreDecision(kind, key) {
+  const before = state.decisions;
+  await commitDecisions(removeDecision(state.decisions, kind, key), "Counted again", before);
+}
+
+async function renameCategoryTo(from, to) {
+  const before = state.decisions;
+  const next = setCategoryRename(state.decisions, from, to);
+  await commitDecisions(next, to ? `${from} is now called ${to}` : `${from} is back to its own name`, before);
+}
+
+async function hidePayments(keys) {
+  const before = state.decisions;
+  let next = state.decisions;
+  const candidates = paymentCandidates(state.parsedRows);
+  for (const entry of candidates) {
+    if (!keys.includes(entry.key)) continue;
+    next = setMerchantDecision(next, entry.description, { hidden: true });
+  }
+  state.paymentsDismissed = true;
+  await commitDecisions(next, "Payments kept out of your totals", before);
+}
+
+function dismissPayments() {
+  // Remember the answer for this visit so the offer does not reappear on every
+  // re-render. It is not a decision, so nothing is written to storage.
+  state.paymentsDismissed = true;
+  render();
+}
+
+function downloadDecisions() {
+  const payload = exportDecisions(state.decisions);
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "budget-changes.json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function loadDecisionsFile(file) {
+  if (!file) return;
+  const text = await file.text();
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    state.decisionsError = "That file isn't a changes file. Pick the budget-changes.json you downloaded.";
+    render();
+    return;
+  }
+  const result = importDecisions(parsed);
+  if (!result.ok) {
+    state.decisionsError = "That file isn't a changes file. Pick the budget-changes.json you downloaded.";
+    render();
+    return;
+  }
+  await commitDecisions(result.decisions, "Changes loaded");
 }
 
 /**
@@ -1188,6 +1462,7 @@ function categoryPage(rows, filters) {
       useMerchantRules: useRules,
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
+      decisions: state.decisions,
     });
     if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
@@ -1203,6 +1478,7 @@ function categoryPage(rows, filters) {
   const model = buildCategoryChartModel(categories, totals, months, monthly, {
     topN: state.catTopN,
     always,
+    decisions: state.decisions,
   });
   const analyzer = analyzerSection(loaded, filters, remainder);
 
@@ -1250,6 +1526,7 @@ function averagesPage(rows, filters) {
       useMerchantRules: useRules,
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
+      decisions: state.decisions,
     });
     if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
@@ -1273,6 +1550,7 @@ function averagesPage(rows, filters) {
     topN: state.avgTopN,
     always,
     today: isoToday(),
+    decisions: state.decisions,
   });
   const html = `
     <div id="charts-root" class="charts-root"></div>
@@ -1309,6 +1587,7 @@ function cardPage(rows, filters) {
       cards: filters.cardSet,
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
+      decisions: state.decisions,
     });
     if (trimsEdgeMonths(filters)) {
       [months, data] = dropEdgeCards(months, data, { rows, cards: filters.cardSet });
@@ -1323,7 +1602,11 @@ function cardPage(rows, filters) {
     const barmode = effectiveCardBarMode();
     const model = buildCardChartModel(months, cardNames, data, { window: win, barmode });
     const cardRows = keepMonths(
-      cardSpendTransactions(rows, { cards: filters.cardSet, dateRange: filters.dateRange }),
+      cardSpendTransactions(rows, {
+        cards: filters.cardSet,
+        dateRange: filters.dateRange,
+        decisions: state.decisions,
+      }),
       months,
     );
     const html = `
@@ -1405,6 +1688,7 @@ function renderApp() {
           <button class="secondary compact" id="add-statements-btn" type="button" aria-expanded="${state.addOpen ? "true" : "false"}"><span class="label-full">Add statements</span><span class="label-short">Add</span></button>
         </div>
       </div>
+      ${decisionChipsHtml()}
       <div class="add-drawer ${state.addOpen ? "" : "hidden"}" id="add-drawer">
         ${uploadControls("add-more")}
       </div>
@@ -1415,7 +1699,7 @@ function renderApp() {
     main += page.html;
   }
 
-  app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml()}<main class="main">${main}</main></div>`;
+  app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml()}<main class="main">${main}</main></div><div id="overlay-root"></div>`;
   bindSidebar(rows);
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
@@ -1478,6 +1762,22 @@ function renderApp() {
       state.addOpen = false;
       render();
     });
+    const showHidden = document.getElementById("show-hidden");
+    if (showHidden) {
+      showHidden.onclick = () => {
+        state.hiddenOpen = true;
+        state.toast = "";
+        render();
+      };
+    }
+    const showChanges = document.getElementById("show-changes");
+    if (showChanges) {
+      showChanges.onclick = () => {
+        state.changesOpen = true;
+        state.toast = "";
+        render();
+      };
+    }
     const fix = document.getElementById("fix-files");
     if (fix) fix.onclick = () => { state.page = "Statements"; render(); };
     const advanced = document.querySelector("details.advanced");
@@ -1490,7 +1790,204 @@ function renderApp() {
     if (page?.charts) mountCharts(page.charts);
     else lastCharts = null;
   }
+  mountOverlays(rows);
 }
+
+/* ---------- overlays: sheet, lists, toast, payments ---------- */
+
+/** The two counters under the heading: what is hidden, and what was changed. */
+function decisionChipsHtml() {
+  const hidden = hiddenCount();
+  const changed = countDecisions(state.decisions);
+  if (!hidden && !changed) {
+    return `<p class="caption decide-hint">Tap <span class="kbd">⋯</span> on any charge to change its category, or to keep it out of your totals.</p>`;
+  }
+  return `
+    <div class="decide-chips">
+      ${
+        hidden
+          ? `<button type="button" class="chip" id="show-hidden"><b>${hidden}</b> not spending</button>`
+          : ""
+      }
+      <button type="button" class="chip" id="show-changes"><b>${changed}</b> ${changed === 1 ? "change" : "changes"}</button>
+      ${state.decisionsError ? `<span class="chip-warn">${escapeHtml(state.decisionsError)}</span>` : ""}
+    </div>`;
+}
+
+function sheetHtml() {
+  if (state.hiddenOpen) {
+    const { entries, hiddenCategories } = hiddenEntries();
+    return hiddenListHtml({ entries, hiddenCategories, decisions: state.decisions });
+  }
+  if (state.changesOpen) {
+    return changesListHtml({
+      rows: listDecisions(state.decisions),
+      categories: categoriesForSheet(""),
+      decisions: state.decisions,
+    });
+  }
+  if (state.sheet) {
+    const row = rowById(state.sheet);
+    if (!row) return "";
+    const decision = decisionFor(state.decisions, row);
+    const draft = state.sheetDraft || {};
+    return editSheetHtml({
+      row: { ...row, picked: draft.picked || "" },
+      categories: categoriesForSheet(decision.category),
+      decisions: state.decisions,
+      current: decision.category || row.category || "No category",
+      hidden: Boolean(draft.hidden),
+      note: draft.note,
+      merchantCount: merchantRowCount(row.description),
+      scopeToMerchant: Boolean(draft.scopeToMerchant),
+    });
+  }
+  return "";
+}
+
+function mountOverlays(rows) {
+  const host = document.getElementById("overlay-root");
+  if (!host) return;
+  const payments =
+    !state.paymentsDismissed && !state.sheet && !state.hiddenOpen && !state.changesOpen
+      ? paymentsPromptHtml({ entries: unhandledPayments(rows, state.decisions) })
+      : "";
+  host.innerHTML = `${payments}${sheetHtml()}${toastHtml(state.toast)}`;
+  bindOverlays(rows);
+}
+
+function bindOverlays(rows) {
+  const host = document.getElementById("overlay-root");
+  if (!host) return;
+
+  host.querySelectorAll("[data-sheet-close]").forEach((el) => {
+    el.onclick = () => closeSheet();
+  });
+  // The ⋯ buttons sit in the transaction lists, outside this overlay root.
+  document.querySelectorAll("[data-tx-edit]").forEach((el) => {
+    el.onclick = () => openSheet(el.dataset.txEdit);
+  });
+  host.querySelectorAll("[data-undo]").forEach((el) => {
+    el.onclick = async () => {
+      if (!state.undo) return;
+      const back = state.undo;
+      state.undo = null;
+      state.toast = "";
+      await commitDecisions(back, "Change undone");
+    };
+  });
+
+  // Edit sheet
+  host.querySelectorAll("[data-pick-category]").forEach((el) => {
+    el.onclick = () => {
+      if (!state.sheetDraft) return;
+      state.sheetDraft.picked = el.dataset.pickCategory;
+      render();
+    };
+  });
+  const scope = host.querySelector("[data-scope-merchant]");
+  if (scope) {
+    scope.onchange = () => {
+      if (!state.sheetDraft) return;
+      state.sheetDraft.scopeToMerchant = scope.checked;
+    };
+  }
+  const note = host.querySelector("[data-note-input]");
+  if (note) {
+    note.oninput = () => {
+      if (state.sheetDraft) state.sheetDraft.note = note.value;
+    };
+  }
+  const toggle = host.querySelector("[data-toggle-hidden]");
+  if (toggle) {
+    toggle.onclick = () => {
+      if (!state.sheetDraft) return;
+      state.sheetDraft.hidden = !state.sheetDraft.hidden;
+      render();
+    };
+  }
+  const done = host.querySelector("[data-sheet-done]");
+  if (done) done.onclick = () => applySheet();
+
+  // New / renamed categories
+  host.querySelectorAll("[data-new-category]").forEach((el) => {
+    el.onclick = () => {
+      const row = host.querySelector("[data-new-category-row]");
+      if (row) row.classList.remove("hidden");
+      host.querySelector("[data-new-category-input]")?.focus();
+    };
+  });
+  const newSave = host.querySelector("[data-new-category-save]");
+  if (newSave) {
+    newSave.onclick = () => {
+      const input = host.querySelector("[data-new-category-input]");
+      const name = String(input?.value || "").trim();
+      if (!name) return;
+      if (state.changesOpen) {
+        state.changesOpen = false;
+        state.sheet = null;
+        state.decisionsError = "";
+        renameCategoryTo(name, name);
+        return;
+      }
+      if (!state.sheetDraft) return;
+      state.sheetDraft.picked = name;
+      render();
+    };
+  }
+
+  // Hidden list + changes list
+  host.querySelectorAll("[data-restore]").forEach((el) => {
+    el.onclick = () => restoreDecision(el.dataset.restoreKind, el.dataset.restore);
+  });
+  host.querySelectorAll("[data-remove-decision]").forEach((el) => {
+    el.onclick = () => restoreDecision(el.dataset.removeKind, el.dataset.removeDecision);
+  });
+  host.querySelectorAll("[data-rename-category]").forEach((el) => {
+    el.onclick = () => {
+      const row = host.querySelector("[data-rename-row]");
+      const input = host.querySelector("[data-rename-input]");
+      if (!row || !input) return;
+      row.classList.remove("hidden");
+      input.value = el.dataset.renameCategory;
+      input.dataset.from = el.dataset.renameCategory;
+      input.focus();
+    };
+  });
+  const renameSave = host.querySelector("[data-rename-save]");
+  if (renameSave) {
+    renameSave.onclick = () => {
+      const input = host.querySelector("[data-rename-input]");
+      const from = input?.dataset.from;
+      const to = String(input?.value || "").trim();
+      if (!from) return;
+      renameCategoryTo(from, to === from ? "" : to);
+    };
+  }
+  const download = host.querySelector("[data-download-decisions]");
+  if (download) download.onclick = () => downloadDecisions();
+  const restore = host.querySelector("[data-restore-decisions]");
+  const restoreInput = host.querySelector("[data-restore-input]");
+  if (restore && restoreInput) {
+    restore.onclick = () => restoreInput.click();
+    restoreInput.onchange = () => loadDecisionsFile(restoreInput.files?.[0]);
+  }
+
+  // Payments prompt
+  const hide = host.querySelector("[data-pay-hide]");
+  if (hide) {
+    hide.onclick = () => {
+      const picks = [...host.querySelectorAll("[data-pay-pick]:checked")].map(
+        (box) => box.dataset.payPick,
+      );
+      if (picks.length) hidePayments(picks);
+      else dismissPayments();
+    };
+  }
+  const dismiss = host.querySelector("[data-pay-dismiss]");
+  if (dismiss) dismiss.onclick = () => dismissPayments();
+}
+
 
 function render() {
   const scrollY = window.scrollY;
@@ -1510,7 +2007,12 @@ function render() {
 }
 
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || !state.filtersOpen) return;
+  if (event.key !== "Escape") return;
+  if (state.sheet || state.hiddenOpen || state.changesOpen) {
+    closeSheet();
+    return;
+  }
+  if (!state.filtersOpen) return;
   state.filtersOpen = false;
   render();
 });
@@ -1569,6 +2071,13 @@ async function boot() {
   const payload = await fetch("data/merchant_rules.json").then((r) => r.json());
   setRules(loadRules(payload));
   await loadBundledSamples();
+
+  // Decisions are read before the statements, so the first paint already
+  // reflects them and nothing flickers back to the bank's own numbers.
+  const saved = await loadDecisions();
+  state.decisions = saved.decisions;
+  if (saved.status === "error") state.decisionsError = saved.message || "";
+
   const memory = await loadMemory();
   if (memory.status === "loaded") {
     const reconciled = reconcileLoadedFiles(memory.files, memory.maps || {}, state.bundledSamples);
@@ -1581,6 +2090,7 @@ async function boot() {
     const rows = parseRows();
     state.page = rows.length ? "Category" : "Statements";
     state.uploadNotice = repaired;
+    await relinkOrphaned(rows);
   } else if (memory.status === "rejected") {
     await forgetMemory();
     state.memoryError = BAD_LOAD;
@@ -1588,6 +2098,31 @@ async function boot() {
     state.memoryError = UNSUPPORTED;
   }
   render();
+}
+
+/**
+ * Re-attach decisions whose charge was reworded by the bank.
+ *
+ * Only an unambiguous date-and-amount match moves; anything else stays
+ * orphaned and shows in "Your changes" rather than landing on the wrong
+ * charge.
+ */
+async function relinkOrphaned(rows) {
+  const orphans = orphanedTransactions(state.decisions, rows);
+  if (!orphans.length) return;
+  let next = state.decisions;
+  let moved = 0;
+  for (const orphan of orphans) {
+    const relinked = relinkDecision(next, orphan, rows);
+    if (relinked) {
+      next = relinked;
+      moved += 1;
+    }
+  }
+  if (moved) {
+    state.decisions = next;
+    await saveDecisions(state.decisions);
+  }
 }
 
 boot().catch((err) => {

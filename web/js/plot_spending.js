@@ -1,6 +1,7 @@
 /** Monthly spending by card. Mirrors plot_spending.py. */
 
 import { shouldDropVenmoPayback } from "./import_mapping.js";
+import { decisionFor } from "./decisions.js";
 import { AVG_COLOR, MA_COLOR, SERIES_COLORS, cardColor as paletteCardColor } from "./palette.js";
 
 export const CARD_ORDER = ["Amex", "Discover", "Journey", "Quicksilver", "Venmo", "Venmo paybacks"];
@@ -25,6 +26,7 @@ export function loadMonthlyByCard({
   venmoPaybacks = false,
   rows = [],
   dropVenmoPaybacks = false,
+  decisions = null,
 } = {}) {
   const data = {};
   const seenCards = new Set();
@@ -47,6 +49,7 @@ export function loadMonthlyByCard({
         continue;
       }
     }
+    if (decisionFor(decisions, row).hidden) continue;
     const month = String(txDate).slice(0, 7);
     const isVenmo = VENMO_SOURCE_CARDS.has(card.toLowerCase());
 
@@ -70,7 +73,9 @@ export function loadMonthlyByCard({
         continue;
       }
     }
-    if (amount <= 0) continue;
+    // Credits are kept: a refund reduces the month it landed in, which is what
+    // "what did I spend in March" means once the return arrived.
+    if (!Number.isFinite(amount) || amount === 0) continue;
     if (!data[month]) data[month] = {};
     data[month][card] = (data[month][card] || 0) + amount;
     seenCards.add(card);
@@ -111,7 +116,7 @@ export function dropEdgePartialMonths(months, data, { rows = [], cards = null, m
   for (const row of rows) {
     const card = String(row.card || "").trim();
     if (cards && !cards.has(card)) continue;
-    if (Number(row.amount) <= 0) continue;
+    if (Number(row.amount) === 0) continue;
     const d = row.transaction_date;
     const month = String(d).slice(0, 7);
     if (!daysInMonth[month]) daysInMonth[month] = new Set();

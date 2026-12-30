@@ -197,7 +197,9 @@ def load_transactions(
         if cards and card not in cards:
             continue
         amount = float(row["amount"])
-        if amount <= 0:
+        # Credits are kept and subtracted, so a refund reduces the month it
+        # landed in. A zero row carries no information either way.
+        if amount == 0:
             continue
         tx_date = row["transaction_date"]
         if date_range is not None and not date_range.contains_iso(tx_date):

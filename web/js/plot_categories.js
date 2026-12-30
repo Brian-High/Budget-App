@@ -2,6 +2,7 @@
 
 import { matchMerchantRule, refineCategory } from "./merchant_rules.js";
 import { shouldDropVenmoPayback } from "./import_mapping.js";
+import { decisionFor, renameCategory } from "./decisions.js";
 import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
 
 export const CORE_CATEGORIES = ["Gas", "Groceries", "Restaurant"];
@@ -107,6 +108,29 @@ export function colorFor(group, index) {
   return categoryColor(group, index);
 }
 
+/**
+ * The name a category's colour and legend position are keyed by.
+ *
+ * Colours and stack order are looked up by category name, so a rename would
+ * otherwise hand "Household" an arbitrary colour from the fallback ramp and
+ * shuffle the chart. Resolving a rename back to the name it was built from
+ * keeps both where they were.
+ */
+export function categoryBaseName(decisions, name) {
+  const map = decisions?.category || {};
+  const renamed = new Set(Object.values(map));
+  if (!renamed.has(name)) return name;
+  for (const [from, to] of Object.entries(map)) {
+    if (to === name) return from;
+  }
+  return name;
+}
+
+/** Colour for a category, following any rename back to the built-in name. */
+export function colorForCategory(decisions, category, index) {
+  return colorFor(categoryBaseName(decisions, category), index);
+}
+
 export function monthLabel(ym) {
   const [y, m] = String(ym).split("-");
   const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -126,6 +150,7 @@ export function loadTransactions({
   dateRange = null,
   rows = [],
   dropVenmoPaybacks = false,
+  decisions = null,
 } = {}) {
   const bankToGroup = (raw) => {
     if (normalize) return normalizeCategory(raw);
@@ -138,7 +163,9 @@ export function loadTransactions({
     const card = String(row.card || "").trim();
     if (cards && cards.size && !cards.has(card)) continue;
     const amount = Number(row.amount);
-    if (amount <= 0) continue;
+    // Credits are kept and subtracted later, so a refund reduces the month it
+    // landed in. A decision can still take either kind out of the totals.
+    if (!Number.isFinite(amount) || amount === 0) continue;
     const txDate = row.transaction_date;
     if (dateRange && !dateRange.containsIso(txDate)) continue;
     if (dropVenmoPaybacks) {
@@ -167,14 +194,25 @@ export function loadTransactions({
     } else {
       category = bankToGroup(rawCat);
     }
+
+    // A decision outranks everything above it: the visitor was looking at the
+    // charge, not at the pattern that guessed wrong.
+    const decision = decisionFor(decisions, row);
+    if (decision.hidden) continue;
+    const decided = decision.category ? renameCategory(decisions, decision.category) : "";
+    const shown = decided || renameCategory(decisions, category);
+
     loaded.push({
       card,
       month: String(txDate).slice(0, 7),
       date: txDate,
       amount,
-      category,
+      category: shown,
       raw_category: rawCat,
       description,
+      tx_id: row.tx_id || "",
+      note: decision.note,
+      decided: Boolean(decision.category),
     });
   }
 

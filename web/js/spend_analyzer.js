@@ -108,16 +108,17 @@ export function averageMonthlySpend(bars, { today = null } = {}) {
   };
 }
 
-/** Sum and count spending per month. */
+/** Sum and count spending per month. Credits subtract, so the total is net. */
 export function monthTotals(rows) {
   const byMonth = new Map();
   for (const row of rows || []) {
     const month = monthOf(row);
     if (!month) continue;
     const amount = Number(row.amount) || 0;
-    const entry = byMonth.get(month) || { month, total: 0, count: 0 };
+    const entry = byMonth.get(month) || { month, total: 0, count: 0, credits: 0 };
     entry.total += amount;
     entry.count += 1;
+    if (amount < 0) entry.credits += 1;
     byMonth.set(month, entry);
   }
   return byMonth;

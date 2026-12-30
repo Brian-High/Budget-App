@@ -153,7 +153,7 @@ function visibleSeries(series, hidden) {
  * nothing, so they never take a slot. Ties break by name for stability.
  */
 export function stackedOrder(series, monthIndex) {
-  const present = (series || []).filter((item) => (Number(item.values[monthIndex]) || 0) > 0);
+  const present = (series || []).filter((item) => Number(item.values[monthIndex]) || 0);
   return sortBarsDescending(
     present.map((item) => ({
       item,
@@ -163,13 +163,22 @@ export function stackedOrder(series, monthIndex) {
   ).map((entry) => entry.item);
 }
 
-function stackedMax(series, monthCount) {
+/** Tallest month and deepest credit, so both fit on one scale. */
+function stackedRange(series, monthCount) {
   let max = 0;
+  let min = 0;
   for (let i = 0; i < monthCount; i += 1) {
-    const total = series.reduce((sum, item) => sum + (Number(item.values[i]) || 0), 0);
-    if (total > max) max = total;
+    let up = 0;
+    let down = 0;
+    for (const item of series) {
+      const value = Number(item.values[i]) || 0;
+      if (value >= 0) up += value;
+      else down += value;
+    }
+    if (up > max) max = up;
+    if (down < min) min = down;
   }
-  return max;
+  return { max, min };
 }
 
 function groupedMax(series) {
@@ -210,8 +219,11 @@ export function renderBarChart(host, model, options = {}) {
   const stacked = model.barmode !== "group";
   const monthCount = model.months.length;
   const overlayMax = Math.max(model.avg || 0, ...(model.ma || []).filter((value) => value != null), 0);
-  const dataMax = stacked ? stackedMax(series, monthCount) : groupedMax(series);
-  const scale = niceScale(Math.max(dataMax, overlayMax, 1), { minValue: model.hasNeg ? -1 : 0 });
+  const range = stacked ? stackedRange(series, monthCount) : { max: groupedMax(series), min: 0 };
+  const dataMax = range.max;
+  const scale = niceScale(Math.max(dataMax, overlayMax, 1), {
+    minValue: range.min < 0 || model.hasNeg ? range.min : 0,
+  });
   const box = chartBox(host, { height });
   host.innerHTML = "";
   host.classList.add("svg-chart");
@@ -232,21 +244,27 @@ export function renderBarChart(host, model, options = {}) {
   model.months.forEach((month, monthIndex) => {
     const x0 = box.left + monthIndex * groupW;
     if (stacked) {
-      let acc = 0;
+      // Spending stacks up from zero; credits stack down from it, so a month
+      // with a refund shows both the purchase and the money that came back.
+      let up = 0;
+      let down = 0;
       // Largest segment of this month at the bottom, descending upward.
       for (const item of stackedOrder(series, monthIndex)) {
         const value = Number(item.values[monthIndex]) || 0;
-        const y1 = yPos(acc + value, scale, box);
-        const y0 = yPos(acc, scale, box);
-        acc += value;
+        const from = value >= 0 ? up : down;
+        const to = from + value;
+        if (value >= 0) up = to;
+        else down = to;
+        const y1 = yPos(to, scale, box);
+        const y0 = yPos(from, scale, box);
         const dim = highlight && highlight !== item.name;
         const active =
           selected && selected.month === month && (selected.category === item.name || selected.card === item.name);
         const rect = svgEl("rect", {
           x: x0 + gap,
-          y: y1,
+          y: Math.min(y1, y0),
           width: Math.max(2, slotW),
-          height: Math.max(1, y0 - y1),
+          height: Math.max(1, Math.abs(y0 - y1)),
           fill: item.color,
           opacity: dim ? 0.28 : 1,
           class: `chart-seg${active ? " active" : ""}`,

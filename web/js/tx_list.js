@@ -22,10 +22,49 @@ export function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
+/** "12 transactions · $340.10 · 1 credit", with credits named separately. */
 export function transactionSummary(rows) {
   const count = rows.length;
   const noun = count === 1 ? "transaction" : "transactions";
-  return `${count.toLocaleString("en-US")} ${noun} · ${moneyExact(sumAmounts(rows))}`;
+  const credits = rows.filter((row) => Number(row.amount) < 0).length;
+  const creditNote =
+    credits > 0 ? ` · ${credits} ${credits === 1 ? "credit" : "credits"}` : "";
+  return `${count.toLocaleString("en-US")} ${noun} · ${moneyExact(sumAmounts(rows))}${creditNote}`;
+}
+
+function noteHtml(row) {
+  const note = String(row?.note || "").trim();
+  if (!note) return "";
+  return `<span class="tx-note" title="${escapeHtml(note)}">${escapeHtml(note)}</span>`;
+}
+
+/**
+ * One row. ``editable`` adds the control that opens the change sheet; lists
+ * that are not per-charge editable (a whole month, say) leave it off.
+ */
+function rowHtml(row, { showCategory, editable }) {
+  const date = formatTxDate(row.date || row.transaction_date);
+  const desc = row.description || "—";
+  const card = row.card || "";
+  const amount = Number(row.amount);
+  const credit = amount < 0;
+  const category = row.category ? String(row.category) : "";
+  return `<div class="tx-row${credit ? " tx-credit" : ""}" role="listitem">
+      <span class="tx-date">${escapeHtml(date)}</span>
+      <span class="tx-desc" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>
+      <span class="tx-meta">
+        ${card ? `<span class="tx-card">${escapeHtml(card)}</span>` : ""}
+        ${showCategory && category ? `<span class="tx-cat${row.decided ? " tx-cat-decided" : ""}">${escapeHtml(category)}</span>` : ""}
+        ${credit ? `<span class="tx-credit-tag">credit</span>` : ""}
+        ${noteHtml(row)}
+      </span>
+      <span class="tx-amount">${escapeHtml(moneyExact(row.amount))}</span>
+      ${
+        editable
+          ? `<button class="tx-edit" type="button" data-tx-edit="${escapeHtml(row.tx_id || "")}" aria-label="Change ${escapeHtml(desc)} ${escapeHtml(moneyExact(row.amount))}">⋯</button>`
+          : ""
+      }
+    </div>`;
 }
 
 export function transactionListHtml({
@@ -36,11 +75,20 @@ export function transactionListHtml({
   heading = "",
   actionsHtml = "",
   listId = "tx-list",
+  editable = false,
+  hiddenCount = 0,
+  hiddenNote = "",
 } = {}) {
   const ordered = sortTransactions(rows, sort);
   const visible = ordered.slice(0, shown);
   const remaining = Math.max(0, ordered.length - visible.length);
   const sortDate = sort !== "amount";
+  const hiddenLine =
+    hiddenCount > 0
+      ? `<p class="caption tx-hidden-note">${escapeHtml(
+          hiddenNote || `${hiddenCount} not spending ${hiddenCount === 1 ? "charge is" : "charges are"} left out of these totals.`,
+        )}</p>`
+      : "";
   return `
     <div class="tx-panel" id="${escapeHtml(listId)}" data-tx-panel>
       <div class="tx-panel-head">
@@ -56,23 +104,9 @@ export function transactionListHtml({
           ${actionsHtml}
         </div>
       </div>
+      ${hiddenLine}
       <div class="tx-rows" role="list">
-        ${visible
-          .map((row) => {
-            const date = formatTxDate(row.date || row.transaction_date);
-            const desc = row.description || "—";
-            const card = row.card || "";
-            return `<div class="tx-row" role="listitem">
-              <span class="tx-date">${escapeHtml(date)}</span>
-              <span class="tx-desc" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>
-              <span class="tx-meta">
-                ${card ? `<span class="tx-card">${escapeHtml(card)}</span>` : ""}
-                ${showCategory && row.category ? `<span class="tx-cat">${escapeHtml(row.category)}</span>` : ""}
-              </span>
-              <span class="tx-amount">${escapeHtml(moneyExact(row.amount))}</span>
-            </div>`;
-          })
-          .join("")}
+        ${visible.map((row) => rowHtml(row, { showCategory, editable })).join("")}
       </div>
       ${
         remaining

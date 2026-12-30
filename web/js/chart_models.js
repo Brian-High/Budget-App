@@ -5,7 +5,7 @@ import { OTHER_COLOR } from "./palette.js";
 import {
   GROUP_COLORS,
   categoriesRolledIntoOther,
-  colorFor,
+  colorForCategory,
   foldRemainderIntoOther,
   monthLabel,
 } from "./plot_categories.js";
@@ -19,8 +19,10 @@ import {
 } from "./plot_spending.js";
 import { averageMonthlySpend, shortMonth } from "./spend_analyzer.js";
 
-function categoryColors(plotCats) {
-  const colors = Object.fromEntries(plotCats.map((cat, index) => [cat, colorFor(cat, index)]));
+function categoryColors(plotCats, decisions = null) {
+  const colors = Object.fromEntries(
+    plotCats.map((cat, index) => [cat, colorForCategory(decisions, cat, index)]),
+  );
   if ("Other" in colors && !("Other" in GROUP_COLORS)) colors.Other = OTHER_COLOR;
   return colors;
 }
@@ -30,7 +32,7 @@ export function buildCategoryChartModel(
   totals,
   months,
   monthly,
-  { topN = 8, always } = {},
+  { topN = 8, always, decisions = null } = {},
 ) {
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, totals, topN, always);
   const [plotCats, barTotals, monthlyPlot, usedOther] = foldRemainderIntoOther(
@@ -40,7 +42,7 @@ export function buildCategoryChartModel(
     monthly,
     months,
   );
-  const colors = categoryColors(plotCats);
+  const colors = categoryColors(plotCats, decisions);
   const bars = sortBarsDescending(
     Object.keys(barTotals).map((category) => ({
       category,
@@ -93,7 +95,7 @@ export function buildAveragesChartModel(
   totals,
   months,
   monthly,
-  { topN = 8, always, today = null } = {},
+  { topN = 8, always, today = null, decisions = null } = {},
 ) {
   const bars = months.map((month) => ({ month, total: monthTotalsFor(monthly, month) }));
   const average = averageMonthlySpend(bars, { today });
@@ -108,7 +110,7 @@ export function buildAveragesChartModel(
     months,
   );
   const [, barPeriodTotals] = foldRemainderIntoOther(named, remainder, totals, monthly, months);
-  const colors = categoryColors(plotCats);
+  const colors = categoryColors(plotCats, decisions);
   const sortedBars = sortBarsDescending(
     Object.keys(barAvgs).map((category) => ({
       category,

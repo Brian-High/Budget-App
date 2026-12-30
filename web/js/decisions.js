@@ -1,0 +1,419 @@
+/** What the visitor decided about their own spending.
+ *
+ * Statements are read-only: every re-upload parses to the same rows. A
+ * decision is a separate, small record of disagreements — this charge is not
+ * really groceries, that payment is not spending — applied on top of whatever
+ * the statements say. Keeping them apart means a new upload cannot undo a
+ * decision, and forgetting the statements does not throw the decisions away.
+ *
+ * Four kinds, each with its own identity:
+ *   tx       one charge, by its stable transaction id
+ *   merchant every charge whose merchant name normalizes to the same key
+ *   category a display rename ("Merchandise" reads "Household")
+ *   note     free text on one charge
+ *
+ * A transaction decision also carries the merchant key of the row it was made
+ * on, so if the bank rewords a description the decision can be re-linked
+ * instead of silently forgotten.
+ */
+
+export const DECISION_VERSION = 1;
+
+/** What a decision can say about a charge. */
+export const NOT_SPENDING = "not-spending";
+
+/** Kept short so the JSON a visitor downloads stays readable. */
+export const DECISION_KINDS = ["tx", "merchant", "category", "note"];
+
+function text(value, max = 120) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+/**
+ * The merchant a description belongs to.
+ *
+ * Bank descriptions carry a store number, a card-processor prefix and a
+ * trailing phone number, all of which change between charges at the same
+ * shop. Stripping them is what lets one decision cover every charge from a
+ * merchant rather than one store number out of five.
+ */
+/** Bank descriptions carry a store number, a card-processor prefix and a
+ * trailing order code, all of which change between charges at the same shop.
+ * Stripping them is what lets one decision cover every charge from a merchant
+ * rather than one store number out of five. */
+export function merchantKey(description) {
+  const text = String(description ?? "")
+    .toUpperCase()
+    // Card-processor and wallet prefixes: TST*, SQ *, PAYPAL *, SP *, PP*.
+    .replace(/\b(TST\*|SQ ?\*|PAYPAL ?\*|SP ?\*|PP\*)\s*/g, " ")
+    // Store and terminal numbers, with or without a hash.
+    .replace(/#\s*\d+/g, " ")
+    // Phone numbers and other long digit runs, which banks tack on.
+    .replace(/[\d\-\s]{7,}/g, (run) => (run.replace(/\D/g, "").length >= 7 ? " " : run))
+    .replace(/\b\d{2,}\b/g, " ")
+    // Order and transaction codes: five or more characters mixing letters and
+    // digits, like the 2H4KL9 in "AMZN Mktp US*2H4KL9".
+    .replace(/\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,}\b/g, " ")
+    // Punctuation that varies between exports of the same merchant.
+    .replace(/[^A-Z0-9&'.\- ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const cleaned = text.replace(/^(US|USA)\b\s*|\s*\b(US|USA)$/g, "").trim();
+  const key = cleaned || text;
+  return MERCHANT_ALIASES[key] || key;
+}
+
+/** Names that mean the same shop across exports and processors. */
+const MERCHANT_ALIASES = {
+  "AMZN MKTP": "AMAZON",
+  "AMZN MKTP US": "AMAZON",
+  "AMAZON MKTP": "AMAZON",
+  "AMAZON.COM": "AMAZON",
+  "AMAZON MARKETPLACE": "AMAZON",
+  "WHOLEFDS": "WHOLE FOODS",
+  "WHOLEFDS MKT": "WHOLE FOODS",
+  "WHOLE FOODS MARKET": "WHOLE FOODS",
+  "TRADER JOE'S": "TRADER JOE'S",
+};
+
+/** A readable merchant name for the UI, from a raw description. */
+export function merchantName(description) {
+  const key = merchantKey(description);
+  if (!key) return text(description, 60) || "Unknown merchant";
+  return key
+    .toLowerCase()
+    .replace(/\b[a-z]/g, (ch) => ch.toUpperCase())
+    .replace(/\b(Usa|Us|Inc|Llc)\b/g, (word) => word.toUpperCase());
+}
+
+function emptyStore() {
+  return { version: DECISION_VERSION, tx: {}, merchant: {}, category: {}, note: {} };
+}
+
+/** A fresh, empty set of decisions. */
+export function emptyDecisions() {
+  return emptyStore();
+}
+
+function snapshotOf(row) {
+  return {
+    date: String(row?.transaction_date ?? "").slice(0, 10),
+    amount: Number(row?.amount).toFixed(2),
+    description: text(row?.description, 120),
+    card: text(row?.card, 60),
+  };
+}
+
+function isSnapshot(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function cleanSnapshot(value) {
+  if (!isSnapshot(value)) return null;
+  return {
+    date: text(value.date, 10),
+    amount: text(value.amount, 20),
+    description: text(value.description, 120),
+    card: text(value.card, 60),
+  };
+}
+
+/**
+ * Rebuild a decisions object from stored or imported JSON.
+ *
+ * Anything unreadable is dropped rather than throwing: a half-written record
+ * must never stop the app from opening. Returns ``{ decisions, dropped }`` so
+ * the caller can say how much was ignored.
+ */
+export function normalizeDecisions(raw) {
+  const out = emptyStore();
+  let dropped = 0;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { decisions: out, dropped: 0 };
+  }
+
+  for (const [id, value] of Object.entries(raw.tx || {})) {
+    if (typeof id !== "string" || !id) {
+      dropped += 1;
+      continue;
+    }
+    if (!value || typeof value !== "object") {
+      dropped += 1;
+      continue;
+    }
+    const category = text(value.category, 60);
+    const hidden = value.hidden === true;
+    if (!category && !hidden) {
+      dropped += 1;
+      continue;
+    }
+    out.tx[id] = {
+      category: category || "",
+      hidden,
+      merchant: text(value.merchant, 120),
+      snapshot: cleanSnapshot(value.snapshot),
+      at: text(value.at, 40),
+    };
+  }
+
+  for (const [key, value] of Object.entries(raw.merchant || {})) {
+    if (typeof key !== "string" || !key || !value || typeof value !== "object") {
+      dropped += 1;
+      continue;
+    }
+    const category = text(value.category, 60);
+    const hidden = value.hidden === true;
+    if (!category && !hidden) {
+      dropped += 1;
+      continue;
+    }
+    out.merchant[key] = { category: category || "", hidden, at: text(value.at, 40) };
+  }
+
+  for (const [from, to] of Object.entries(raw.category || {})) {
+    const name = text(to, 60);
+    if (typeof from !== "string" || !from || !name || from === name) {
+      dropped += 1;
+      continue;
+    }
+    out.category[from] = name;
+  }
+
+  for (const [id, note] of Object.entries(raw.note || {})) {
+    const body = text(note, 280);
+    if (typeof id !== "string" || !id || !body) {
+      dropped += 1;
+      continue;
+    }
+    out.note[id] = body;
+  }
+
+  return { decisions: out, dropped };
+}
+
+/** How many decisions are in the store, for the "Your changes" count. */
+export function countDecisions(decisions) {
+  const d = decisions || emptyStore();
+  return (
+    Object.keys(d.tx || {}).length +
+    Object.keys(d.merchant || {}).length +
+    Object.keys(d.category || {}).length +
+    Object.keys(d.note || {}).length
+  );
+}
+
+export function hasDecisions(decisions) {
+  return countDecisions(decisions) > 0;
+}
+
+function stamp() {
+  return new Date().toISOString();
+}
+
+/** Record a change to one charge. ``patch`` may set category, hidden or note. */
+export function setTransactionDecision(decisions, row, patch = {}) {
+  const next = normalizeDecisions(decisions).decisions;
+  const id = row?.tx_id;
+  if (!id) return next;
+  const current = next.tx[id] || {
+    category: "",
+    hidden: false,
+    merchant: merchantKey(row?.description),
+    snapshot: snapshotOf(row),
+    at: "",
+  };
+  const merged = { ...current };
+  if ("category" in patch) merged.category = text(patch.category, 60);
+  if ("hidden" in patch) merged.hidden = patch.hidden === true;
+  merged.merchant = current.merchant || merchantKey(row?.description);
+  merged.snapshot = current.snapshot || snapshotOf(row);
+  merged.at = stamp();
+
+  if (merged.category || merged.hidden) next.tx[id] = merged;
+  else delete next.tx[id];
+
+  if ("note" in patch) {
+    const body = text(patch.note, 280);
+    if (body) next.note[id] = body;
+    else delete next.note[id];
+  }
+  return next;
+}
+
+/** Record a change that covers every charge from one merchant. */
+export function setMerchantDecision(decisions, description, patch = {}) {
+  const next = normalizeDecisions(decisions).decisions;
+  const key = merchantKey(description);
+  if (!key) return next;
+  const current = next.merchant[key] || { category: "", hidden: false, at: "" };
+  const merged = { ...current, at: stamp() };
+  if ("category" in patch) merged.category = text(patch.category, 60);
+  if ("hidden" in patch) merged.hidden = patch.hidden === true;
+  if (merged.category || merged.hidden) next.merchant[key] = merged;
+  else delete next.merchant[key];
+  return next;
+}
+
+/** Rename a category everywhere it is shown. */
+export function setCategoryRename(decisions, from, to) {
+  const next = normalizeDecisions(decisions).decisions;
+  const name = text(to, 60);
+  const source = text(from, 60);
+  if (!source) return next;
+  if (!name || name === source) delete next.category[source];
+  else next.category[source] = name;
+  return next;
+}
+
+/** Put a category back to its built-in name, and un-rename anything pointing at it. */
+export function clearCategoryRename(decisions, from) {
+  const next = normalizeDecisions(decisions).decisions;
+  delete next.category[text(from, 60)];
+  return next;
+}
+
+/** Drop a decision by kind and key. */
+export function removeDecision(decisions, kind, key) {
+  const next = normalizeDecisions(decisions).decisions;
+  if (!DECISION_KINDS.includes(kind)) return next;
+  if (next[kind] && Object.prototype.hasOwnProperty.call(next[kind], key)) {
+    delete next[kind][key];
+  }
+  return next;
+}
+
+/** Apply a display rename. Unknown categories pass through untouched. */
+export function renameCategory(decisions, category) {
+  const map = decisions?.category || {};
+  return Object.prototype.hasOwnProperty.call(map, category) ? map[category] : category;
+}
+
+/**
+ * The category and visibility a single charge ends up with.
+ *
+ * Precedence, most specific first: a decision on this charge, then a decision
+ * on its merchant, then whatever the statements said. The same order the
+ * sheet offers, so what the visitor picked is what they get.
+ */
+export function decisionFor(decisions, row) {
+  const d = decisions || emptyStore();
+  const tx = row?.tx_id ? d.tx?.[row.tx_id] : null;
+  const key = merchantKey(row?.description);
+  const merchant = key ? d.merchant?.[key] : null;
+  const note = row?.tx_id ? d.note?.[row.tx_id] || "" : "";
+  return {
+    category: tx?.category || merchant?.category || "",
+    hidden: Boolean(tx?.hidden || merchant?.hidden),
+    note,
+    merchantKey: key,
+    fromMerchant: Boolean(!tx?.category && merchant?.category),
+    hiddenFromMerchant: Boolean(!tx?.hidden && merchant?.hidden),
+  };
+}
+
+/** Every decision, flattened for the "Your changes" list, newest first. */
+export function listDecisions(decisions) {
+  const d = normalizeDecisions(decisions).decisions;
+  const rows = [];
+  for (const [id, value] of Object.entries(d.tx)) {
+    rows.push({
+      kind: "tx",
+      key: id,
+      category: value.category,
+      hidden: value.hidden,
+      merchant: value.merchant,
+      snapshot: value.snapshot,
+      note: d.note[id] || "",
+      at: value.at,
+    });
+  }
+  for (const [key, value] of Object.entries(d.merchant)) {
+    rows.push({
+      kind: "merchant",
+      key,
+      category: value.category,
+      hidden: value.hidden,
+      at: value.at,
+    });
+  }
+  for (const [from, to] of Object.entries(d.category)) {
+    rows.push({ kind: "category", key: from, category: to, hidden: false, at: "" });
+  }
+  rows.sort((a, b) => String(b.at).localeCompare(String(a.at)) || a.key.localeCompare(b.key));
+  return rows;
+}
+
+/**
+ * True when a decision was filed against a charge that is no longer present.
+ *
+ * This is the "the bank reworded it" case: the decision is kept, never
+ * silently reapplied to a different charge, and the visitor is told.
+ */
+export function orphanedTransactions(decisions, rows) {
+  const d = normalizeDecisions(decisions).decisions;
+  const live = new Set((rows || []).map((row) => row.tx_id).filter(Boolean));
+  return Object.entries(d.tx)
+    .filter(([id]) => !live.has(id))
+    .map(([id, value]) => ({ kind: "tx", key: id, ...value }));
+}
+
+/**
+ * Try to re-file a decision whose charge has gone.
+ *
+ * A reworded description keeps its date and amount, so those two plus the card
+ * are enough to recognise the same charge. Only an unambiguous match moves;
+ * two candidates leave the decision orphaned rather than guess.
+ */
+export function relinkDecision(decisions, orphan, rows) {
+  const d = normalizeDecisions(decisions).decisions;
+  const snap = orphan?.snapshot;
+  if (!snap?.date || !snap?.amount) return null;
+  const live = new Set((rows || []).map((row) => row.tx_id));
+  const candidates = (rows || []).filter(
+    (row) =>
+      String(row.transaction_date).slice(0, 10) === snap.date &&
+      Number(row.amount).toFixed(2) === snap.amount &&
+      (!snap.card || String(row.card) === snap.card) &&
+      !live.has(orphan.key),
+  );
+  if (candidates.length !== 1) return null;
+  const target = candidates[0];
+  if (!target.tx_id) return null;
+  const next = { ...d, tx: { ...d.tx } };
+  delete next.tx[orphan.key];
+  next.tx[target.tx_id] = {
+    ...orphan,
+    key: undefined,
+    snapshot: snapshotOf(target),
+    merchant: merchantKey(target.description),
+  };
+  return normalizeDecisions(next).decisions;
+}
+
+/** The JSON a visitor downloads: decisions only, never statement data. */
+export function exportDecisions(decisions) {
+  const d = normalizeDecisions(decisions).decisions;
+  return {
+    app: "budget-app",
+    kind: "decisions",
+    version: DECISION_VERSION,
+    exported: new Date().toISOString(),
+    decisions: d,
+  };
+}
+
+/**
+ * Read a downloaded decisions file back.
+ *
+ * Accepts the wrapper this app writes and a bare decisions object, so a file
+ * someone edited by hand still loads.
+ */
+export function importDecisions(payload) {
+  const body = payload && typeof payload === "object" ? payload : null;
+  if (!body) return { decisions: emptyStore(), dropped: 0, ok: false };
+  const source = body.decisions && typeof body.decisions === "object" ? body.decisions : body;
+  const { decisions, dropped } = normalizeDecisions(source);
+  const looksLikeDecisions =
+    "tx" in source || "merchant" in source || "category" in source || "note" in source;
+  return { decisions, dropped, ok: looksLikeDecisions };
+}
