@@ -77,6 +77,44 @@ class ImportDedupeTests(unittest.TestCase):
         self.assertEqual(result.stats["duplicates_removed"], 0)
         self.assertEqual({tx.card for tx in result.transactions}, {"Journey", "Quicksilver"})
 
+    def test_identical_charge_on_two_cards_stays_two(self):
+        # Both cards were used at the same shop on the same day for the same
+        # amount; nothing but the card differs, and they must not cancel out.
+        result = import_statement_files(
+            [
+                (
+                    "Quicksilver.csv",
+                    capital_one_csv(
+                        [("2026-03-04", "COFFEE SHOP", "5.00")], last4="4412"
+                    ).encode("utf-8"),
+                ),
+                (
+                    "Journey.csv",
+                    capital_one_csv(
+                        [("2026-03-04", "COFFEE SHOP", "5.00")], last4="8890"
+                    ).encode("utf-8"),
+                ),
+            ]
+        )
+        self.assertEqual(result.stats["final"], 2)
+        self.assertEqual(result.stats["duplicates_removed"], 0)
+        self.assertEqual(
+            sorted(tx.card_last4 for tx in result.transactions), ["4412", "8890"]
+        )
+
+    def test_one_statement_twice_dedupes_without_any_card_column(self):
+        header = "Date,Description,Amount,Category"
+        body = [
+            f"2026-03-0{day},{description},{amount},Dining"
+            for day, description, amount in MARCH
+        ]
+        text = "\n".join([header, *body, ""]).encode("utf-8")
+        result = import_statement_files(
+            [("statement.csv", text), ("statement (1).csv", text)]
+        )
+        self.assertEqual(result.stats["final"], len(MARCH))
+        self.assertEqual(result.stats["duplicates_removed"], len(MARCH))
+
 
 class DedupeRuleTests(unittest.TestCase):
     def test_coincidental_charge_does_not_merge_two_cards(self):

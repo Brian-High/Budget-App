@@ -34,6 +34,45 @@ const ISSUER_LABELS = [
 export const OVERLAP_MIN_ROWS = 3;
 export const OVERLAP_SHARE = 0.5;
 
+/** Whole-file overlap needed before two files with no card number at all are
+ * treated as the same statement. A coincidental match or two — two cards with
+ * the same charge on the same day — stays two accounts. */
+export const IDENTICAL_OVERLAP_SHARE = 0.9;
+
+/** Card names that identify the issuer rather than the card itself. */
+const ISSUER_ONLY_LABELS = new Set(ISSUER_LABELS);
+
+/**
+ * True when a label names a card (Quicksilver, Amex, Discover) rather than a
+ * bank or a made-up filename. "chase.csv" and "export.csv" say nothing about
+ * which card is inside, so they must not stop two files being compared.
+ */
+export function isSpecificCardLabel(card) {
+  const label = String(card ?? "").trim().toLowerCase();
+  if (!label || label === "account" || label === "unknown") return false;
+  if (ISSUER_ONLY_LABELS.has(label)) return false;
+  return SPECIFIC_LABEL_WORDS.some((word) => label.includes(word));
+}
+
+/**
+ * The account a row belongs to, as far as "is this the same card" goes.
+ *
+ * A card number is the strongest signal and wins outright. Without one, a
+ * specific card name (Quicksilver, Amex) still tells two files apart. A bare
+ * issuer ("Capital One") or a filename-derived label says nothing about which
+ * card it is, so it counts as unknown and lets the overlap tests decide.
+ */
+export function cardIdentity(card, last4) {
+  const digits = normalizeLast4(last4);
+  if (digits) return `#${digits}`;
+  if (!isSpecificCardLabel(card)) return "";
+  return `name:${String(card).trim().toLowerCase()}`;
+}
+
+function rowCardIdentity(row) {
+  return cardIdentity(row?.card, row?.card_last4);
+}
+
 export function normalizeDescription(value) {
   return String(value ?? "")
     .replace(/\s+/g, " ")
@@ -90,6 +129,43 @@ export function rowsOverlapCount(left, right) {
   return shared;
 }
 
+/** Shared rows whose card identity does not contradict, for the overlap tests.
+ *
+ * A row that names no card matches anything, so a generic export still lines
+ * up with the card-named export of the same statement. Two rows that name
+ * different cards are never shared.
+ */
+export function rowsOverlapCountMatchingCard(left, right) {
+  const bucket = (rows) => {
+    const counts = new Map();
+    for (const row of rows || []) {
+      const key = transactionMatchKey(row);
+      const byCard = counts.get(key) || new Map();
+      const identity = rowCardIdentity(row);
+      byCard.set(identity, (byCard.get(identity) || 0) + 1);
+      counts.set(key, byCard);
+    }
+    return counts;
+  };
+  const a = bucket(left);
+  const b = bucket(right);
+  let shared = 0;
+  for (const [key, leftCards] of a) {
+    const rightCards = b.get(key);
+    if (!rightCards) continue;
+    const total = (cards) => [...cards.values()].reduce((sum, count) => sum + count, 0);
+    const named = (cards) => [...cards.keys()].filter(Boolean);
+    const leftNamed = named(leftCards);
+    const rightNamed = named(rightCards);
+    // Both sides name cards and none agree: not the same charge.
+    if (leftNamed.length && rightNamed.length && !leftNamed.some((id) => rightCards.has(id))) {
+      continue;
+    }
+    shared += Math.min(total(leftCards), total(rightCards));
+  }
+  return shared;
+}
+
 function last4Sets(files) {
   return files.map(
     (file) =>
@@ -99,6 +175,27 @@ function last4Sets(files) {
           .filter(Boolean),
       ),
   );
+}
+
+/** Card identities a file speaks for. Empty means the file never says. */
+function fileCardIdentities(file) {
+  const seen = new Set();
+  for (const row of file?.rows || []) {
+    const identity = rowCardIdentity(row);
+    if (identity) seen.add(identity);
+  }
+  return seen;
+}
+
+/** True when both files name cards and no card is shared. */
+function namedCardsDisagree(left, right) {
+  const a = fileCardIdentities(left);
+  const b = fileCardIdentities(right);
+  if (!a.size || !b.size) return false;
+  for (const identity of a) {
+    if (b.has(identity)) return false;
+  }
+  return true;
 }
 
 function findRoot(parent, index) {
@@ -133,11 +230,16 @@ export function groupStatementFiles(files) {
       // Two files that both name their cards are different cards unless a
       // number is shared, however similar one coincidental charge looks.
       if (last4[i].size && last4[j].size) continue;
+      // Same rule for a card name with no number: "Amex" and "Journey" are
+      // different cards, and an identical charge on both is not a duplicate.
+      if (namedCardsDisagree(list[i], list[j])) continue;
       const rowsA = list[i].rows || [];
       const rowsB = list[j].rows || [];
       const small = Math.min(rowsA.length, rowsB.length);
       if (!small) continue;
-      const shared = rowsOverlapCount(rowsA, rowsB);
+      const shared = rowsOverlapCountMatchingCard(rowsA, rowsB);
+      // Two files that are the same statement share nearly everything. A
+      // single coincidental charge is not enough, however identical it looks.
       const identical = shared === rowsA.length && shared === rowsB.length;
       if (identical || (shared >= OVERLAP_MIN_ROWS && shared / small >= OVERLAP_SHARE)) {
         union(i, j);
@@ -202,10 +304,6 @@ function relabelGroup(list, group) {
   }
 }
 
-function last4Compatible(left, right) {
-  return !left || !right || left === right;
-}
-
 function withDetails(kept, duplicate) {
   if (!duplicate) return kept;
   let updated = kept;
@@ -222,20 +320,26 @@ function compareTransactions(a, b) {
   return 0;
 }
 
-/** Split one key's rows into card-number-compatible clusters.
+/** Split one key's rows into card-compatible clusters.
 
- * A row with no card number joins any cluster, so an export without a card
- * column still matches the same charge from a file that has one.
+ * Two charges that look identical but sit on different cards are different
+ * charges, so they must never cancel each other out. A row that says nothing
+ * about its card joins any cluster, so an export without a card column still
+ * matches the same charge from a file that has one.
  */
-function splitByCardNumber(entries) {
+function splitByCard(entries) {
   const parent = entries.map((_, index) => index);
   const find = (index) => {
     while (parent[index] !== index) index = parent[index];
     return index;
   };
+  const identity = (entry) => cardIdentity(entry.row?.card, entry.last4);
   for (let i = 0; i < entries.length; i += 1) {
     for (let j = i + 1; j < entries.length; j += 1) {
-      if (last4Compatible(entries[i].last4, entries[j].last4)) {
+      const left = identity(entries[i]);
+      const right = identity(entries[j]);
+      const compatible = !left || !right || left === right;
+      if (compatible) {
         const a = find(i);
         const b = find(j);
         if (a !== b) parent[b] = a;
@@ -317,7 +421,7 @@ export function dedupeStatementFiles(files) {
     }
 
     for (const entries of byKey.values()) {
-      for (const cluster of splitByCardNumber(entries)) {
+      for (const cluster of splitByCard(entries)) {
         const counts = new Map();
         for (const entry of cluster) {
           counts.set(entry.fileIndex, (counts.get(entry.fileIndex) || 0) + 1);
@@ -388,4 +492,45 @@ export function rowsSignature(rows) {
   );
   parts.sort();
   return parts.join("\u0002");
+}
+
+/**
+ * The identity a per-charge decision is filed under.
+ *
+ * Date, amount, description and card, plus an ordinal for the rare case of two
+ * genuinely identical charges on one card the same day. The card is part of it
+ * on purpose: the same charge on two cards is two charges, and a change made
+ * to one must not follow the other.
+ *
+ * Stable across a re-upload, a renamed file, and adding or removing other
+ * files, because every part of it comes from the row itself and the ordinal
+ * counts rows that are identical in all four parts.
+ */
+export function transactionId(row) {
+  return [
+    String(row?.transaction_date ?? "").slice(0, 10),
+    Number(row?.amount).toFixed(2),
+    normalizeDescription(row?.description),
+    cardIdentity(row?.card, row?.card_last4),
+  ].join("\u0001");
+}
+
+/**
+ * Attach ``tx_id`` to every row, numbering repeats of one identity in order.
+ *
+ * Call this once, after dedupe and before any aggregation, so the number a
+ * decision was saved under is the number it is looked up by later. Rows are
+ * sorted first so the numbering does not depend on the order files were
+ * picked: two identical charges are interchangeable, and either one can carry
+ * the decision.
+ */
+export function assignTransactionIds(rows) {
+  const ordered = [...(rows || [])].sort(compareTransactions);
+  const seen = new Map();
+  return ordered.map((row) => {
+    const base = transactionId(row);
+    const ordinal = seen.get(base) || 0;
+    seen.set(base, ordinal + 1);
+    return { ...row, tx_id: `${base}\u0001${ordinal}` };
+  });
 }

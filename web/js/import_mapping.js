@@ -547,8 +547,11 @@ function parseGuess(rows, headers, mapping, sourceFile) {
       dropVenmoPaybacks: false,
     });
   }
-  const kept = parsed.filter((row) => Number(row.amount) > 0);
-  return [kept, mapping];
+  // Credits stay. A refund is part of the month it landed in: dropping it
+  // leaves a $42 purchase and its $42 return reading as $42 of spending.
+  // Payments and transfers are handled by the "not spending" prompt instead,
+  // where the visitor can see them and change their mind.
+  return [parsed, mapping];
 }
 
 export function importStatementFiles(files, overrides = {}) {

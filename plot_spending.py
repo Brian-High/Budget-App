@@ -126,7 +126,8 @@ def load_monthly_by_card(
             # allow case-insensitive Venmo match
             if not (is_venmo and any(c.lower() in VENMO_SOURCE_CARDS for c in cards)):
                 continue
-        if amount <= 0:
+        # Credits are kept: a refund reduces the month it landed in.
+        if amount == 0:
             continue
         data[month][card] += amount
         seen_cards.add(card)

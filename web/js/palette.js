@@ -38,6 +38,9 @@ export const CATEGORY_COLORS = {
   "Fees & interest": "#8cadd9",
   Other: "#a1bece",
   Uncategorized: "#c45fb6",
+  // A distinct violet, clear of Entertainment (#a088c3) and Uncategorized by
+  // ΔE 18.9 and 19.1, and of every fallback ramp colour by 40.
+  "One-offs": "#a675cd",
 };
 
 export const CARD_COLORS = {

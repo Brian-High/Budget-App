@@ -118,9 +118,11 @@ class SampleImportTests(unittest.TestCase):
             for tx in cls.result.transactions
         ]
 
-    def test_import_keeps_spend_only(self):
+    def test_import_keeps_credits(self):
+        # Credits are kept so a refund reduces the month it landed in; the
+        # "not spending" prompt is what takes a card payment out of the totals.
         self.assertGreater(self.result.stats["final"], 0)
-        self.assertTrue(all(float(row["amount"]) > 0 for row in self.rows))
+        self.assertTrue(any(float(row["amount"]) < 0 for row in self.rows))
         self.assertEqual(
             {report.status for report in self.result.reports},
             {"recognized"},

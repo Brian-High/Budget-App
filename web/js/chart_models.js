@@ -4,8 +4,9 @@ import { sortBarsDescending } from "./bar_order.js";
 import { OTHER_COLOR } from "./palette.js";
 import {
   GROUP_COLORS,
+  ONE_OFFS,
   categoriesRolledIntoOther,
-  colorFor,
+  colorForCategory,
   foldRemainderIntoOther,
   monthLabel,
 } from "./plot_categories.js";
@@ -19,8 +20,10 @@ import {
 } from "./plot_spending.js";
 import { averageMonthlySpend, shortMonth } from "./spend_analyzer.js";
 
-function categoryColors(plotCats) {
-  const colors = Object.fromEntries(plotCats.map((cat, index) => [cat, colorFor(cat, index)]));
+function categoryColors(plotCats, decisions = null) {
+  const colors = Object.fromEntries(
+    plotCats.map((cat, index) => [cat, colorForCategory(decisions, cat, index)]),
+  );
   if ("Other" in colors && !("Other" in GROUP_COLORS)) colors.Other = OTHER_COLOR;
   return colors;
 }
@@ -30,7 +33,7 @@ export function buildCategoryChartModel(
   totals,
   months,
   monthly,
-  { topN = 8, always } = {},
+  { topN = 8, always, decisions = null } = {},
 ) {
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, totals, topN, always);
   const [plotCats, barTotals, monthlyPlot, usedOther] = foldRemainderIntoOther(
@@ -40,7 +43,7 @@ export function buildCategoryChartModel(
     monthly,
     months,
   );
-  const colors = categoryColors(plotCats);
+  const colors = categoryColors(plotCats, decisions);
   const bars = sortBarsDescending(
     Object.keys(barTotals).map((category) => ({
       category,
@@ -93,12 +96,27 @@ export function buildAveragesChartModel(
   totals,
   months,
   monthly,
-  { topN = 8, always, today = null } = {},
+  { topN = 8, always, today = null, decisions = null } = {},
 ) {
-  const bars = months.map((month) => ({ month, total: monthTotalsFor(monthly, month) }));
+  // The average is a typical month. A one-off purchase is quoted beside it
+  // rather than divided into it, and the tab's per-category figures follow the
+  // same rule so the two cannot disagree.
+  const bars = months.map((month) => ({
+    month,
+    total: monthTotalsFor(monthly, month) - (monthly[month]?.[ONE_OFFS] || 0),
+  }));
   const average = averageMonthlySpend(bars, { today });
   const nMonths = Math.max(average.count, 1);
-  const averages = Object.fromEntries(categories.map((cat) => [cat, (totals[cat] || 0) / nMonths]));
+  const oneOffsTotal = totals[ONE_OFFS] || 0;
+  // A one-off gets no monthly average of its own — that is the whole point —
+  // but it stays in the list with its period total, so it reads as "counted,
+  // not averaged" rather than "$0, you have none".
+  const averages = Object.fromEntries(
+    categories
+      .filter((cat) => cat !== ONE_OFFS)
+      .map((cat) => [cat, (totals[cat] || 0) / nMonths]),
+  );
+  if (categories.includes(ONE_OFFS)) averages[ONE_OFFS] = 0;
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, averages, topN, always);
   const [plotCats, barAvgs, monthlyPlot] = foldRemainderIntoOther(
     named,
@@ -108,13 +126,22 @@ export function buildAveragesChartModel(
     months,
   );
   const [, barPeriodTotals] = foldRemainderIntoOther(named, remainder, totals, monthly, months);
-  const colors = categoryColors(plotCats);
+  const colors = categoryColors(plotCats, decisions);
   const sortedBars = sortBarsDescending(
     Object.keys(barAvgs).map((category) => ({
       category,
       amount: barAvgs[category] || 0,
       periodTotal: barPeriodTotals[category] || 0,
       color: colors[category] || OTHER_COLOR,
+      // One-offs has no monthly average: it shows its period total instead, so
+      // the row reads as "counted, not averaged" rather than "$0".
+      ...(category === ONE_OFFS && barPeriodTotals[ONE_OFFS]
+        ? {
+            amount: barPeriodTotals[ONE_OFFS],
+            suffix: "",
+            label: "One-offs (total)",
+          }
+        : {}),
     })),
   );
   const series = plotCats.map((category, index) => ({
@@ -125,7 +152,9 @@ export function buildAveragesChartModel(
     legendrank: index + 1,
   }));
   const grand = Object.values(totals).reduce((sum, value) => sum + value, 0);
-  const grandAvg = grand / nMonths;
+  // The typical-month figure leaves the one-offs out; the total beside it still
+  // includes them, because they are real spending.
+  const grandAvg = (grand - oneOffsTotal) / nMonths;
   return {
     kind: "averages",
     totalsTitle: `Average per month (÷ ${nMonths} months)`,
@@ -147,6 +176,8 @@ export function buildAveragesChartModel(
     grandAvg,
     average,
     averageNote: averageNoteFor(average),
+    oneOffsTotal,
+    hasOneOffs: Boolean(oneOffsTotal),
   };
 }
 

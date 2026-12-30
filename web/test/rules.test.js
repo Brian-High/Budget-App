@@ -59,15 +59,33 @@ test("unrecognized files ask for a mapping", () => {
   assert.equal(mappingIsComplete(result.reports[0].mapping), false);
 });
 
-test("spend-only import drops payments", () => {
+test("import keeps credits so a refund reduces its month", () => {
   const csv = [
     "Date,Description,Amount,Category",
     "01/02/2026,CHIPOTLE,12.00,Dining",
     "01/03/2026,PAYMENT,-40.00,Payments",
   ].join("\n");
   const result = importStatementFiles([["2026 Amex.csv", csv]]);
-  assert.equal(result.transactions.length, 1);
+  assert.equal(result.transactions.length, 2);
   assert.equal(result.transactions[0].description, "CHIPOTLE");
+  // The payment is still in the data; the "not spending" prompt is what takes
+  // it out of the totals, and that is a decision the visitor can undo.
+  const payment = result.transactions.find((row) => row.description === "PAYMENT");
+  assert.equal(payment.amount, "-40.00");
+});
+
+test("a refund and its purchase net out in the month total", () => {
+  const csv = [
+    "Date,Description,Amount,Category",
+    "03/02/2026,AMAZON MARKETPLACE,42.00,Merchandise",
+    "03/09/2026,AMAZON RETURN,-42.00,Merchandise",
+    "03/10/2026,STARBUCKS,5.00,Dining",
+  ].join("\n");
+  const imported = importStatementFiles([["2026 Amex.csv", csv]]);
+  assert.equal(imported.transactions.length, 3);
+  const loaded = loadTransactions({ rows: imported.transactions, useMerchantRules: true });
+  const total = loaded.reduce((sum, row) => sum + row.amount, 0);
+  assert.equal(total, 5);
 });
 
 test("Venmo payback band is detected after invert", () => {

@@ -219,6 +219,17 @@ export function mountAveragesCharts(host, { model, rows, state, rerender }) {
       expandHtml,
     })}
     ${model.averageNote ? `<p class="caption sa-avg-note">${escapeHtml(model.averageNote)}</p>` : ""}
+    ${
+      model.hasOneOffs
+        ? `<p class="caption sa-avg-note">Excludes One-offs (${escapeHtml(
+            model.oneOffsTotal.toLocaleString("en-US", {
+              style: "currency",
+              currency: "USD",
+              maximumFractionDigits: 0,
+            }),
+          )}), so one big purchase doesn't inflate a typical month.</p>`
+        : ""
+    }
     <h2 class="chart-heading">${escapeHtml(model.monthlyTitle)}</h2>
     <div id="chart-legend" class="chart-legend interactive"></div>
     <div id="monthly-chart" class="svg-chart"></div>

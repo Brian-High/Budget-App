@@ -305,10 +305,10 @@
       "unrecognized": 0,
       "empty": 0,
       "errors": 0,
-      "rows_kept": 793,
+      "rows_kept": 829,
       "duplicates_removed": 0,
       "redundant_files": 0,
-      "final": 793
+      "final": 829
     },
     "reports": [
       {
@@ -317,7 +317,7 @@
         "accounts": [
           "Amex"
         ],
-        "rows_kept": 264,
+        "rows_kept": 276,
         "columns_used": "Date \u2192 date, Description \u2192 description, Amount \u2192 amount, Category \u2192 category"
       },
       {
@@ -326,7 +326,7 @@
         "accounts": [
           "Discover"
         ],
-        "rows_kept": 264,
+        "rows_kept": 276,
         "columns_used": "Trans. Date \u2192 date, Post Date \u2192 posted, Description \u2192 description, Amount \u2192 amount, Category \u2192 category"
       },
       {
@@ -335,7 +335,7 @@
         "accounts": [
           "Journey"
         ],
-        "rows_kept": 265,
+        "rows_kept": 277,
         "columns_used": "Transaction Date \u2192 date, Posted Date \u2192 posted, Description \u2192 description, Debit \u2192 debit, Credit \u2192 credit, Category \u2192 category, Card No. \u2192 last 4"
       }
     ],
@@ -1013,6 +1013,36 @@
       {
         "card": "Journey",
         "card_last4": "4412",
+        "transaction_date": "2026-01-25",
+        "posted_date": "2026-01-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-01-26",
+        "posted_date": "2026-01-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-01-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
         "transaction_date": "2026-02-01",
         "posted_date": "2026-02-02",
         "description": "HOME DEPOT #1022",
@@ -1668,6 +1698,36 @@
         "description": "WHOLEFDS MKT 102",
         "amount": "58.40",
         "category": "Merchandise-Groceries",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
+        "transaction_date": "2026-02-25",
+        "posted_date": "2026-02-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-02-26",
+        "posted_date": "2026-02-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-02-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
         "source_file": "2026 Amex.csv"
       },
       {
@@ -2333,6 +2393,36 @@
       {
         "card": "Journey",
         "card_last4": "4412",
+        "transaction_date": "2026-03-25",
+        "posted_date": "2026-03-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-03-26",
+        "posted_date": "2026-03-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-03-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
         "transaction_date": "2026-04-01",
         "posted_date": "2026-04-02",
         "description": "TRADER JOE'S #512",
@@ -2988,6 +3078,36 @@
         "description": "REI #88",
         "amount": "79.95",
         "category": "Merchandise-Sporting Goods",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
+        "transaction_date": "2026-04-25",
+        "posted_date": "2026-04-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-04-26",
+        "posted_date": "2026-04-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-04-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
         "source_file": "2026 Amex.csv"
       },
       {
@@ -3653,6 +3773,36 @@
       {
         "card": "Journey",
         "card_last4": "4412",
+        "transaction_date": "2026-05-25",
+        "posted_date": "2026-05-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-05-26",
+        "posted_date": "2026-05-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-05-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
         "transaction_date": "2026-06-01",
         "posted_date": "2026-06-02",
         "description": "STARBUCKS 8821",
@@ -4308,6 +4458,36 @@
         "description": "WHOLEFDS MKT 102",
         "amount": "64.10",
         "category": "Merchandise-Groceries",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
+        "transaction_date": "2026-06-25",
+        "posted_date": "2026-06-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-06-26",
+        "posted_date": "2026-06-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-06-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
         "source_file": "2026 Amex.csv"
       },
       {
@@ -4973,6 +5153,36 @@
       {
         "card": "Journey",
         "card_last4": "4412",
+        "transaction_date": "2026-07-25",
+        "posted_date": "2026-07-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-07-26",
+        "posted_date": "2026-07-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-07-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
         "transaction_date": "2026-08-01",
         "posted_date": "2026-08-02",
         "description": "SHELL OIL 12991",
@@ -5628,6 +5838,36 @@
         "description": "OPENAI *CHATGPT",
         "amount": "20.00",
         "category": "Business Services",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
+        "transaction_date": "2026-08-25",
+        "posted_date": "2026-08-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-08-26",
+        "posted_date": "2026-08-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-08-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
         "source_file": "2026 Amex.csv"
       },
       {
@@ -6293,6 +6533,36 @@
       {
         "card": "Journey",
         "card_last4": "4412",
+        "transaction_date": "2026-09-25",
+        "posted_date": "2026-09-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-09-26",
+        "posted_date": "2026-09-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-09-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
         "transaction_date": "2026-10-01",
         "posted_date": "2026-10-02",
         "description": "HOME DEPOT #1022",
@@ -6948,6 +7218,36 @@
         "description": "TST* TWO FOOLS",
         "amount": "46.20",
         "category": "Restaurant-Bar & Caf\u00e9",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
+        "transaction_date": "2026-10-25",
+        "posted_date": "2026-10-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-10-26",
+        "posted_date": "2026-10-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-10-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
         "source_file": "2026 Amex.csv"
       },
       {
@@ -7613,6 +7913,36 @@
       {
         "card": "Journey",
         "card_last4": "4412",
+        "transaction_date": "2026-11-25",
+        "posted_date": "2026-11-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-11-26",
+        "posted_date": "2026-11-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-11-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
+        "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
         "transaction_date": "2026-12-01",
         "posted_date": "2026-12-02",
         "description": "TRADER JOE'S #512",
@@ -8269,6 +8599,36 @@
         "amount": "58.40",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Journey",
+        "card_last4": "4412",
+        "transaction_date": "2026-12-25",
+        "posted_date": "2026-12-25",
+        "description": "AUTOPAY PAYMENT",
+        "amount": "-420.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Discover",
+        "card_last4": "",
+        "transaction_date": "2026-12-26",
+        "posted_date": "2026-12-26",
+        "description": "INTERNET PAYMENT",
+        "amount": "-310.00",
+        "category": "Payments and Credits",
+        "source_file": "2026 Discover.csv"
+      },
+      {
+        "card": "Amex",
+        "card_last4": "",
+        "transaction_date": "2026-12-27",
+        "posted_date": "",
+        "description": "PAYMENT RECEIVED",
+        "amount": "-500.00",
+        "category": "Payments",
+        "source_file": "2026 Amex.csv"
       }
     ]
   },
@@ -8289,8 +8649,8 @@
   },
   "categories": {
     "rule_hits": 793,
-    "loaded_count": 793,
-    "trimmed_count": 793,
+    "loaded_count": 829,
+    "trimmed_count": 829,
     "categories": [
       "Groceries",
       "Outdoor",
@@ -8300,7 +8660,9 @@
       "Home improvement",
       "Travel",
       "Entertainment",
-      "Amazon"
+      "Amazon",
+      "Payments",
+      "Other"
     ],
     "totals": {
       "Gas": 3503.3900000000012,
@@ -8311,6 +8673,8 @@
       "Subscriptions": 2348.129999999999,
       "Amazon": 1015.6600000000002,
       "Outdoor": 4208.849999999999,
+      "Other": -8760.0,
+      "Payments": -6000.0,
       "Travel": 1747.2
     },
     "months": [
@@ -8336,7 +8700,9 @@
         "Subscriptions": 201.42000000000002,
         "Groceries": 1195.1399999999999,
         "Amazon": 87.52000000000001,
-        "Outdoor": 324.0
+        "Outdoor": 324.0,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-02": {
         "Home improvement": 197.32,
@@ -8347,7 +8713,9 @@
         "Restaurant": 299.35,
         "Outdoor": 322.95,
         "Entertainment": 77.1,
-        "Travel": 250.5
+        "Travel": 250.5,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-03": {
         "Subscriptions": 207.78,
@@ -8357,7 +8725,9 @@
         "Restaurant": 298.3,
         "Outdoor": 325.05,
         "Entertainment": 77.1,
-        "Home improvement": 130.78
+        "Home improvement": 130.78,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-04": {
         "Groceries": 1163.76,
@@ -8368,7 +8738,9 @@
         "Outdoor": 403.95,
         "Entertainment": 77.1,
         "Travel": 249.45,
-        "Home improvement": 128.48000000000002
+        "Home improvement": 128.48000000000002,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-05": {
         "Amazon": 90.97,
@@ -8379,7 +8751,9 @@
         "Subscriptions": 166.54,
         "Gas": 289.73999999999995,
         "Home improvement": 197.32,
-        "Travel": 248.4
+        "Travel": 248.4,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-06": {
         "Restaurant": 367.1,
@@ -8389,7 +8763,9 @@
         "Gas": 292.04,
         "Home improvement": 193.87,
         "Outdoor": 324.0,
-        "Amazon": 59.879999999999995
+        "Amazon": 59.879999999999995,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-07": {
         "Groceries": 1365.26,
@@ -8400,7 +8776,9 @@
         "Outdoor": 322.95,
         "Entertainment": 77.1,
         "Amazon": 57.58,
-        "Travel": 250.5
+        "Travel": 250.5,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-08": {
         "Gas": 331.99,
@@ -8410,7 +8788,9 @@
         "Subscriptions": 206.63000000000002,
         "Outdoor": 325.05,
         "Entertainment": 77.1,
-        "Amazon": 90.97
+        "Amazon": 90.97,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-09": {
         "Restaurant": 336.40000000000003,
@@ -8421,7 +8801,9 @@
         "Entertainment": 77.1,
         "Groceries": 1071.59,
         "Amazon": 87.52000000000001,
-        "Travel": 249.45
+        "Travel": 249.45,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-10": {
         "Home improvement": 197.32,
@@ -8432,7 +8814,9 @@
         "Groceries": 1168.16,
         "Amazon": 89.82000000000001,
         "Gas": 243.96,
-        "Travel": 248.4
+        "Travel": 248.4,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-11": {
         "Subscriptions": 200.27,
@@ -8442,7 +8826,9 @@
         "Amazon": 92.12,
         "Gas": 290.89,
         "Outdoor": 324.0,
-        "Home improvement": 130.78
+        "Home improvement": 130.78,
+        "Other": -730.0,
+        "Payments": -500.0
       },
       "2026-12": {
         "Groceries": 1364.1100000000001,
@@ -8453,7 +8839,9 @@
         "Outdoor": 322.95,
         "Entertainment": 77.1,
         "Home improvement": 128.48000000000002,
-        "Travel": 250.5
+        "Travel": 250.5,
+        "Other": -730.0,
+        "Payments": -500.0
       }
     },
     "named": [
@@ -8467,17 +8855,27 @@
       "Entertainment"
     ],
     "remainder": [
-      "Amazon"
+      "Amazon",
+      "Other",
+      "Payments"
     ],
     "other_detail": [
       {
         "category": "Amazon",
         "total": 1015.66
+      },
+      {
+        "category": "Payments",
+        "total": -6000.0
+      },
+      {
+        "category": "Other",
+        "total": -8760.0
       }
     ]
   },
   "ytd": {
-    "count": 793,
+    "count": 826,
     "first": "2026-01-01",
     "last": "2026-12-24"
   },
@@ -8503,93 +8901,93 @@
     ],
     "data": {
       "2026-01": {
-        "Journey": 886.1399999999999,
-        "Discover": 668.9,
-        "Amex": 1201.6999999999998
+        "Journey": 466.1399999999999,
+        "Discover": 358.9,
+        "Amex": 701.6999999999998
       },
       "2026-02": {
-        "Journey": 915.4799999999999,
-        "Discover": 724.1,
-        "Amex": 1407.0500000000002
+        "Journey": 495.4799999999999,
+        "Discover": 414.1,
+        "Amex": 907.0500000000002
       },
       "2026-03": {
-        "Journey": 893.5699999999999,
-        "Discover": 751.66,
-        "Amex": 1169.8000000000002
+        "Journey": 473.56999999999994,
+        "Discover": 441.65999999999997,
+        "Amex": 669.8000000000002
       },
       "2026-04": {
-        "Journey": 892.83,
-        "Discover": 690.2599999999999,
-        "Amex": 1383.4499999999998
+        "Journey": 472.83000000000004,
+        "Discover": 380.2599999999999,
+        "Amex": 883.4499999999998
       },
       "2026-05": {
-        "Journey": 903.6200000000001,
-        "Discover": 669.71,
-        "Amex": 1409.65
+        "Journey": 483.6200000000001,
+        "Discover": 359.71000000000004,
+        "Amex": 909.6500000000001
       },
       "2026-06": {
-        "Journey": 891.4699999999999,
-        "Discover": 668.9,
-        "Amex": 1201.6999999999998
+        "Journey": 471.4699999999999,
+        "Discover": 358.9,
+        "Amex": 701.6999999999998
       },
       "2026-07": {
-        "Journey": 937.32,
-        "Discover": 724.1,
-        "Amex": 1407.0500000000002
+        "Journey": 517.32,
+        "Discover": 414.1,
+        "Amex": 907.0500000000002
       },
       "2026-08": {
-        "Journey": 878.5400000000002,
-        "Discover": 751.66,
-        "Amex": 1169.8000000000002
+        "Journey": 458.5400000000002,
+        "Discover": 441.65999999999997,
+        "Amex": 669.8000000000002
       },
       "2026-09": {
-        "Journey": 843.8099999999998,
-        "Discover": 690.2599999999999,
-        "Amex": 1383.4499999999998
+        "Journey": 423.80999999999983,
+        "Discover": 380.2599999999999,
+        "Amex": 883.4499999999998
       },
       "2026-10": {
-        "Journey": 915.4799999999999,
-        "Discover": 669.71,
-        "Amex": 1409.65
+        "Journey": 495.4799999999999,
+        "Discover": 359.71000000000004,
+        "Amex": 909.6500000000001
       },
       "2026-11": {
-        "Journey": 893.5699999999999,
-        "Discover": 668.9,
-        "Amex": 1201.6999999999998
+        "Journey": 473.56999999999994,
+        "Discover": 358.9,
+        "Amex": 701.6999999999998
       },
       "2026-12": {
-        "Journey": 892.83,
-        "Discover": 724.1,
-        "Amex": 1407.0500000000002
+        "Journey": 472.83000000000004,
+        "Discover": 414.1,
+        "Amex": 907.0500000000002
       }
     },
     "totals": [
-      2756.74,
-      3046.63,
-      2815.03,
-      2966.54,
-      2982.9800000000005,
-      2762.0699999999997,
-      3068.4700000000003,
-      2800.0000000000005,
-      2917.5199999999995,
-      2994.84,
-      2764.1699999999996,
-      3023.9800000000005
+      1526.7399999999998,
+      1816.63,
+      1585.0300000000002,
+      1736.5399999999997,
+      1752.9800000000002,
+      1532.0699999999997,
+      1838.4700000000003,
+      1570.0000000000005,
+      1687.5199999999995,
+      1764.8400000000001,
+      1534.1699999999996,
+      1793.9800000000002
     ],
     "moving_average": [
       null,
       null,
-      2872.7999999999997,
-      2942.7333333333336,
-      2921.516666666667,
-      2903.8633333333332,
-      2937.84,
-      2876.846666666667,
-      2928.6633333333334,
-      2904.1200000000003,
-      2892.1766666666663,
-      2927.6633333333334
+      1642.8,
+      1712.7333333333333,
+      1691.5166666666667,
+      1673.8633333333335,
+      1707.8400000000001,
+      1646.846666666667,
+      1698.6633333333332,
+      1674.1200000000001,
+      1662.1766666666663,
+      1697.6633333333332
     ]
   },
   "rule_report": {
@@ -8633,6 +9031,8 @@
       "Merchandise": 12094.250000000002,
       "Services": 2348.129999999999,
       "Groceries": 10153.199999999992,
+      "Other": -8760.0,
+      "Payments": -6000.0,
       "Travel": 1747.2
     },
     "refined_totals": {
@@ -8644,6 +9044,8 @@
       "Groceries": 14933.90999999999,
       "Amazon": 1015.6600000000002,
       "Outdoor": 4208.849999999999,
+      "Other": -8760.0,
+      "Payments": -6000.0,
       "Travel": 1747.2
     }
   },

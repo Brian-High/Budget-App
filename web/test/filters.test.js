@@ -57,7 +57,9 @@ test("sample date and card filters change the matching transaction count", () =>
   });
   const withoutAmex = matchingSpendRows(rows, { cards: new Set(cards.filter((card) => card !== "Amex")) });
   const none = matchingSpendRows(rows, { cards: new Set() });
-  assert.equal(all.length, 793);
+  // 829 = every parsed row including the 36 card payments, which are kept now
+  // and offered to the visitor as "not spending" rather than dropped silently.
+  assert.equal(all.length, 829);
   assert.ok(lastMonth.length > 0 && lastMonth.length < all.length);
   assert.ok(withoutAmex.length > 0 && withoutAmex.length < all.length);
   assert.equal(none.length, 0);

@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [master]
+  # Lets the check be run on a branch by hand, e.g. after a PR is retargeted
+  # and GitHub does not schedule a fresh pull_request run for the new base.
+  workflow_dispatch:
 
 jobs:
   test:

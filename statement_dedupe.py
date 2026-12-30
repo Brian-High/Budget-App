@@ -41,6 +41,8 @@ ISSUER_LABELS = (
 OVERLAP_MIN_ROWS = 3
 OVERLAP_SHARE = 0.5
 
+_ISSUER_ONLY_LABELS = frozenset(ISSUER_LABELS)
+
 
 def normalize_description(value: str | None) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip().lower()
@@ -77,6 +79,67 @@ def account_label_score(label: str | None, *, explicit: bool = False) -> int:
     return 60
 
 
+def is_specific_card_label(card: str | None) -> bool:
+    """True when a label names a card rather than a bank or a filename."""
+    text = str(card or "").strip().lower()
+    if not text or text in {"account", "unknown"}:
+        return False
+    if text in _ISSUER_ONLY_LABELS:
+        return False
+    return any(word in text for word in SPECIFIC_LABEL_WORDS)
+
+
+def card_identity(card: str | None, last4: str | None) -> str:
+    """The account a row belongs to, as far as "same card" goes.
+
+    A card number wins outright. Without one, a specific card name still tells
+    two files apart, while a bare issuer or a filename-derived label says
+    nothing and lets the overlap tests decide.
+    """
+    digits = normalize_last4(last4)
+    if digits:
+        return f"#{digits}"
+    if not is_specific_card_label(card):
+        return ""
+    return f"name:{str(card).strip().lower()}"
+
+
+def row_card_identity(row: Transaction) -> str:
+    return card_identity(row.card, row.card_last4)
+
+
+def rows_overlap_count_matching_card(
+    left: list[Transaction],
+    right: list[Transaction],
+) -> int:
+    """Shared rows whose card identity does not contradict.
+
+    A row that names no card matches anything, so a generic export still lines
+    up with the card-named export of the same statement.
+    """
+    def bucket(rows: list[Transaction]) -> dict[tuple[str, str, str], dict[str, int]]:
+        out: dict[tuple[str, str, str], dict[str, int]] = {}
+        for row in rows:
+            by_card = out.setdefault(transaction_match_key(row), {})
+            identity = row_card_identity(row)
+            by_card[identity] = by_card.get(identity, 0) + 1
+        return out
+
+    a = bucket(left)
+    b = bucket(right)
+    shared = 0
+    for key, left_cards in a.items():
+        right_cards = b.get(key)
+        if not right_cards:
+            continue
+        left_named = [name for name in left_cards if name]
+        right_named = [name for name in right_cards if name]
+        if left_named and right_named and not any(name in right_cards for name in left_named):
+            continue
+        shared += min(sum(left_cards.values()), sum(right_cards.values()))
+    return shared
+
+
 def _key_counts(rows: list[Transaction]) -> dict[tuple[str, str, str], int]:
     counts: dict[tuple[str, str, str], int] = {}
     for row in rows:
@@ -97,6 +160,19 @@ def _last4_sets(files: list["StatementFile"]) -> list[set[str]]:
         {normalize_last4(row.card_last4) for row in file.rows if normalize_last4(row.card_last4)}
         for file in files
     ]
+
+
+def _file_card_identities(file: "StatementFile") -> set[str]:
+    return {row_card_identity(row) for row in file.rows if row_card_identity(row)}
+
+
+def _named_cards_disagree(left: "StatementFile", right: "StatementFile") -> bool:
+    """True when both files name cards and no card is shared."""
+    a = _file_card_identities(left)
+    b = _file_card_identities(right)
+    if not a or not b:
+        return False
+    return not (a & b)
 
 
 def _find_root(parent: list[int], index: int) -> int:
@@ -132,11 +208,15 @@ def group_statement_files(files: list["StatementFile"]) -> list[list[int]]:
             # number is shared, however similar one coincidental charge looks.
             if last4[i] and last4[j]:
                 continue
+            # Same rule for a card name with no number: "Amex" and "Journey" are
+            # different cards, and an identical charge on both is not a duplicate.
+            if _named_cards_disagree(files[i], files[j]):
+                continue
             rows_a, rows_b = files[i].rows, files[j].rows
             small = min(len(rows_a), len(rows_b))
             if not small:
                 continue
-            shared = rows_overlap_count(rows_a, rows_b)
+            shared = rows_overlap_count_matching_card(rows_a, rows_b)
             identical = shared == len(rows_a) == len(rows_b)
             if identical or (shared >= OVERLAP_MIN_ROWS and shared / small >= OVERLAP_SHARE):
                 union(i, j)
@@ -186,15 +266,13 @@ def _relabel_group(files: list["StatementFile"], group: list[int]) -> None:
         file.rows = relabeled
 
 
-def _last4_compatible(left: str, right: str) -> bool:
-    return not left or not right or left == right
+def _split_by_card(entries: list[dict]) -> list[list[dict]]:
+    """Split one key's rows into card-compatible clusters.
 
-
-def _split_by_card_number(entries: list[dict]) -> list[list[dict]]:
-    """Split one key's rows into card-number-compatible clusters.
-
-    A row with no card number joins any cluster, so an export without a card
-    column still matches the same charge from a file that has one.
+    Two charges that look identical but sit on different cards are different
+    charges, so they must never cancel each other out. A row that says nothing
+    about its card joins any cluster, so an export without a card column still
+    matches the same charge from a file that has one.
     """
     parent = list(range(len(entries)))
 
@@ -203,9 +281,14 @@ def _split_by_card_number(entries: list[dict]) -> list[list[dict]]:
             index = parent[index]
         return index
 
+    def identity(entry: dict) -> str:
+        return card_identity(entry["row"].card, entry["last4"])
+
     for i in range(len(entries)):
         for j in range(i + 1, len(entries)):
-            if _last4_compatible(entries[i]["last4"], entries[j]["last4"]):
+            left = identity(entries[i])
+            right = identity(entries[j])
+            if not left or not right or left == right:
                 a, b = find(i), find(j)
                 if a != b:
                     parent[b] = a
@@ -305,7 +388,7 @@ def dedupe_statement_files(files: list[StatementFile]) -> DedupeResult:
                 )
 
         for entries in by_key.values():
-            for cluster in _split_by_card_number(entries):
+            for cluster in _split_by_card(entries):
                 counts: dict[int, int] = {}
                 for entry in cluster:
                     counts[entry["file_index"]] = counts.get(entry["file_index"], 0) + 1

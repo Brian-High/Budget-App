@@ -1029,8 +1029,10 @@ def _parse_guess(
             apply_spend_only=False,
             drop_venmo_paybacks=False,
         )
-    kept = [row for row in parsed if float(row.amount) > 0]
-    return kept, mapping
+    # Credits stay. A refund is part of the month it landed in: dropping it
+    # leaves a $42 purchase and its $42 return reading as $42 of spending.
+    # Payments and transfers are handled by the "not spending" prompt instead.
+    return parsed, mapping
 
 
 def import_statement_files(
