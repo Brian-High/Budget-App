@@ -118,10 +118,17 @@ export function editSheetHtml({
 }
 
 /** The list behind the "N not spending" counter. */
-export function hiddenListHtml({ entries, hiddenCategories, decisions }) {
-  const charges = entries.filter((entry) => entry.kind === "charge");
+export function hiddenListHtml({ entries: entriesAll, hiddenCategories, decisions }) {
+  const charges = (entriesAll || []).filter((entry) => entry.kind === "charge");
+  const merchants = (entriesAll || []).filter((entry) => entry.kind === "merchant");
   const categories = hiddenCategories || [];
-  const nothing = !charges.length && !categories.length;
+  const nothing = !charges.length && !merchants.length && !categories.length;
+  const row = (entry, kind) => `
+        <div class="hidden-item">
+          <span class="hidden-what">${escapeHtml(entry.label)}</span>
+          <span class="hidden-why">${escapeHtml(entry.detail)}</span>
+          <button type="button" class="restore" data-restore="${escapeHtml(entry.key)}" data-restore-kind="${escapeHtml(kind)}">Count again</button>
+        </div>`;
   return `
   <div class="sheet-backdrop" data-sheet-close></div>
   <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="hidden-title">
@@ -136,34 +143,9 @@ export function hiddenListHtml({ entries, hiddenCategories, decisions }) {
         ? `<p class="sheet-empty">Nothing is left out right now. Open a charge and choose <strong>Not spending</strong> to keep a payment or transfer out of your totals.</p>`
         : ""
     }
-    ${
-      charges.length
-        ? `<p class="section-label">Charges</p>${charges
-            .map(
-              (entry) => `
-        <div class="hidden-item">
-          <span class="hidden-what">${escapeHtml(entry.label)}</span>
-          <span class="hidden-why">${escapeHtml(entry.detail)}</span>
-          <button type="button" class="restore" data-restore="${escapeHtml(entry.key)}" data-restore-kind="${escapeHtml(entry.decisionKind)}">Count again</button>
-        </div>`,
-            )
-            .join("")}`
-        : ""
-    }
-    ${
-      categories.length
-        ? `<p class="section-label">Categories</p>${categories
-            .map(
-              (entry) => `
-        <div class="hidden-item">
-          <span class="hidden-what">${escapeHtml(entry.label)}</span>
-          <span class="hidden-why">${escapeHtml(entry.detail)}</span>
-          <button type="button" class="restore" data-restore="${escapeHtml(entry.key)}" data-restore-kind="merchant">Count again</button>
-        </div>`,
-            )
-            .join("")}`
-        : ""
-    }
+    ${charges.length ? `<p class="section-label">Charges</p>${charges.map((e) => row(e, e.decisionKind)).join("")}` : ""}
+    ${merchants.length ? `<p class="section-label">Every charge from a merchant</p>${merchants.map((e) => row(e, "merchant")).join("")}` : ""}
+    ${categories.length ? `<p class="section-label">Categories</p>${categories.map((e) => row(e, "merchant")).join("")}` : ""}
   </section>`;
 }
 

@@ -227,13 +227,14 @@ export function buildSpendAnalyzerModel({
   const peak = months.reduce((max, key) => Math.max(max, byMonth.get(key)?.total || 0), 0);
   const scale = peak > 0 ? peak / BAR_HEADROOM : 0;
   const monthBars = months.map((key) => {
-    const entry = byMonth.get(key) || { total: 0, count: 0 };
+    const entry = byMonth.get(key) || { total: 0, count: 0, credits: 0 };
     return {
       month: key,
       label: monthName(key),
       short: shortMonth(key),
       total: entry.total,
       count: entry.count,
+      credits: entry.credits || 0,
       heightPct: scale > 0 ? Math.max(2, (entry.total / scale) * 100) : 0,
       selected: key === selected,
     };
