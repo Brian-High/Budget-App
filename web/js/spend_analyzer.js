@@ -152,24 +152,32 @@ export function newestMonth(months) {
   return newest;
 }
 
-/** The field a breakdown groups on. */
-export function breakdownKey(row, tab) {
+export const OTHER_LABEL = "Other";
+
+/** The field a breakdown groups on.
+ *
+ * `foldInto` names the categories the charts rolled into "Other"; the breakdown
+ * folds them the same way so one screen never calls the same money two things.
+ */
+export function breakdownKey(row, tab, foldInto = null) {
   if (tab === "merchant") return String(row?.description ?? "").trim() || "Unknown merchant";
-  return String(row?.category ?? "").trim() || "Uncategorized";
+  const name = String(row?.category ?? "").trim() || "Uncategorized";
+  if (foldInto && foldInto.has(name)) return OTHER_LABEL;
+  return name;
 }
 
 export function rowsForMonth(rows, month) {
   return (rows || []).filter((row) => monthOf(row) === String(month));
 }
 
-export function rowsForBreakdownRow(rows, month, tab, name) {
-  return rowsForMonth(rows, month).filter((row) => breakdownKey(row, tab) === name);
+export function rowsForBreakdownRow(rows, month, tab, name, foldInto = null) {
+  return rowsForMonth(rows, month).filter((row) => breakdownKey(row, tab, foldInto) === name);
 }
 
-function toBreakdown(rows, tab) {
+function toBreakdown(rows, tab, foldInto) {
   const groups = new Map();
   for (const row of rows) {
-    const name = breakdownKey(row, tab);
+    const name = breakdownKey(row, tab, foldInto);
     const entry = groups.get(name) || { name, amount: 0, count: 0 };
     entry.amount += Number(row.amount) || 0;
     entry.count += 1;
@@ -197,6 +205,7 @@ export function buildSpendAnalyzerModel({
   maxRows = ANALYZER_MAX_ROWS,
   all = false,
   today = null,
+  foldInto = null,
 } = {}) {
   const activeTab = ANALYZER_TABS.includes(tab) ? tab : "category";
   const byMonth = monthTotals(rows);
@@ -231,7 +240,8 @@ export function buildSpendAnalyzerModel({
 
   const monthRows = selected ? rowsForMonth(rows, selected) : [];
   const monthTotal = monthRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  const ranked = sortBarsDescending(toBreakdown(monthRows, activeTab), "amount");
+  const folded = activeTab === "category" && foldInto ? new Set(foldInto) : null;
+  const ranked = sortBarsDescending(toBreakdown(monthRows, activeTab, folded), "amount");
   const breakdown = ranked.map((entry, index) => {
     const pct = monthTotal > 0 ? (entry.amount / monthTotal) * 100 : 0;
     return {
@@ -258,6 +268,7 @@ export function buildSpendAnalyzerModel({
     monthTotal,
     monthCount: monthRows.length,
     breakdown,
+    foldInto: folded ? [...folded] : [],
     visible,
     hiddenCount: breakdown.length - visible.length,
     all,

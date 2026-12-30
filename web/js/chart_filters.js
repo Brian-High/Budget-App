@@ -11,10 +11,16 @@ export function cardSetFromSelection(selectedCards, cards) {
   return new Set(resolveSelectedCards(selectedCards, cards));
 }
 
-export function filtersAreActive({ preset, selectedCards, cards, keepPartial }) {
+/**
+ * True when the visitor changed something away from the default view.
+ *
+ * The default is "Year to date" with every card on, so that is not "active";
+ * otherwise the Filters badge would be lit on a first, untouched visit.
+ */
+export function filtersAreActive({ preset, selectedCards, cards }) {
   const selected = resolveSelectedCards(selectedCards, cards);
   const cardsNarrowed = cards.length > 0 && selected.length < cards.length;
-  return preset !== "all" || cardsNarrowed || Boolean(keepPartial);
+  return preset !== "ytd" || cardsNarrowed;
 }
 
 export function matchingSpendRows(rows, { cards = null, dateRange = null } = {}) {

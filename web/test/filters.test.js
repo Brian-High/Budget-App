@@ -33,13 +33,18 @@ test("null card selection means every card, empty means none", () => {
   assert.equal(cardSetFromSelection([], cards).size, 0);
 });
 
-test("active-filter state includes a narrowed or empty card selection", () => {
+test("the default view is not 'active', so the badge stays dark on a first visit", () => {
   const cards = ["Amex", "Discover", "Journey"];
-  assert.equal(filtersAreActive({ preset: "all", selectedCards: cards, cards, keepPartial: false }), false);
-  assert.equal(filtersAreActive({ preset: "last_month", selectedCards: cards, cards, keepPartial: false }), true);
-  assert.equal(filtersAreActive({ preset: "all", selectedCards: ["Amex"], cards, keepPartial: false }), true);
-  assert.equal(filtersAreActive({ preset: "all", selectedCards: [], cards, keepPartial: false }), true);
-  assert.equal(filtersAreActive({ preset: "all", selectedCards: cards, cards, keepPartial: true }), true);
+  assert.equal(filtersAreActive({ preset: "ytd", selectedCards: cards, cards }), false);
+  assert.equal(filtersAreActive({ preset: "ytd", selectedCards: null, cards }), false);
+});
+
+test("active-filter state includes any non-default range or a narrowed card selection", () => {
+  const cards = ["Amex", "Discover", "Journey"];
+  assert.equal(filtersAreActive({ preset: "all", selectedCards: cards, cards }), true);
+  assert.equal(filtersAreActive({ preset: "last_month", selectedCards: cards, cards }), true);
+  assert.equal(filtersAreActive({ preset: "ytd", selectedCards: ["Amex"], cards }), true);
+  assert.equal(filtersAreActive({ preset: "ytd", selectedCards: [], cards }), true);
 });
 
 test("sample date and card filters change the matching transaction count", () => {

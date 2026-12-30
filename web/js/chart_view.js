@@ -139,11 +139,9 @@ export function mountCategoryCharts(host, { model, rows, state, rerender }) {
     : `<p class="caption chart-hint">Click a month segment to inspect its transactions.</p>`;
 
   host.innerHTML = `
-    ${model.title ? `<p class="chart-kicker">${escapeHtml(model.title)}</p>` : ""}
     <h2 class="chart-heading" id="hbar-title">${escapeHtml(model.totalsTitle)}</h2>
     <p class="caption chart-hint">Click a category bar to see its transactions.</p>
     ${horizontalBarsHtml({ bars: model.bars, expanded: state.expandedCategory, expandHtml })}
-    <p class="chart-footnote visible">${escapeHtml(model.footnote)}</p>
     <h2 class="chart-heading" id="monthly-title">${escapeHtml(model.monthlyTitle)}</h2>
     <div id="chart-legend" class="chart-legend interactive"></div>
     <div id="monthly-chart" class="svg-chart"></div>
@@ -212,7 +210,6 @@ export function mountAveragesCharts(host, { model, rows, state, rerender }) {
     : `<p class="caption chart-hint">Click a point or legend item to inspect its transactions.</p>`;
 
   host.innerHTML = `
-    ${model.title ? `<p class="chart-kicker">${escapeHtml(model.title)}</p>` : ""}
     <h2 class="chart-heading" id="hbar-title">${escapeHtml(model.totalsTitle)}</h2>
     <p class="caption chart-hint">Click a category bar to see its transactions.</p>
     ${horizontalBarsHtml({
@@ -221,7 +218,7 @@ export function mountAveragesCharts(host, { model, rows, state, rerender }) {
       suffix: "/mo",
       expandHtml,
     })}
-    <p class="chart-footnote visible">${escapeHtml(model.footnote)}</p>
+    ${model.averageNote ? `<p class="caption sa-avg-note">${escapeHtml(model.averageNote)}</p>` : ""}
     <h2 class="chart-heading">${escapeHtml(model.monthlyTitle)}</h2>
     <div id="chart-legend" class="chart-legend interactive"></div>
     <div id="monthly-chart" class="svg-chart"></div>
@@ -278,10 +275,9 @@ export function mountCardCharts(host, { model, rows, state, rerender }) {
     : `<p class="caption chart-hint">Click a card bar to inspect its transactions.</p>`;
 
   host.innerHTML = `
-    <h2 class="chart-heading">${escapeHtml(model.title || "Monthly spending by card")}</h2>
+    <h2 class="chart-heading">Monthly spending by card</h2>
     <div id="chart-legend" class="chart-legend interactive"></div>
     <div id="monthly-chart" class="svg-chart"></div>
-    <p class="chart-footnote visible">${escapeHtml(model.footnote)}</p>
     <div id="inspect-host">${inspectHtml}</div>
   `;
 

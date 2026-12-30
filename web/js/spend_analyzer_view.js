@@ -84,16 +84,24 @@ function averageLineHtml(model) {
       <span class="sa-avg-line"></span>
       <span class="sa-avg-label">Avg ${escapeHtml(moneyWhole(avg.average))}${avg.excluded.length ? "*" : ""}</span>
     </div>
-    <span class="sr-only">${escapeHtml(title)}: ${escapeHtml(moneyWhole(avg.average))}</span>`;
+    <span class="sr-only">Average monthly spend ${escapeHtml(moneyWhole(avg.average))}.</span>`;
 }
 
-/** Explains the asterisk on the average label when a partial month is left out. */
-function averageFootnoteHtml(model) {
-  const avg = model.average;
+/**
+ * The single short caveat for the asterisk. The number itself is already on the
+ * chart's line label, so this only explains what was left out.
+ */
+export function averageFootnoteText(model) {
+  const avg = model?.average;
   if (!avg || !avg.count || !avg.excluded.length) return "";
   const which = avg.excluded.map(shortMonth).join(", ");
-  const noun = avg.excluded.length === 1 ? "month" : "months";
-  return `<p class="caption sa-avg-note">* Avg of ${avg.count} full ${avg.count === 1 ? "month" : "months"}; the partial ${which} ${noun === "month" ? "is" : "are"} still running and left out.</p>`;
+  const plural = avg.excluded.length === 1;
+  return `* ${which} isn't over yet, so the average uses the ${avg.count} full ${avg.count === 1 ? "month" : "months"}.`;
+}
+
+function averageFootnoteHtml(model) {
+  const text = averageFootnoteText(model);
+  return text ? `<p class="caption sa-avg-note">${escapeHtml(text)}</p>` : "";
 }
 
 function summaryHtml(model, monthOpen) {
@@ -167,42 +175,12 @@ function breakdownHtml(model, drill) {
   return `<div class="sa-rows" role="list">${rows}</div>${more}`;
 }
 
-function accountsPillHtml(accounts) {
-  if (!accounts || !accounts.cards.length) return "";
-  const open = Boolean(accounts.open);
-  return `
-    <div class="sa-accounts-wrap">
-      <button
-        type="button"
-        class="sa-accounts"
-        data-sa-accounts
-        aria-expanded="${open ? "true" : "false"}"
-        aria-controls="sa-accounts-panel"
-      >
-        <span class="sa-accounts-label">${escapeHtml(accounts.label)}</span>
-        <span class="sa-accounts-caret" aria-hidden="true">⌄</span>
-      </button>
-      ${
-        open
-          ? `<div class="sa-accounts-panel" id="sa-accounts-panel" role="group" aria-label="Accounts">
-              ${accounts.cards
-                .map(
-                  (card) => `<label class="sa-account-option"><input type="checkbox" data-sa-card="${escapeHtml(card)}" ${accounts.selected.includes(card) ? "checked" : ""}> <span>${escapeHtml(card)}</span></label>`,
-                )
-                .join("")}
-            </div>`
-          : ""
-      }
-    </div>`;
-}
-
 /**
  * Analyzer markup.
  *
  * @param {object} ctx
  * @param {object} ctx.model       buildSpendAnalyzerModel() output
  * @param {string} [ctx.subtitle]  caption under the heading
- * @param {object} [ctx.accounts]  { label, cards, selected, open } for the All accounts pill
  * @param {boolean} [ctx.monthOpen] selected-month transactions are expanded
  * @param {string} [ctx.monthTxHtml] transaction list for the selected month
  * @param {string} [ctx.rowName]   breakdown row currently expanded
@@ -216,9 +194,7 @@ export function spendAnalyzerHtml(ctx) {
       <div class="sa-head">
         <h2 class="sa-title" id="sa-title">Spend analyzer</h2>
         ${ctx.subtitle ? `<p class="caption sa-sub">${escapeHtml(ctx.subtitle)}</p>` : ""}
-        ${ctx.note ? `<p class="caption sa-note">${escapeHtml(ctx.note)}</p>` : ""}
       </div>
-      <div class="sa-filter-row">${accountsPillHtml(ctx.accounts)}</div>
       ${monthChartHtml(model)}
       ${averageFootnoteHtml(model)}
       ${summaryHtml(model, monthOpen)}
@@ -231,12 +207,14 @@ export function spendAnalyzerHtml(ctx) {
     </section>`;
 }
 
-/** Wire month bars, the summary, tabs, rows, "show all" and the accounts pill. */
+/** Wire month bars, the summary, tabs, rows and "show all". */
 export function bindSpendAnalyzer(root, handlers) {
   if (!root) return;
   root.querySelectorAll("[data-sa-month]").forEach((btn) => {
     btn.onclick = () => handlers.onMonth(btn.dataset.saMonth);
   });
+  const year = root.querySelector("[data-sa-year]");
+  if (year && handlers.onYear) year.onclick = () => handlers.onYear();
   const total = root.querySelector("[data-sa-month-total]");
   if (total) total.onclick = () => handlers.onMonthTotal();
   root.querySelectorAll("[data-sa-tab]").forEach((btn) => {
@@ -247,17 +225,11 @@ export function bindSpendAnalyzer(root, handlers) {
   });
   const all = root.querySelector("[data-sa-all]");
   if (all) all.onclick = () => handlers.onAll();
-  const year = root.querySelector("[data-sa-year]");
-  if (year && handlers.onYear) year.onclick = () => handlers.onYear();
-  const accounts = root.querySelector("[data-sa-accounts]");
-  if (accounts && handlers.onAccountsToggle) accounts.onclick = () => handlers.onAccountsToggle();
-  root.querySelectorAll("[data-sa-card]").forEach((box) => {
-    box.onchange = () => handlers.onCardToggle(box.dataset.saCard, box.checked);
-  });
 }
 
 /** Transactions behind the month summary or one breakdown row. */
 export function analyzerTxRows({ model, rows, tab, name }) {
   if (!name) return rowsForMonth(rows, model.selected);
-  return rowsForBreakdownRow(rows, model.selected, tab, name);
+  const foldInto = model.foldInto?.length ? new Set(model.foldInto) : null;
+  return rowsForBreakdownRow(rows, model.selected, tab, name, foldInto);
 }

@@ -9,7 +9,7 @@ import {
 import { decodeCsvBytes } from "./js/csv.js";
 import { resolveDateRange, resolvePreset } from "./js/date_ranges.js";
 import { resolveYearToDate } from "./js/date_defaults.js";
-import { categoryTitle, rangeCaption as rangeCaptionFor, ytdNote as ytdNoteFor } from "./js/range_caption.js";
+import { rangeCaption as rangeCaptionFor, ytdFallbackNote } from "./js/range_caption.js";
 import {
   NONE_LABEL,
   TARGET_FIELDS,
@@ -24,16 +24,13 @@ import { loadRules, setRules } from "./js/merchant_rules.js";
 import {
   CORE_CATEGORIES,
   aggregate,
-  buildRuleReport,
   categoriesRolledIntoOther,
   dropEdgePartialMonths as dropEdgeCats,
-  getLastRuleHits,
   loadTransactions,
 } from "./js/plot_categories.js";
 import {
   dropEdgePartialMonths as dropEdgeCards,
   loadMonthlyByCard,
-  monthlyTotals,
 } from "./js/plot_spending.js";
 import { buildAveragesChartModel, buildCardChartModel, buildCategoryChartModel } from "./js/chart_models.js";
 import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillState } from "./js/chart_view.js";
@@ -71,14 +68,22 @@ const PRESET_LABELS = {
   last_year: "Last year",
   custom: "Custom",
 };
-const PAGES = ["By category", "By card", "Category averages", "Statements"];
+
+/** One name per view, used by both the desktop rail and the mobile tabs. */
+const PAGES = ["Category", "Cards", "Averages", "Statements"];
 const SAMPLE_FILES = [
   "sample/2026 Journey.csv",
   "sample/2026 Discover.csv",
   "sample/2026 Amex.csv",
 ];
-const MOBILE_NAV = 860;
 const MOBILE_CHART = 768;
+
+/** Plain-language names for the three categorization modes. */
+const CATEGORY_MODES = [
+  ["merchant", "Smart (recommended)"],
+  ["bank", "Bank's categories"],
+  ["raw", "Exactly as written"],
+];
 
 function isoToday() {
   const now = new Date();
@@ -87,7 +92,7 @@ function isoToday() {
 
 const state = {
   showUpload: false,
-  page: "By category",
+  page: "Category",
   files: [],
   maps: {},
   importResult: null,
@@ -98,15 +103,12 @@ const state = {
   customFrom: `${new Date().getFullYear()}-01-01`,
   customTo: isoToday(),
   selectedCards: null,
-  keepPartial: false,
   catMode: "merchant",
   avgMode: "merchant",
-  catTitle: "",
-  cardTitle: "",
-  avgTitle: "",
   catTopN: 8,
   avgTopN: 8,
   maWindow: 3,
+  showAdvanced: false,
   editFile: "",
   sampleMode: false,
   bundledSamples: {},
@@ -125,7 +127,6 @@ const state = {
   analyzerRow: null,
   analyzerMonthOpen: false,
   analyzerYear: null,
-  analyzerAccountsOpen: false,
   parsedRows: [],
   ytdRange: null,
 };
@@ -221,9 +222,17 @@ function syncSelectedCards(cards) {
   state.selectedCards = resolveSelectedCards(state.selectedCards, cards);
 }
 
+/**
+ * Edge months are trimmed only for an unbounded "All time" view; any explicit
+ * range keeps its own first and last month. This used to be a checkbox.
+ */
+function trimsEdgeMonths(filters) {
+  return !filters.ranged;
+}
+
 function visibleSpendRows(rows, filters) {
   let matched = matchingSpendRows(rows, { cards: filters.cardSet, dateRange: filters.dateRange });
-  if (!state.keepPartial && !filters.ranged) {
+  if (trimsEdgeMonths(filters)) {
     matched = dropEdgeCats(
       matched.map((row) => ({
         ...row,
@@ -235,6 +244,7 @@ function visibleSpendRows(rows, filters) {
   return matched;
 }
 
+/** The one line under a page title: how many transactions, which cards, which dates. */
 function transactionCaption(rows, filters) {
   const visible = visibleSpendRows(rows, filters);
   const selected = [...(filters.cardSet || [])];
@@ -252,7 +262,7 @@ function transactionCaption(rows, filters) {
 
 /** Human wording for the applied range, matching what the charts actually use. */
 function rangeCaption(range) {
-  return rangeCaptionFor(range);
+  return rangeCaptionFor(range, { today: isoToday() });
 }
 
 function shiftMonths(day, months) {
@@ -282,7 +292,6 @@ function filtersAreActive(cards) {
     preset: state.preset,
     selectedCards: state.selectedCards,
     cards,
-    keepPartial: state.keepPartial,
   });
 }
 
@@ -415,7 +424,7 @@ async function saveAccountName(filename, card) {
   if (!report?.mapping) return;
   const mapping = fileMapping({
     ...report.mapping,
-    card: String(card || "").trim() || "Account",
+    card: String(card || "").trim() || "Card",
   });
   if (!mappingIsComplete(mapping)) return;
   state.maps[filename] = mapping;
@@ -426,14 +435,34 @@ async function saveAccountName(filename, card) {
 function renderTitle() {
   app.innerHTML = `
     <div class="title-page">
+      <p class="eyebrow">Budget</p>
       <h1>Understanding<br>your spending.</h1>
-      <p>Credit and debit cards, in one chart.</p>
-      <button class="primary" id="get-started">Get started</button>
+      <p class="lede">Upload your card statement CSVs to see where your money goes. Nothing leaves your browser.</p>
+      <div class="title-actions">
+        <button class="primary" id="get-started">Get started</button>
+        <button class="secondary" id="try-sample-landing" type="button">Try it with sample data</button>
+      </div>
     </div>`;
   document.getElementById("get-started").onclick = () => {
     state.showUpload = true;
     render();
   };
+  document.getElementById("try-sample-landing").onclick = async () => {
+    await startSamples();
+    const rows = parseRows();
+    state.page = rows.length ? "Category" : "Statements";
+    render();
+  };
+}
+
+async function startSamples() {
+  const records = await loadBundledSamples();
+  if (records.length !== SAMPLE_FILES.length) {
+    throw new Error("Could not load the sample statements");
+  }
+  state.files = records.map((row) => ({ name: row.name, data: row.data }));
+  state.maps = {};
+  state.sampleMode = true;
 }
 
 function uploadControls(id) {
@@ -443,7 +472,7 @@ function uploadControls(id) {
       <input id="${id}" type="file" accept=".csv,text/csv" multiple>
       <label class="drop-label" for="${id}">
         <strong>Drop CSV statements here</strong>
-        <span>or click to choose files. They stay in this browser.</span>
+        <span>or click to choose files</span>
       </label>
     </div>
     ${
@@ -494,13 +523,7 @@ function bindUpload(id, after) {
   const sample = document.getElementById("try-sample");
   if (sample) {
     sample.onclick = async () => {
-      const records = await loadBundledSamples();
-      if (records.length !== SAMPLE_FILES.length) {
-        throw new Error("Could not load the sample statements");
-      }
-      state.files = records.map((row) => ({ name: row.name, data: row.data }));
-      state.maps = {};
-      state.sampleMode = true;
+      await startSamples();
       await after();
     };
   }
@@ -509,19 +532,16 @@ function bindUpload(id, after) {
 function renderUpload() {
   app.innerHTML = `
     <div class="upload-page">
+      <p class="eyebrow">Budget</p>
       <h1>Upload any of your statements.</h1>
-      <p class="lede">A credit or debit card CSV is enough. Several files are fine. Columns are guessed, and you’re asked only if a file can’t be read.</p>
-      <ul>
-        <li><strong>Stays in this browser.</strong> Nothing is stored on a server, and the files are not kept in a cookie.</li>
-        <li><strong>Opens next time.</strong> This browser brings the chart back on its own. Forget the copy from Statements.</li>
-        <li><strong>This browser only.</strong> Anyone who uses it can open the app and see the statements.</li>
-      </ul>
       ${uploadControls("statement-upload")}
+      <p class="lede">A credit or debit card CSV is enough. Several files are fine; columns are guessed.</p>
+      <p class="caption privacy-note">Your statements stay in this browser and are never uploaded. Anyone who uses this browser can open them, and they come back next time until you clear them from Statements.</p>
       ${state.memoryError ? `<p class="caption">${escapeHtml(state.memoryError)}</p>` : ""}
     </div>`;
   bindUpload("statement-upload", async () => {
     const rows = parseRows();
-    state.page = rows.length ? "By category" : "Statements";
+    state.page = rows.length ? "Category" : "Statements";
     render();
   });
 }
@@ -557,7 +577,7 @@ function mappingEditorHtml(name, headers, mapping) {
           ${pick("Card last 4", "card_last4")}
         </div>
       </div>
-      <label class="field">Account name<input data-card value="${escapeHtml(mapping.card || accountNameForFile(name, headers) || "Account")}"></label>
+      <label class="field">Card name<input data-card value="${escapeHtml(mapping.card || accountNameForFile(name, headers) || "Card")}"></label>
       <div class="checks">
         <label class="check-row"><input type="checkbox" data-spend ${mapping.spend_only ? "checked" : ""}> Spend only (drop amount ≤ 0)</label>
         <label class="check-row"><input type="checkbox" data-invert ${mapping.invert_amount ? "checked" : ""}> Invert amount sign (purchases are negative in the file)</label>
@@ -580,7 +600,7 @@ function readEditor(root) {
     columns.amount = null;
   }
   return fileMapping({
-    card: root.querySelector("[data-card]").value.trim() || "Account",
+    card: root.querySelector("[data-card]").value.trim() || "Card",
     amount_mode: mode,
     columns,
     spend_only: root.querySelector("[data-spend]").checked,
@@ -611,23 +631,14 @@ function bindEditors() {
   });
 }
 
-function columnPills(columnsUsed) {
-  const parts = String(columnsUsed || "")
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  if (!parts.length) return `<span class="caption">—</span>`;
-  return `<div class="pills">${parts.map((part) => `<span class="pill">${escapeHtml(part)}</span>`).join("")}</div>`;
-}
-
-function accountRenameHtml(report) {
-  const account = (report.accounts || [])[0] || report.mapping?.card || "Account";
+function cardRenameHtml(report, { labelled = true } = {}) {
+  const card = (report.accounts || [])[0] || report.mapping?.card || "Card";
   return `
     <div class="account-rename" data-rename-file="${escapeHtml(report.name)}">
-      <label class="field">Account name
-        <input data-account-name type="text" value="${escapeHtml(account)}" maxlength="40">
+      <label class="field">${labelled ? "Card name" : `<span class="sr-only">Card name</span>`}
+        <input data-account-name type="text" value="${escapeHtml(card)}" maxlength="40" aria-label="Card name">
       </label>
-      <button class="secondary compact" data-save-account type="button">Save name</button>
+      <button class="secondary compact" data-save-account type="button">Save</button>
     </div>`;
 }
 
@@ -640,24 +651,41 @@ function duplicateNoteHtml(report) {
   return `<span class="dup-note">${escapeHtml(label)}</span>`;
 }
 
+/** Per-file column mapping, folded away until someone needs to fix a guess. */
+function fileAdvancedHtml(report) {
+  const open = state.editFile === report.name;
+  return `
+    <details class="file-advanced" ${open ? "open" : ""}>
+      <summary>Advanced</summary>
+      <p class="caption">Columns were guessed from the file. Change one if this file looks wrong.</p>
+      <div class="pills">${String(report.columns_used || "")
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part) => `<span class="pill">${escapeHtml(part)}</span>`)
+        .join("")}</div>
+      <button class="secondary compact" data-fix-columns="${escapeHtml(report.name)}" type="button">Fix columns</button>
+    </details>`;
+}
+
 function statementsReadHtml(recognized) {
+  const anyOverlap = recognized.some((r) => r.duplicate_rows);
   const table = `
     <div class="table-wrap statement-table">
       <table>
-        <thead><tr><th>File</th><th>Account</th><th class="num">New rows</th><th>Overlap</th><th>Columns</th><th></th></tr></thead>
+        <thead><tr><th>File</th><th>Card</th><th class="num">New rows</th>${anyOverlap ? "<th>Overlap</th>" : ""}<th></th></tr></thead>
         <tbody>
           ${recognized
             .map(
               (r) => `<tr>
                 <td>${escapeHtml(r.name)}</td>
-                <td>
-                  <span class="account-badge">${escapeHtml((r.accounts || []).join(", ") || "—")}</span>
-                  ${accountRenameHtml(r)}
-                </td>
+                <td>${cardRenameHtml(r, { labelled: false })}</td>
                 <td class="num">${Number(r.rows_kept).toLocaleString("en-US")}</td>
-                <td>${duplicateNoteHtml(r) || `<span class="caption">—</span>`}</td>
-                <td>${columnPills(r.columns_used)}</td>
-                <td><button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">${r.redundant ? "Remove copy" : "Remove"}</button></td>
+                ${anyOverlap ? `<td>${duplicateNoteHtml(r) || `<span class="caption">—</span>`}</td>` : ""}
+                <td>
+                  ${fileAdvancedHtml(r)}
+                  <button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">${r.redundant ? "Remove copy" : "Remove"}</button>
+                </td>
               </tr>`,
             )
             .join("")}
@@ -671,12 +699,11 @@ function statementsReadHtml(recognized) {
           (r) => `<article class="statement-card">
             <header>
               <div class="filename">${escapeHtml(r.name)}</div>
-              <span class="account-badge">${escapeHtml((r.accounts || []).join(", ") || "—")}</span>
               <span class="rows">${Number(r.rows_kept).toLocaleString("en-US")} new rows</span>
             </header>
             ${duplicateNoteHtml(r)}
-            ${columnPills(r.columns_used)}
-            ${accountRenameHtml(r)}
+            ${cardRenameHtml(r)}
+            ${fileAdvancedHtml(r)}
             <div class="file-actions">
               <button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">${r.redundant ? "Remove copy" : "Remove"}</button>
             </div>
@@ -697,14 +724,9 @@ function renderStatements() {
     <h1>Statements</h1>
     ${sampleBannerHtml()}
     ${uploadNoticeHtml()}
-    <p class="caption">${
-      state.sampleMode
-        ? "These sample files stay in this visit only. Upload your own CSVs to replace them."
-        : "Add files, or correct a column guess. A copy stays in this browser until you forget it. Anyone using this browser can open the app and see those statements."
-    }</p>
     ${uploadControls("add-statements")}
     <div class="file-actions">
-      ${files.length ? `<button class="danger" id="forget" type="button">Forget saved statements</button>` : ""}
+      ${files.length ? `<button class="danger" id="forget" type="button">Clear saved data</button>` : ""}
       ${
         redundant.length
           ? `<button class="secondary" id="remove-redundant" type="button">Remove ${redundant.length} redundant cop${redundant.length === 1 ? "y" : "ies"}</button>`
@@ -717,12 +739,9 @@ function renderStatements() {
     body += `<div class="info">No files yet. Select the CSVs from your statements folder to see the charts.</div>`;
   } else if (result) {
     const stats = result.stats;
-    body += `<h2>What was read</h2>
-      <p><strong>${stats.final.toLocaleString()}</strong> transactions from <strong>${stats.recognized}</strong> file${stats.recognized === 1 ? "" : "s"}
-      ${stats.duplicates_removed ? ` · ${stats.duplicates_removed.toLocaleString()} overlapping rows counted once` : ""}</p>`;
-    if (recognizedReports.length > 1 && !redundant.length) {
-      body += `<p class="caption">Rows that appear in more than one file are counted once, so adding an overlapping export doesn't change the totals.</p>`;
-    }
+    body += `<h2>Files loaded</h2>
+      <p><strong>${stats.final.toLocaleString("en-US")}</strong> transactions from <strong>${stats.recognized}</strong> file${stats.recognized === 1 ? "" : "s"}
+      ${stats.duplicates_removed ? ` · ${stats.duplicates_removed.toLocaleString("en-US")} overlapping rows counted once` : ""}</p>`;
     if (redundant.length) {
       body += `<div class="info"><strong>${redundant.length} file${redundant.length === 1 ? " holds" : "s hold"} no new transactions.</strong>
         They duplicate another saved file, so their rows are counted once. Remove ${redundant.length === 1 ? "it" : "them"} to keep the list tidy.</div>`;
@@ -730,13 +749,6 @@ function renderStatements() {
     const recognized = result.reports.filter((r) => r.status === "recognized");
     if (recognized.length) {
       body += statementsReadHtml(recognized);
-      body += `<p class="caption">Columns were guessed. Change one below if a file looks wrong.</p>
-      <label class="field">Edit columns
-        <select id="edit-choice">
-          <option value="">—</option>
-          ${recognized.map((r) => `<option value="${escapeHtml(r.name)}" ${state.editFile === r.name ? "selected" : ""}>${escapeHtml(r.name)}</option>`).join("")}
-        </select>
-      </label>`;
       if (state.editFile) {
         const chosen = recognized.find((r) => r.name === state.editFile);
         if (chosen) body += mappingEditorHtml(chosen.name, chosen.headers, chosen.mapping);
@@ -773,24 +785,11 @@ function renderStatements() {
   return body;
 }
 
-const PAGE_SHORT = {
-  "By category": "Category",
-  "By card": "Card",
-  "Category averages": "Averages",
-  Statements: "Statements",
-};
-
 function navButtons() {
   return PAGES.map(
     (page) =>
-      `<button type="button" data-page="${page}" aria-current="${state.page === page ? "page" : "false"}"><span class="label-full">${page}</span><span class="label-short">${PAGE_SHORT[page]}</span></button>`,
+      `<button type="button" data-page="${page}" aria-current="${state.page === page ? "page" : "false"}">${page}</button>`,
   ).join("");
-}
-
-function ytdNoteHtml(range) {
-  if (state.preset !== "ytd" || !range) return "";
-  const note = ytdNoteFor(range, isoToday());
-  return note ? `<p class="caption ytd-note">${escapeHtml(note)}</p>` : "";
 }
 
 function filtersHtml(rows, idPrefix, filters) {
@@ -798,12 +797,10 @@ function filtersHtml(rows, idPrefix, filters) {
   syncSelectedCards(cards);
   const range = currentRange();
   const visible = filters ? visibleSpendRows(rows, filters) : [];
-  const keepHint = filters?.ranged
-    ? "Partial edge months are trimmed only when Date range is All time."
-    : "When this is off, a first or last month with fewer than 20 days of spending is left out.";
+  const fallbackNote = ytdFallbackNote(state.preset === "ytd" ? range : null);
   return `
     ${idPrefix ? "" : "<h3>Chart filters</h3>"}
-    <p class="caption filters-summary">${visible.length.toLocaleString()} matching transaction${visible.length === 1 ? "" : "s"}</p>
+    <p class="caption filters-summary">${visible.length.toLocaleString("en-US")} matching transaction${visible.length === 1 ? "" : "s"}</p>
     <label class="field">Date range
       <select id="${idPrefix}preset">${Object.entries(PRESET_LABELS)
         .map(([k, v]) => `<option value="${k}" ${state.preset === k ? "selected" : ""}>${v}</option>`)
@@ -815,8 +812,7 @@ function filtersHtml(rows, idPrefix, filters) {
            <label class="field">To<input id="${idPrefix}custom-to" type="date" value="${state.customTo}"></label>`
         : ""
     }
-    <p class="caption">${range.start || range.end ? `Bounds: ${range.start || "…"} → ${range.end || "…"}` : "Bounds: entire dataset"}</p>
-    ${ytdNoteHtml(range)}
+    ${fallbackNote ? `<p class="caption">${escapeHtml(fallbackNote)}</p>` : ""}
     <h3>Cards</h3>
     <div class="cards">
       ${cards
@@ -825,18 +821,19 @@ function filtersHtml(rows, idPrefix, filters) {
             `<label><input type="checkbox" data-card="${escapeHtml(card)}" ${state.selectedCards.includes(card) ? "checked" : ""}> ${escapeHtml(card)}</label>`,
         )
         .join("")}
-    </div>
-    <label class="field check-row"><input id="${idPrefix}keep-partial" type="checkbox" ${state.keepPartial ? "checked" : ""}> Keep partial edge months</label>
-    <p class="caption keep-partial-note">${keepHint}</p>`;
+    </div>`;
 }
 
-function sidebarHtml(rows, filters) {
+function sidebarHtml() {
   return `
     <aside class="sidebar">
-      <h2>Budget</h2>
+      <button class="brand" id="brand-home" type="button">Budget</button>
       <nav class="nav">${navButtons()}</nav>
-      ${state.page === "Statements" ? "" : filtersHtml(rows, "", filters)}
     </aside>`;
+}
+
+function filtersButtonHtml(active, { id = "", className = "" } = {}) {
+  return `<button class="ghost compact filters-toggle${className ? ` ${className}` : ""}"${id ? ` id="${id}"` : ""} data-filters-toggle type="button" aria-expanded="${state.filtersOpen ? "true" : "false"}" aria-controls="filters-panel">Filters${active ? `<span class="dot" aria-label="Filters changed"></span>` : ""}</button>`;
 }
 
 function topbarHtml(rows, filters) {
@@ -846,12 +843,8 @@ function topbarHtml(rows, filters) {
   return `
     <header class="topbar">
       <div class="topbar-row">
-        <h2>Budget</h2>
-        ${
-          showFilters
-            ? `<button class="ghost compact filters-toggle" id="filters-toggle" type="button" aria-expanded="${state.filtersOpen ? "true" : "false"}" aria-controls="filters-panel">Filters${active ? `<span class="dot" aria-label="Filters active"></span>` : ""}</button>`
-            : ""
-        }
+        <button class="brand" id="brand-home" type="button">Budget</button>
+        ${showFilters ? filtersButtonHtml(active, { id: "filters-toggle" }) : ""}
       </div>
       <nav class="nav">${navButtons()}</nav>
     </header>
@@ -884,14 +877,6 @@ function bindFilterControls(prefix) {
   const to = document.getElementById(`${prefix}custom-to`);
   if (from) from.onchange = () => { state.customFrom = from.value; resetDrillState(state); render(); };
   if (to) to.onchange = () => { state.customTo = to.value; resetDrillState(state); render(); };
-  const keep = document.getElementById(`${prefix}keep-partial`);
-  if (keep) {
-    keep.onchange = () => {
-      state.keepPartial = keep.checked;
-      resetDrillState(state);
-      render();
-    };
-  }
 }
 
 function bindSidebar(rows) {
@@ -901,6 +886,16 @@ function bindSidebar(rows) {
       state.filtersOpen = false;
       resetDrillState(state);
       render();
+      window.scrollTo(0, 0);
+    };
+  });
+  document.querySelectorAll("#brand-home").forEach((btn) => {
+    btn.onclick = () => {
+      state.page = "Category";
+      state.filtersOpen = false;
+      resetDrillState(state);
+      render();
+      window.scrollTo(0, 0);
     };
   });
   bindFilterControls("");
@@ -917,17 +912,16 @@ function bindSidebar(rows) {
       render();
     };
   });
-  const toggle = document.getElementById("filters-toggle");
   const closeFilters = () => {
     state.filtersOpen = false;
     render();
   };
-  if (toggle) {
-    toggle.onclick = () => {
+  document.querySelectorAll("[data-filters-toggle]").forEach((btn) => {
+    btn.onclick = () => {
       state.filtersOpen = !state.filtersOpen;
       render();
     };
-  }
+  });
   const backdrop = document.getElementById("filters-backdrop");
   if (backdrop) backdrop.onclick = closeFilters;
   const closeBtn = document.getElementById("filters-close");
@@ -944,28 +938,18 @@ function titleCaseHeader(key) {
   const labels = {
     category: "Category",
     total: "Total",
-    on_chart: "On chart",
-    bank: "Bank",
-    refined: "Refined",
-    delta: "Delta",
-    from: "From",
-    to: "To",
-    count: "Count",
-    dollars: "Dollars",
     avg_per_month: "Avg / month",
     period_total: "Period total",
     card: "Card",
     file: "File",
-    account: "Account",
     rows: "Rows",
-    columns: "Columns",
   };
   return labels[key] || key.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 function tableHtml(rows, columns) {
   if (!rows.length) return `<p class="caption">None.</p>`;
-  const moneyKeys = new Set(["total", "bank", "refined", "delta", "dollars", "avg_per_month", "period_total"]);
+  const moneyKeys = new Set(["total", "avg_per_month", "period_total"]);
   const numericKeys = new Set([...moneyKeys, "count"]);
   return `<div class="table-wrap"><table><thead><tr>${columns
     .map((c) => `<th class="${numericKeys.has(c) ? "num" : ""}">${escapeHtml(titleCaseHeader(c))}</th>`)
@@ -975,9 +959,7 @@ function tableHtml(rows, columns) {
         (row) => `<tr>${columns
           .map((c) => {
             if (moneyKeys.has(c)) {
-              const n = Number(row[c]);
-              const deltaClass = c === "delta" ? (n > 0 ? " delta-pos" : n < 0 ? " delta-neg" : "") : "";
-              return `<td class="num${deltaClass}">${escapeHtml(moneyExact(n))}</td>`;
+              return `<td class="num">${escapeHtml(moneyExact(Number(row[c])))}</td>`;
             }
             if (c === "count") {
               return `<td class="num">${escapeHtml(Number(row[c]).toLocaleString("en-US"))}</td>`;
@@ -990,27 +972,28 @@ function tableHtml(rows, columns) {
   </tbody></table></div>`;
 }
 
-function chartTitleField(id, value) {
-  return `
-    <label class="field grow chart-title-field">Chart title (optional)<input id="${id}" type="text" value="${escapeHtml(value)}"></label>
-    <details class="title-toggle">
-      <summary>Chart title</summary>
-      <label class="field">Optional title<input id="${id}-mobile" type="text" value="${escapeHtml(value)}"></label>
-    </details>`;
+function categoryModeSelect(id, mode) {
+  return `<label class="field grow">Categories
+    <select id="${id}">${CATEGORY_MODES.map(
+      ([value, label]) => `<option value="${value}" ${mode === value ? "selected" : ""}>${label}</option>`,
+    ).join("")}</select>
+  </label>`;
 }
 
-function bindChartTitle(id, setter) {
-  const desktop = document.getElementById(id);
-  const mobile = document.getElementById(`${id}-mobile`);
-  const apply = (el) => {
-    if (!el) return;
-    el.onchange = (e) => {
-      setter(e.target.value);
-      render();
-    };
-  };
-  apply(desktop);
-  apply(mobile);
+/** "Show N series" slider, folded into the advanced disclosure. */
+function seriesSliderHtml(id, value, max) {
+  return `<label class="field">Series on chart
+    <input id="${id}" type="range" min="1" max="${max}" value="${Math.min(value, max)}">
+    <span id="${id}-val">${Math.min(value, max)}</span>
+  </label>`;
+}
+
+function advancedDisclosure(inner) {
+  const open = state.showAdvanced;
+  return `<details class="advanced" ${open ? "open" : ""}>
+    <summary>Chart options</summary>
+    ${inner}
+  </details>`;
 }
 
 let lastCharts = null;
@@ -1033,7 +1016,7 @@ window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     if (lastCharts && document.getElementById("charts-root")) {
-      if (state.page === "By card" && state.cardBarMode === "auto") render();
+      if (state.page === "Cards" && state.cardBarMode === "auto") render();
       else mountCharts(lastCharts);
     }
   }, 120);
@@ -1065,7 +1048,7 @@ function analyzerTxList(rows, heading, listId, extra = {}) {
  * The Spend analyzer block: month selector → selected-month summary → Breakdown.
  * Tapping the summary or a breakdown row expands the matching transactions.
  */
-function analyzerSection(loaded, filters) {
+function analyzerSection(loaded, filters, foldInto = null) {
   const model = buildSpendAnalyzerModel({
     rows: loaded,
     month: state.analyzerMonth,
@@ -1073,6 +1056,7 @@ function analyzerSection(loaded, filters) {
     year: state.analyzerYear,
     all: state.analyzerAll,
     today: isoToday(),
+    foldInto,
   });
   if (!model.selected) {
     return { html: `<div class="warn">No transactions match these filters.</div>`, bind() {} };
@@ -1087,7 +1071,7 @@ function analyzerSection(loaded, filters) {
   const monthTxHtml = monthOpen
     ? analyzerTxList(
         analyzerTxRows({ model, rows: loaded }),
-        model.monthName,
+        "",
         "sa-month-tx-list",
         { showCategory: true },
       )
@@ -1102,30 +1086,9 @@ function analyzerSection(loaded, filters) {
     });
   }
 
-  const range = filters.ranged ? rangeCaption(filters.dateRange) : "";
-  const subtitle = range && range !== "all time" ? `Spending by ${model.tab} · ${range}` : `Spending by ${model.tab}`;
-
-  const allCards = cardsFromRows(filters.rows || []);
-  const selectedCards = allCards.filter((card) => !filters.cardSet || filters.cardSet.has(card));
-  const accountsLabel =
-    selectedCards.length === allCards.length
-      ? "All accounts"
-      : selectedCards.length === 0
-        ? "No accounts"
-        : selectedCards.length === 1
-          ? selectedCards[0]
-          : `${selectedCards.length} accounts`;
-
   const html = spendAnalyzerHtml({
     model,
-    subtitle,
-    note: state.preset === "ytd" ? ytdNoteFor(filters.dateRange, isoToday()) : "",
-    accounts: {
-      label: accountsLabel,
-      cards: allCards,
-      selected: selectedCards,
-      open: state.analyzerAccountsOpen,
-    },
+    subtitle: `Spending by ${model.tab}`,
     monthOpen,
     monthTxHtml,
     rowName: rowOpen,
@@ -1184,18 +1147,6 @@ function analyzerSection(loaded, filters) {
           resetTx();
           render();
         },
-        onAccountsToggle() {
-          state.analyzerAccountsOpen = !state.analyzerAccountsOpen;
-          render();
-        },
-        onCardToggle(card, checked) {
-          const current = new Set(selectedCards);
-          if (checked) current.add(card);
-          else current.delete(card);
-          state.selectedCards = allCards.filter((name) => current.has(name));
-          resetDrillState(state);
-          render();
-        },
       });
       bindTxSortControls(root, resetTx);
     },
@@ -1238,7 +1189,7 @@ function categoryPage(rows, filters) {
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
     });
-    if (!state.keepPartial && !filters.ranged) loaded = dropEdgeCats(loaded);
+    if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
     return { html: `<div class="warn">${escapeHtml(err.message)}</div>` };
   }
@@ -1249,99 +1200,37 @@ function categoryPage(rows, filters) {
   if (state.catTopN > nCats) state.catTopN = nCats;
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, totals, state.catTopN, always);
   const otherTotal = otherDetail.reduce((sum, r) => sum + Number(r.total), 0);
-  const title =
-    state.catTitle.trim() ||
-    (filters.ranged ? categoryTitle(filters.dateRange, { fallback: "Spending by category" }) : null);
   const model = buildCategoryChartModel(categories, totals, months, monthly, {
     topN: state.catTopN,
-    title,
     always,
   });
-  const grand = Object.values(totals).reduce((a, b) => a + b, 0);
-  const report = buildRuleReport({
-    cards: filters.cardSet,
-    dateRange: filters.dateRange,
-    rows,
-    dropVenmoPaybacks: false,
-  });
-  const compare = [...new Set([...Object.keys(report.bank_totals), ...Object.keys(report.refined_totals)])]
-    .sort((a, b) => (report.refined_totals[b] || report.bank_totals[b] || 0) - (report.refined_totals[a] || report.bank_totals[a] || 0))
-    .map((cat) => {
-      const bank = report.bank_totals[cat] || 0;
-      const refined = report.refined_totals[cat] || 0;
-      return { category: cat, bank: bank.toFixed(2), refined: refined.toFixed(2), delta: (refined - bank).toFixed(2) };
-    })
-    .filter((row) => Number(row.bank) || Number(row.refined));
-
-  const analyzer = analyzerSection(loaded, filters);
+  const analyzer = analyzerSection(loaded, filters, remainder);
 
   const html = `
-    <div class="row">
-      <label class="field grow">Categorization
-        <select id="cat-mode">
-          <option value="merchant" ${mode === "merchant" ? "selected" : ""}>Merchant rules + bank</option>
-          <option value="bank" ${mode === "bank" ? "selected" : ""}>Bank only (normalized)</option>
-          <option value="raw" ${mode === "raw" ? "selected" : ""}>Raw bank labels</option>
-        </select>
-      </label>
-      ${chartTitleField("cat-title", state.catTitle)}
-    </div>
-    <p class="caption help-copy">Core categories always shown as their own series: ${CORE_CATEGORIES.join(", ")}. Everything else beyond the named-count limit is rolled into Other.</p>
     ${analyzer.html}
     <div id="charts-root" class="charts-root"></div>
-    <label class="field">Named categories (rest → Other)
-      <input id="cat-topn" type="range" min="1" max="${nCats}" value="${Math.min(state.catTopN, nCats)}">
-      <span id="cat-topn-val">${Math.min(state.catTopN, nCats)}</span>
-    </label>
-    ${metricsHtml([
-      { label: "Total spend", value: money(grand) },
-      { label: "Named / total cats", value: `${named.length} / ${categories.length}` },
-      { label: "In Other", value: `${remainder.length} · ${money(otherTotal)}` },
-      { label: "Rule matches", value: useRules ? String(getLastRuleHits()) : "—" },
-    ])}
-    <details ${remainder.length ? "open" : ""}>
-      <summary>Categories rolled into Other (${remainder.length})</summary>
-      ${tableHtml(otherDetail.map((r) => ({ category: r.category, total: Number(r.total).toFixed(2) })), ["category", "total"])}
-      <p><strong>Named on chart</strong></p>
-      <p>${escapeHtml(named.join(", ") || "—")}</p>
-    </details>
-    <details>
-      <summary>All categories (by total)</summary>
-      ${tableHtml(
-        sortRowsDescending(
-          Object.entries(totals).map(([category, total]) => ({ category, total })),
-          "total",
-        ).map(({ category, total }) => ({
-          category,
-          total: total.toFixed(2),
-          on_chart: named.includes(category) ? "named" : "in Other",
-        })),
-        ["category", "total", "on_chart"],
-      )}
-    </details>
-    <details>
-      <summary>Merchant rules report (bank vs refined)</summary>
-      ${tableHtml(compare, ["category", "bank", "refined", "delta"])}
-      <p class="caption">Rule matches: ${report.rule_hits}</p>
-      <p><strong>Top reclassifications</strong></p>
-      ${tableHtml(
-        report.transitions.slice(0, 25).map((t) => ({
-          from: t.from,
-          to: t.to,
-          count: t.count,
-          dollars: Number(t.dollars).toFixed(2),
-        })),
-        ["from", "to", "count", "dollars"],
-      )}
-    </details>`;
+    ${advancedDisclosure(`
+      ${categoryModeSelect("cat-mode", mode)}
+      ${seriesSliderHtml("cat-topn", state.catTopN, nCats)}
+      ${metricsHtml([
+        { label: "Total spend", value: money(model.grand) },
+        { label: "In Other", value: `${remainder.length} · ${money(otherTotal)}` },
+      ])}
+      <details>
+        <summary>Categories in Other (${remainder.length})</summary>
+        ${tableHtml(otherDetail.map((r) => ({ category: r.category, total: Number(r.total).toFixed(2) })), ["category", "total"])}
+      </details>
+    `)}`;
   return { html, charts: { kind: "category", model, rows: loaded }, bind() {
     document.getElementById("cat-mode").onchange = (e) => { state.catMode = e.target.value; resetDrillState(state); render(); };
-    bindChartTitle("cat-title", (value) => { state.catTitle = value; });
-    document.getElementById("cat-topn").oninput = (e) => {
-      state.catTopN = Number(e.target.value);
-      document.getElementById("cat-topn-val").textContent = state.catTopN;
-    };
-    document.getElementById("cat-topn").onchange = () => { resetDrillState(state); render(); };
+    const topn = document.getElementById("cat-topn");
+    if (topn) {
+      topn.oninput = (e) => {
+        state.catTopN = Number(e.target.value);
+        document.getElementById("cat-topn-val").textContent = state.catTopN;
+      };
+      topn.onchange = () => { resetDrillState(state); render(); };
+    }
     analyzer.bind();
   } };
 }
@@ -1362,7 +1251,7 @@ function averagesPage(rows, filters) {
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
     });
-    if (!state.keepPartial && !filters.ranged) loaded = dropEdgeCats(loaded);
+    if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
     return { html: `<div class="warn">${escapeHtml(err.message)}</div>` };
   }
@@ -1380,67 +1269,35 @@ function averagesPage(rows, filters) {
     period_total: (totals[r.category] || 0).toFixed(2),
   }));
   const otherTotal = otherDetailTotals.reduce((sum, r) => sum + Number(r.period_total), 0);
-  const title =
-    state.avgTitle.trim() ||
-    (filters.ranged ? categoryTitle(filters.dateRange, { fallback: "Average monthly spend by category" }) : null);
   const model = buildAveragesChartModel(categories, totals, months, monthly, {
     topN: state.avgTopN,
-    title,
     always,
+    today: isoToday(),
   });
-  const grand = Object.values(totals).reduce((a, b) => a + b, 0);
   const html = `
-    <div class="row">
-      <label class="field grow">Categorization
-        <select id="avg-mode">
-          <option value="merchant" ${mode === "merchant" ? "selected" : ""}>Merchant rules + bank</option>
-          <option value="bank" ${mode === "bank" ? "selected" : ""}>Bank only (normalized)</option>
-          <option value="raw" ${mode === "raw" ? "selected" : ""}>Raw bank labels</option>
-        </select>
-      </label>
-      ${chartTitleField("avg-title", state.avgTitle)}
-    </div>
-    <p class="caption help-copy">Average = category total ÷ number of months in the selected date range (months with $0 still count). Core categories always shown: ${CORE_CATEGORIES.join(", ")}.</p>
     <div id="charts-root" class="charts-root"></div>
-    <label class="field">Named categories (rest → Other)
-      <input id="avg-topn" type="range" min="1" max="${nCats}" value="${Math.min(state.avgTopN, nCats)}">
-      <span>${Math.min(state.avgTopN, nCats)}</span>
-    </label>
-    ${metricsHtml([
-      { label: "Total spend", value: money(grand) },
-      { label: "Avg / month (all)", value: money(grand / nMonths) },
-      { label: "Named / total cats", value: `${named.length} / ${categories.length}` },
-      { label: "In Other", value: `${remainder.length} · ${money(otherTotal)}` },
-    ])}
-    <details ${remainder.length ? "open" : ""}>
-      <summary>Categories rolled into Other (${remainder.length})</summary>
-      ${tableHtml(otherDetailTotals, ["category", "avg_per_month", "period_total"])}
-      <p><strong>Named on chart</strong></p>
-      <p>${escapeHtml(named.join(", ") || "—")}</p>
-    </details>
-    <details>
-      <summary>Average monthly spend by category</summary>
-      ${tableHtml(
-        sortRowsDescending(
-          Object.entries(averages).map(([category, avg]) => ({
-            category,
-            avg,
-            period_total: totals[category] || 0,
-          })),
-          "avg",
-        ).map(({ category, avg, period_total }) => ({
-          category,
-          avg_per_month: avg.toFixed(2),
-          period_total: period_total.toFixed(2),
-          on_chart: named.includes(category) ? "named" : "in Other",
-        })),
-        ["category", "avg_per_month", "period_total", "on_chart"],
-      )}
-    </details>`;
+    ${advancedDisclosure(`
+      ${categoryModeSelect("avg-mode", mode)}
+      ${seriesSliderHtml("avg-topn", state.avgTopN, nCats)}
+      ${metricsHtml([
+        { label: "Total spend", value: money(model.grand) },
+        { label: "In Other", value: `${remainder.length} · ${money(otherTotal)}` },
+      ])}
+      <details>
+        <summary>Categories in Other (${remainder.length})</summary>
+        ${tableHtml(otherDetailTotals, ["category", "avg_per_month", "period_total"])}
+      </details>
+    `)}`;
   return { html, charts: { kind: "averages", model, rows: loaded }, bind() {
     document.getElementById("avg-mode").onchange = (e) => { state.avgMode = e.target.value; resetDrillState(state); render(); };
-    bindChartTitle("avg-title", (value) => { state.avgTitle = value; });
-    document.getElementById("avg-topn").onchange = (e) => { state.avgTopN = Number(e.target.value); resetDrillState(state); render(); };
+    const topn = document.getElementById("avg-topn");
+    if (topn) {
+      topn.oninput = (e) => {
+        state.avgTopN = Number(e.target.value);
+        document.getElementById("avg-topn-val").textContent = state.avgTopN;
+      };
+      topn.onchange = () => { resetDrillState(state); render(); };
+    }
   } };
 }
 
@@ -1453,7 +1310,7 @@ function cardPage(rows, filters) {
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
     });
-    if (!state.keepPartial && !filters.ranged) {
+    if (trimsEdgeMonths(filters)) {
       [months, data] = dropEdgeCards(months, data, { rows, cards: filters.cardSet });
     }
     if (!months.length) return { html: `<div class="warn">No months left to plot after filtering.</div>` };
@@ -1461,55 +1318,42 @@ function cardPage(rows, filters) {
     let note = "";
     if (win > months.length) {
       win = Math.max(1, months.length);
-      note = `<p class="caption">MA window reduced to ${win} (only ${months.length} month(s)).</p>`;
+      note = `<p class="caption">Trend line smoothed over ${win} month${win === 1 ? "" : "s"} (only ${months.length} shown).</p>`;
     }
-    const title =
-      state.cardTitle.trim() ||
-      (filters.ranged ? categoryTitle(filters.dateRange, { fallback: "Monthly spending" }) : null);
     const barmode = effectiveCardBarMode();
-    const model = buildCardChartModel(months, cardNames, data, { window: win, title, barmode });
+    const model = buildCardChartModel(months, cardNames, data, { window: win, barmode });
     const cardRows = keepMonths(
       cardSpendTransactions(rows, { cards: filters.cardSet, dateRange: filters.dateRange }),
       months,
     );
-    const totals = monthlyTotals(months, cardNames, data);
-    const total = totals.reduce((a, b) => a + b, 0);
-    const avg = totals.length ? total / totals.length : 0;
     const html = `
-      <div class="row">
-        <label class="field">MA window (months)<input id="ma-window" type="number" min="1" value="${state.maWindow}"></label>
-        <div class="field">Bar mode
+      <div id="charts-root" class="charts-root"></div>
+      ${note}
+      ${advancedDisclosure(`
+        <label class="field">Trend line smoothing (months)<input id="ma-window" type="number" min="1" value="${state.maWindow}"></label>
+        <div class="field">Bars
           <div class="seg" role="group" aria-label="Bar mode">
             <button type="button" data-barmode="stack" aria-pressed="${barmode === "stack" ? "true" : "false"}">Stacked</button>
-            <button type="button" data-barmode="group" aria-pressed="${barmode === "group" ? "true" : "false"}">Grouped</button>
+            <button type="button" data-barmode="group" aria-pressed="${barmode === "group" ? "true" : "false"}">Side by side</button>
           </div>
         </div>
-        ${chartTitleField("card-title", state.cardTitle)}
-      </div>
-      ${note}
-      <div id="charts-root" class="charts-root"></div>
-      ${metricsHtml([
-        { label: "Total spend", value: money(total) },
-        { label: "Monthly avg", value: money(avg) },
-        { label: "Months", value: String(months.length) },
-        { label: "Cards", value: String(cardNames.length) },
-      ])}
-      <details>
-        <summary>Per-card totals</summary>
-        ${tableHtml(
-          sortRowsDescending(
-            cardNames.map((card) => ({
-              card,
-              total: months.reduce((sum, m) => sum + (data[m]?.[card] || 0), 0),
-            })),
-            "total",
-          ).map(({ card, total: cardTotal }) => ({ card, total: cardTotal.toFixed(2) })),
-          ["card", "total"],
-        )}
-      </details>`;
+        <details>
+          <summary>Per-card totals</summary>
+          ${tableHtml(
+            sortRowsDescending(
+              cardNames.map((card) => ({
+                card,
+                total: months.reduce((sum, m) => sum + (data[m]?.[card] || 0), 0),
+              })),
+              "total",
+            ).map(({ card, total: cardTotal }) => ({ card, total: cardTotal.toFixed(2) })),
+            ["card", "total"],
+          )}
+        </details>
+      `)}`;
     return { html, charts: { kind: "card", model, rows: cardRows }, bind() {
-      document.getElementById("ma-window").onchange = (e) => { state.maWindow = Number(e.target.value) || 3; resetDrillState(state); render(); };
-      bindChartTitle("card-title", (value) => { state.cardTitle = value; });
+      const ma = document.getElementById("ma-window");
+      if (ma) ma.onchange = (e) => { state.maWindow = Number(e.target.value) || 3; resetDrillState(state); render(); };
       document.querySelectorAll("[data-barmode]").forEach((btn) => {
         btn.onclick = () => {
           state.cardBarMode = btn.dataset.barmode;
@@ -1546,8 +1390,6 @@ function renderApp() {
     const cutoffIso = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}-${String(cutoff.getDate()).padStart(2, "0")}`;
     const stale = latest && latest < cutoffIso;
     const unread = (state.importResult?.reports || []).filter((r) => r.status === "unrecognized" || r.status === "error");
-    const heading =
-      state.page === "By card" ? "Spending by card" : state.page === "By category" ? "Spending by category" : "Category averages";
     main = `
       ${sampleBannerHtml()}
       ${unread.length ? `<div class="warn">Couldn’t read ${escapeHtml(unread.map((r) => r.name).join(", "))}.</div>
@@ -1555,35 +1397,35 @@ function renderApp() {
       ${stale ? `<p class="as-of-stale">More than two months old. Upload a newer statement if you have one.</p>` : ""}
       <div class="page-head">
         <div>
-          <h1>${heading}</h1>
+          <h1>${state.page}</h1>
           <p class="caption filter-caption">${escapeHtml(transactionCaption(rows, filters))}</p>
         </div>
         <div class="head-actions">
+          ${filtersButtonHtml(filtersAreActive(cardsFromRows(rows)), { className: "page-filters-btn" })}
           <button class="secondary compact" id="add-statements-btn" type="button" aria-expanded="${state.addOpen ? "true" : "false"}"><span class="label-full">Add statements</span><span class="label-short">Add</span></button>
         </div>
       </div>
       <div class="add-drawer ${state.addOpen ? "" : "hidden"}" id="add-drawer">
-        <p class="caption">${
-          state.sampleMode
-            ? "Uploading your own CSVs replaces these sample statements."
-            : "Added to the ones already open, and kept in this browser."
-        }</p>
         ${uploadControls("add-more")}
       </div>
     `;
-    if (state.page === "By card") page = cardPage(rows, filters);
-    else if (state.page === "By category") page = categoryPage(rows, filters);
+    if (state.page === "Cards") page = cardPage(rows, filters);
+    else if (state.page === "Category") page = categoryPage(rows, filters);
     else page = averagesPage(rows, filters);
     main += page.html;
   }
 
-  app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml(rows, filters)}<main class="main">${main}</main></div>`;
+  app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml()}<main class="main">${main}</main></div>`;
   bindSidebar(rows);
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
     const forget = document.getElementById("forget");
     if (forget) {
       forget.onclick = async () => {
+        const ok = window.confirm(
+          "Clear the statements saved in this browser? The charts go back to the start, and this cannot be undone.",
+        );
+        if (!ok) return;
         await clearSavedStatements();
         render();
       };
@@ -1598,6 +1440,12 @@ function renderApp() {
     document.querySelectorAll("[data-remove-file]").forEach((btn) => {
       btn.onclick = async () => {
         await removeOneStatement(btn.dataset.removeFile);
+        render();
+      };
+    });
+    document.querySelectorAll("[data-fix-columns]").forEach((btn) => {
+      btn.onclick = () => {
+        state.editFile = state.editFile === btn.dataset.fixColumns ? "" : btn.dataset.fixColumns;
         render();
       };
     });
@@ -1617,13 +1465,6 @@ function renderApp() {
         }
       };
     });
-    const edit = document.getElementById("edit-choice");
-    if (edit) {
-      edit.onchange = () => {
-        state.editFile = edit.value;
-        render();
-      };
-    }
     bindEditors();
   } else {
     const addBtn = document.getElementById("add-statements-btn");
@@ -1639,6 +1480,12 @@ function renderApp() {
     });
     const fix = document.getElementById("fix-files");
     if (fix) fix.onclick = () => { state.page = "Statements"; render(); };
+    const advanced = document.querySelector("details.advanced");
+    if (advanced) {
+      advanced.ontoggle = () => {
+        state.showAdvanced = advanced.open;
+      };
+    }
     if (page?.bind) page.bind();
     if (page?.charts) mountCharts(page.charts);
     else lastCharts = null;
@@ -1732,7 +1579,7 @@ async function boot() {
     if (reconciled.changed || reconciled.sampleMode) await persist();
     const repaired = await repairSavedDuplicates();
     const rows = parseRows();
-    state.page = rows.length ? "By category" : "Statements";
+    state.page = rows.length ? "Category" : "Statements";
     state.uploadNotice = repaired;
   } else if (memory.status === "rejected") {
     await forgetMemory();
