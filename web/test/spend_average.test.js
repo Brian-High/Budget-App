@@ -8,16 +8,18 @@ import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import {
   CORE_CATEGORIES,
+  aggregate,
   dropEdgePartialMonths as dropEdgeCats,
   loadTransactions,
 } from "../js/plot_categories.js";
+import { buildAveragesChartModel } from "../js/chart_models.js";
 import {
   averageMonthlySpend,
   buildSpendAnalyzerModel,
   isPartialMonth,
   BAR_HEADROOM,
 } from "../js/spend_analyzer.js";
-import { spendAnalyzerHtml, averageLinePct } from "../js/spend_analyzer_view.js";
+import { spendAnalyzerHtml, averageLinePct, averageFootnoteText } from "../js/spend_analyzer_view.js";
 
 const rulesPayload = JSON.parse(readFileSync(new URL("../data/merchant_rules.json", import.meta.url), "utf8"));
 setRules(loadRules(rulesPayload));
@@ -249,14 +251,17 @@ test("the tallest bar leaves headroom so the average line never clips", () => {
   assert.ok(tallest <= BAR_HEADROOM * 100 + 1e-6, `tallest bar ${tallest} exceeds headroom`);
 });
 
-test("a partial month adds an asterisk and a footnote", () => {
+test("a partial month adds an asterisk and one short caveat, with no second copy of the number", () => {
   const rows = categoryRows();
   const model = buildSpendAnalyzerModel({ rows, today: "2026-12-10" });
   assert.deepEqual(model.average.excluded, ["2026-12"]);
   const html = spendAnalyzerHtml({ model });
-  assert.ok(html.includes(`Avg ${"$"}${Math.round(model.average.average).toLocaleString("en-US")}*`));
-  assert.ok(html.includes("sa-avg-note"));
-  assert.ok(html.includes("left out"));
+  const amount = `$${Math.round(model.average.average).toLocaleString("en-US")}`;
+  assert.ok(html.includes(`Avg ${amount}*`));
+  assert.equal(html.split("sa-avg-note").length - 1, 1, "exactly one caveat");
+  const note = averageFootnoteText(model);
+  assert.equal(note, `* Dec isn't over yet, so the average uses the ${model.average.count} full months.`);
+  assert.ok(!note.includes(amount), "the caveat must not restate the figure");
 });
 
 test("a finished year has no asterisk and no footnote", () => {
@@ -288,4 +293,36 @@ test("an empty month set renders no average line", () => {
   const model = buildSpendAnalyzerModel({ rows: [], today: "2026-12-28" });
   const html = spendAnalyzerHtml({ model });
   assert.ok(!html.includes("sa-avg-line"));
+});
+
+test("the Averages tab divides by the same full months the analyzer uses", () => {
+  const rows = categoryRows();
+  const [categories, totals, months, monthly] = aggregate(rows, { always: CORE_CATEGORIES });
+  const analyzer = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const averages = buildAveragesChartModel(categories, totals, months, monthly, { today: "2026-12-28" });
+
+  // Dec is still running, so both sides leave it out and quote the same divisor.
+  assert.deepEqual(analyzer.average.excluded, ["2026-12"]);
+  assert.equal(averages.nMonths, analyzer.average.count);
+  assert.equal(averages.nMonths, months.length - 1);
+
+  // The headline "average per month" figure therefore agrees across the two tabs.
+  const grand = Object.values(totals).reduce((sum, value) => sum + value, 0);
+  assert.ok(Math.abs(averages.grandAvg - grand / analyzer.average.count) < 1e-9);
+
+  // And each category average is the period total over that same divisor.
+  assert.ok(Math.abs(averages.barAvgs.Groceries - totals.Groceries / analyzer.average.count) < 1e-9);
+});
+
+test("the Averages tab shows the same single caveat as the analyzer", () => {
+  const rows = categoryRows();
+  const [categories, totals, months, monthly] = aggregate(rows, { always: CORE_CATEGORIES });
+  const running = buildAveragesChartModel(categories, totals, months, monthly, { today: "2026-12-10" });
+  const analyzer = buildSpendAnalyzerModel({ rows, today: "2026-12-10" });
+  assert.equal(running.averageNote, averageFootnoteText(analyzer));
+  assert.ok(running.averageNote.startsWith("* Dec isn't over yet"));
+
+  // A finished year needs no caveat on either tab.
+  const closed = buildAveragesChartModel(categories, totals, months, monthly, { today: "2027-01-05" });
+  assert.equal(closed.averageNote, "");
 });

@@ -17,6 +17,7 @@ import {
   monthlyTotals,
   movingAverage,
 } from "./plot_spending.js";
+import { averageMonthlySpend, shortMonth } from "./spend_analyzer.js";
 
 function categoryColors(plotCats) {
   const colors = Object.fromEntries(plotCats.map((cat, index) => [cat, colorFor(cat, index)]));
@@ -24,18 +25,12 @@ function categoryColors(plotCats) {
   return colors;
 }
 
-function rangeTitle(months, fallback, custom, labelFn) {
-  if (custom) return custom;
-  if (months.length) return `${fallback} (${labelFn(months[0])} – ${labelFn(months[months.length - 1])})`;
-  return fallback;
-}
-
 export function buildCategoryChartModel(
   categories,
   totals,
   months,
   monthly,
-  { topN = 8, title = null, always } = {},
+  { topN = 8, always } = {},
 ) {
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, totals, topN, always);
   const [plotCats, barTotals, monthlyPlot, usedOther] = foldRemainderIntoOther(
@@ -65,7 +60,6 @@ export function buildCategoryChartModel(
   const grand = Object.values(totals).reduce((sum, value) => sum + value, 0);
   return {
     kind: "category",
-    title: rangeTitle(months, "Spending by category", title, monthLabel),
     totalsTitle: "Total spend by category",
     monthlyTitle: usedOther
       ? `Monthly spend by category (top ${Math.min(topN, named.length)} + Other)`
@@ -84,18 +78,26 @@ export function buildCategoryChartModel(
     monthTotals,
     series,
     grand,
-    footnote: `Total: $${Math.round(grand).toLocaleString("en-US")} · Categories: ${categories.length} · Months: ${months.length}`,
   };
 }
 
+/**
+ * Averages per category, divided by the same full months the analyzer uses.
+ *
+ * The running current month is left out of the divisor, exactly like the Spend
+ * analyzer's average line, so the two tabs quote one number for a typical
+ * month instead of two that differ by the partial month.
+ */
 export function buildAveragesChartModel(
   categories,
   totals,
   months,
   monthly,
-  { topN = 8, title = null, always } = {},
+  { topN = 8, always, today = null } = {},
 ) {
-  const nMonths = Math.max(months.length, 1);
+  const bars = months.map((month) => ({ month, total: monthTotalsFor(monthly, month) }));
+  const average = averageMonthlySpend(bars, { today });
+  const nMonths = Math.max(average.count, 1);
   const averages = Object.fromEntries(categories.map((cat) => [cat, (totals[cat] || 0) / nMonths]));
   const [named, remainder, otherDetail] = categoriesRolledIntoOther(categories, averages, topN, always);
   const [plotCats, barAvgs, monthlyPlot] = foldRemainderIntoOther(
@@ -107,7 +109,7 @@ export function buildAveragesChartModel(
   );
   const [, barPeriodTotals] = foldRemainderIntoOther(named, remainder, totals, monthly, months);
   const colors = categoryColors(plotCats);
-  const bars = sortBarsDescending(
+  const sortedBars = sortBarsDescending(
     Object.keys(barAvgs).map((category) => ({
       category,
       amount: barAvgs[category] || 0,
@@ -126,7 +128,6 @@ export function buildAveragesChartModel(
   const grandAvg = grand / nMonths;
   return {
     kind: "averages",
-    title: rangeTitle(months, "Average monthly spend by category", title, monthLabel),
     totalsTitle: `Average per month (÷ ${nMonths} months)`,
     monthlyTitle: "Monthly spend by category (top series)",
     named,
@@ -137,22 +138,35 @@ export function buildAveragesChartModel(
     barPeriodTotals,
     monthlyPlot,
     colors,
-    bars,
+    bars: sortedBars,
     months,
     monthLabels: months.map(monthLabel),
     series,
     nMonths,
     grand,
     grandAvg,
-    footnote: `Overall avg / month: $${Math.round(grandAvg).toLocaleString("en-US")} · Months: ${nMonths} · Categories: ${categories.length}`,
+    average,
+    averageNote: averageNoteFor(average),
   };
+}
+
+/** The same one-line caveat the Spend analyzer shows for its average. */
+function averageNoteFor(average) {
+  if (!average?.count || !average.excluded.length) return "";
+  const which = average.excluded.map(shortMonth).join(", ");
+  return `* ${which} isn't over yet, so the average uses the ${average.count} full ${average.count === 1 ? "month" : "months"}.`;
+}
+
+function monthTotalsFor(monthly, month) {
+  const bucket = monthly?.[month] || {};
+  return Object.values(bucket).reduce((sum, value) => sum + (Number(value) || 0), 0);
 }
 
 export function buildCardChartModel(
   months,
   cardNames,
   data,
-  { window = 3, title = null, barmode = "group" } = {},
+  { window = 3, barmode = "group" } = {},
 ) {
   const totals = monthlyTotals(months, cardNames, data);
   const avg = totals.length ? totals.reduce((sum, value) => sum + value, 0) / totals.length : 0;
@@ -168,7 +182,6 @@ export function buildCardChartModel(
     months.some((month) => cardNames.some((card) => (data[month]?.[card] || 0) < 0));
   return {
     kind: "card",
-    title: rangeTitle(months, "Monthly spending by card", title, cardMonthLabel),
     months,
     monthLabels: months.map(cardMonthLabel),
     cardNames,
@@ -183,9 +196,5 @@ export function buildCardChartModel(
     maColor: MA_COLOR,
     hasNeg,
     totalSpend,
-    footnote:
-      `Net total: $${totalSpend.toLocaleString("en-US", { maximumFractionDigits: 0 })} · ` +
-      `Avg month net: $${avg.toLocaleString("en-US", { maximumFractionDigits: 0 })} · ` +
-      `Months: ${months.length}`,
   };
 }

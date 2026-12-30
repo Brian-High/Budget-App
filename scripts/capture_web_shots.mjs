@@ -42,9 +42,9 @@ async function open(size) {
 }
 
 async function withSamples(page) {
-  await page.click("#get-started");
-  await page.click("#try-sample");
-  await page.waitForTimeout(1600);
+  // The landing page offers the sample directly, so this is the first-run path.
+  await page.click("#try-sample-landing");
+  await page.waitForTimeout(2000);
 }
 
 async function go(page, name) {
@@ -73,11 +73,11 @@ for (const size of SIZES) {
   await page.locator("#monthly-chart").screenshot({ path: `${OUT}/saturated-stack-${size.name}.png` });
 
   // 4. Averages (horizontal bars + multi-series lines).
-  await go(page, "Category averages");
+  await go(page, "Averages");
   await page.locator("#charts-root").screenshot({ path: `${OUT}/saturated-averages-${size.name}.png` });
 
   // 5. Card chart (grouped bars, avg + moving-average overlays).
-  await go(page, "By card");
+  await go(page, "Cards");
   await page.locator("#charts-root").screenshot({ path: `${OUT}/saturated-card-${size.name}.png` });
 
   await ctx.close();

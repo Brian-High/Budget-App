@@ -88,18 +88,17 @@ test("an expanded month or row embeds the supplied transaction list", () => {
   assert.ok(rowOpen.includes("sa-row-block open"));
 });
 
-test("the accounts pill summarises the card filter", () => {
-  const all = render({ ctx: { accounts: { label: "All accounts", cards: ["Amex", "Discover"], selected: ["Amex", "Discover"], open: false } } }).html;
-  assert.ok(all.includes("All accounts"));
-  const open = render({ ctx: { accounts: { label: "Amex", cards: ["Amex", "Discover"], selected: ["Amex"], open: true } } }).html;
-  assert.ok(open.includes('data-sa-card="Discover"'));
-  assert.ok(open.includes('id="sa-accounts-panel"'));
+test("the analyzer no longer carries its own card filter", () => {
+  // The sidebar (or the mobile sheet) is the single place cards are filtered.
+  const { html } = render();
+  assert.ok(!html.includes("data-sa-accounts"));
+  assert.ok(!html.includes("sa-accounts-panel"));
 });
 
-test("a note can be attached under the heading (year-to-date fallback)", () => {
-  const html = render({ ctx: { note: "No 2027 transactions yet, so this shows all of 2026." } }).html;
-  assert.ok(html.includes("No 2027 transactions yet"));
-  assert.ok(html.includes('class="caption sa-note"'));
+test("the analyzer no longer repeats the date range under its heading", () => {
+  const { html } = render({ ctx: { subtitle: "Spending by category" } });
+  assert.ok(!html.includes("sa-note"));
+  assert.ok(!/year to date \(Jan 1/.test(html));
 });
 
 test("Show all appears only when rows are hidden", () => {
