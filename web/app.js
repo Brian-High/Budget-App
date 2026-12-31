@@ -40,7 +40,9 @@ import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillSt
 import { cardSpendTransactions, keepMonths } from "./js/drilldown.js";
 import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
 import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
-import { applyPaletteToCss } from "./js/palette.js";
+import { applyPaletteToCss, cardColor } from "./js/palette.js";
+import { buildCoverageModel } from "./js/coverage.js";
+import { mountCoverage, statusTone } from "./js/coverage_view.js";
 import { TX_PAGE_SIZE, transactionListHtml } from "./js/tx_list.js";
 import { accountLabelScore, assignTransactionIds } from "./js/dedupe.js";
 import {
@@ -141,6 +143,7 @@ const state = {
   files: [],
   maps: {},
   importResult: null,
+  coverage: null,
   uploadNotice: [],
   memoryError: "",
   revision: 0,
@@ -148,6 +151,7 @@ const state = {
   customFrom: `${new Date().getFullYear()}-01-01`,
   customTo: isoToday(),
   selectedCards: null,
+  knownCards: [],
   catMode: "merchant",
   avgMode: "merchant",
   catTopN: 8,
@@ -276,8 +280,20 @@ function selectedCardSet(cards) {
   return cardSetFromSelection(state.selectedCards, cards);
 }
 
+/**
+ * Keep the selection in step with the cards that exist.
+ *
+ * A card the visitor has not seen before (a rename, or a new upload) counts as
+ * selected. Without this, renaming a card made the new name arrive unselected
+ * and its charts silently disappeared, and a card that was selected before the
+ * rename would have been dropped.
+ */
 function syncSelectedCards(cards) {
-  state.selectedCards = resolveSelectedCards(state.selectedCards, cards);
+  const previous = state.knownCards || [];
+  const fresh = cards.filter((card) => !previous.includes(card));
+  const resolved = resolveSelectedCards(state.selectedCards, cards);
+  state.selectedCards = [...new Set([...resolved, ...fresh])].filter((card) => cards.includes(card));
+  state.knownCards = [...cards];
 }
 
 /**
@@ -774,16 +790,74 @@ function statementsReadHtml(recognized) {
   return table + cards;
 }
 
+/**
+ * One file per recognised report, in the shape buildCoverageModel() wants.
+ *
+ * Deliberately built from every report rather than the filtered rows: coverage
+ * is about which statements are in the folder, so the date filter and the
+ * spending-only rules must not shrink it.
+ */
+function coverageFiles(reports) {
+  return (reports || [])
+    .filter((report) => report.status === "recognized")
+    .map((report) => ({
+      name: report.name,
+      card: (report.accounts || [])[0] || report.mapping?.card || "Card",
+      dates: report.dates || [],
+      count: Number(report.rows_kept) || (report.dates || []).length,
+    }))
+    .filter((file) => file.dates.length || file.period);
+}
+
+/**
+ * The Statements "Coverage" block: a one-line verdict plus the timeline.
+ *
+ * Kept quiet on purpose. The summary carries the answer, the chart shows where,
+ * and nothing here is a control — the upload zone right above is the action.
+ */
+function coverageSectionHtml() {
+  const model = state.coverage;
+  if (!model || !model.cards.length) return "";
+  return `
+    <section class="coverage" aria-labelledby="coverage-title">
+      <div class="coverage-head">
+        <h2 id="coverage-title">Coverage</h2>
+        <p class="coverage-summary">${escapeHtml(model.summary)}</p>
+      </div>
+      <div id="coverage-chart" class="coverage-chart"></div>
+      <ul class="coverage-status">
+        ${model.cards
+          .map(
+            (card) => `<li class="coverage-status-row ${statusTone(card.status)}">
+              <span class="coverage-dot" style="background:${escapeHtml(card.color || "#888")}"></span>
+              <span class="coverage-card">${escapeHtml(card.name)}</span>
+              <span class="coverage-verdict">${escapeHtml(card.status.label)}</span>
+            </li>`,
+          )
+          .join("")}
+      </ul>
+      <p class="caption coverage-hint">Each bar is one uploaded file. Shaded bands are dates no file covers.</p>
+    </section>`;
+}
+
 function renderStatements() {
   parseRows();
   const result = state.importResult;
   const files = state.files;
   const recognizedReports = (result?.reports || []).filter((r) => r.status === "recognized");
   const redundant = recognizedReports.filter((r) => r.redundant);
+  const allCards = cardsFromRows(parseRows());
+  state.coverage = buildCoverageModel({
+    files: coverageFiles(result?.reports),
+    cards: allCards,
+    colorFor: (card, index) => cardColor(card, index),
+    onlyCards: selectedCardSet(allCards),
+  });
   let body = `
     <h1>Statements</h1>
     ${sampleBannerHtml()}
     ${uploadNoticeHtml()}
+    ${coverageSectionHtml()}
     ${uploadControls("add-statements")}
     <div class="file-actions">
       ${files.length ? `<button class="danger" id="forget" type="button">Clear saved data</button>` : ""}
@@ -1837,6 +1911,7 @@ function renderApp() {
   bindSidebar(rows);
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
+    mountCoverage(document.getElementById("coverage-chart"), state.coverage);
     const forget = document.getElementById("forget");
     if (forget) {
       forget.onclick = async () => {

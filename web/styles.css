@@ -1292,4 +1292,87 @@ button.sa-year { color: var(--accent); }
   background: rgba(231, 236, 243, 0.08);
   color: var(--muted);
   white-space: nowrap;
+
+/* ---------- Statement coverage (Gantt) ---------- */
+.coverage {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0.9rem 0.95rem 0.8rem;
+  margin: 0.2rem 0 0.9rem;
+}
+.coverage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  margin-bottom: 0.55rem;
+}
+.coverage-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.coverage-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.coverage-chart { width: 100%; min-width: 0; }
+.coverage-chart svg { display: block; width: 100%; height: auto; }
+.coverage-bar { cursor: pointer; }
+.coverage-bar:hover { filter: brightness(1.25); }
+.coverage-gap { cursor: pointer; }
+.coverage-gap.missing:hover { fill: rgba(231, 194, 122, 0.28); }
+.coverage-gap.quiet:hover { fill: rgba(231, 236, 243, 0.1); }
+.coverage-status {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.coverage-status-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+  min-width: 0;
+}
+.coverage-dot {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  transform: translateY(-1px);
+}
+.coverage-card {
+  flex: 0 0 auto;
+  color: var(--label);
+  font-weight: 600;
+}
+.coverage-verdict {
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coverage-status-row.gap .coverage-verdict { color: var(--warn); }
+.coverage-status-row.warn .coverage-verdict { color: var(--label); }
+.coverage-hint { margin: 0.5rem 0 0; }
+
+@media (max-width: 860px) {
+  .coverage { padding: 0.8rem 0.7rem 0.7rem; border-radius: 14px; }
+  .coverage-head h2 { font-size: 0.96rem; }
+  /* On a phone the verdict wraps under the card name, indented to line up
+     with it rather than with the dot. */
+  .coverage-status-row {
+    display: grid;
+    grid-template-columns: 0.5rem 1fr;
+    gap: 0.1rem 0.45rem;
+    font-size: 0.82rem;
+  }
+  .coverage-dot { grid-row: 1 / span 2; align-self: center; }
+  .coverage-card { grid-column: 2; }
+  .coverage-verdict { grid-column: 2; }
 }
