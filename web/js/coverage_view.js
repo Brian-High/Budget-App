@@ -1,11 +1,15 @@
 /** Gantt-style statement coverage timeline for the Statements page.
  *
- * One row per card, and one continuous bar per row: solid where a file covers
- * the dates and the card was used, red-hatched where a file covers them but the
- * card was quiet, and solid red where no file covers them — a hole between
- * statements or a tail after the last one. Both kinds of trouble are red; the
- * hatch says the statements are there and the card was quiet, the solid fill
- * says a statement is probably missing.
+ * One row per card, and one continuous bar per row, in three stretches:
+ *
+ *   spending — solid in the card's colour
+ *   quiet    — blank, so the bar visibly carries on through it
+ *   missing  — red hatch, because a statement is probably absent
+ *
+ * Only one of the three is a warning. A quiet stretch means the statements are
+ * there and the card simply had no spending, so it is drawn as a gap in the
+ * fill rather than as something to act on; red is reserved for the stretches a
+ * visitor can fix by uploading a statement.
  *
  * The geometry is a pure function (`coverageGeometry`) so it can be tested
  * without a DOM; `mountCoverage` only draws it.
@@ -36,6 +40,19 @@ export const MAX_VISIBLE_MONTHS = 24;
 
 /** At or below this container width the names sit above their bars. */
 export const NARROW_WIDTH = 600;
+
+/**
+ * The red hatch's tile and stripe width, in px.
+ *
+ * The stripes cover a bit over half the tile. At 12px bar height on a phone,
+ * anything sparser reads as a tint rather than as a warning; anything denser
+ * turns into a solid block and loses the hatch.
+ */
+export const HATCH_TILE = 6;
+export const HATCH_STROKE = 3.2;
+
+/** The faint outline that keeps a blank "no spending" stretch in the bar. */
+const QUIET_OUTLINE = "var(--chart-label)";
 
 const ROW_H = 34;
 const TOP = 26;
@@ -155,6 +172,9 @@ export function coverageGeometry(model, { width = 640, labelWidth = null } = {})
       w: Math.max(2, x(segment.endDay + 1) - x(segment.startDay)),
       startDay: segment.startDay,
       endDay: segment.endDay,
+      // `color` is the segment's own ink: the card colour for spending, the
+      // warning red for missing. A quiet stretch has no fill at all and is
+      // drawn with the faint outline instead, so this value is unused for it.
       color: segment.kind === "spending" ? color : MISSING_COLOR,
     }));
     return {
@@ -251,9 +271,9 @@ export function filesInSegment(files, segment) {
  * Tooltip copy for one stretch of a card's bar.
  *
  * The three kinds answer three different questions, so the copy differs: a
- * solid run says which files cover it, a hatch says the statements are there
- * but the card was quiet, and red says a statement is probably missing and
- * what to do about it.
+ * solid run says which files cover it, a blank run says the statements are
+ * there but the card was quiet, and the red hatch says a statement is probably
+ * missing and what to do about it.
  */
 export function segmentTooltip(segment, { card = {}, files = [], multiYear = false } = {}) {
   const span = shortSpan(dayIso(segment.startDay), dayIso(segment.endDay), { withYear: multiYear });
@@ -309,13 +329,14 @@ function dayIso(day) {
 /**
  * Which status-row tone a card's status maps to.
  *
- * `quiet` gets its own tone because the chart draws a quiet stretch in red, so
- * its row should read as a warning rather than as an ordinary note.
+ * Only a missing statement is a problem. A quiet stretch is informational —
+ * the statements are there and the card simply had no spending — so it gets
+ * the calm tone and no tint, matching how the chart draws it blank.
  */
 export function statusTone(status) {
   if (!status) return "ok";
   if (status.kind === "gap") return "gap";
-  if (status.kind === "quiet") return "quiet";
+  if (status.kind === "quiet") return "calm";
   if (status.kind === "ends-early" || status.kind === "starts-late") return "warn";
   return "ok";
 }
@@ -396,21 +417,30 @@ export function mountCoverage(host, model) {
     "aria-label": `Statement coverage for ${model.cards.length} card${model.cards.length === 1 ? "" : "s"}`,
   });
 
-  // The hatch for "no spending": diagonal stripes in the same red as a missing
-  // statement, over a transparent base. Solid red and red hatch are told apart
-  // by fill, not by hue — the stripes leave two thirds of the bar dark, so a
-  // hatched run reads much lighter than a solid one even at phone size.
+  // The hatch that means "a statement is probably missing here": dense red
+  // diagonal stripes over a transparent base, so it reads as a warning at bar
+  // height even on a phone. The stripes cover roughly half the tile — dense
+  // enough to be unmistakable, open enough that it is still visibly a hatch
+  // rather than a solid block.
   const defs = el("defs", {});
   const pattern = el("pattern", {
     id: patternId(),
-    width: 7,
-    height: 7,
+    width: HATCH_TILE,
+    height: HATCH_TILE,
     patternUnits: "userSpaceOnUse",
     patternTransform: "rotate(45)",
   });
-  pattern.appendChild(el("rect", { width: 7, height: 7, fill: "transparent" }));
+  pattern.appendChild(el("rect", { width: HATCH_TILE, height: HATCH_TILE, fill: "transparent" }));
   pattern.appendChild(
-    el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: MISSING_COLOR, "stroke-width": 2.6, "stroke-opacity": 0.9 }),
+    el("line", {
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: HATCH_TILE,
+      stroke: MISSING_COLOR,
+      "stroke-width": HATCH_STROKE,
+      "stroke-opacity": 0.95,
+    }),
   );
   defs.appendChild(pattern);
   svg.appendChild(defs);
@@ -475,11 +505,13 @@ export function mountCoverage(host, model) {
     );
 
     // One continuous bar per card: solid in the card's colour where there is
-    // spending, red-hatched where the statements cover the dates but the card
-    // was quiet, solid red where we think a statement is missing.
+    // spending, blank (just a faint outline) where the statements cover the
+    // dates but the card was quiet, red-hatched where we think a statement is
+    // missing.
     row.segments.forEach((segment, index) => {
       const first = index === 0;
       const last = index === row.segments.length - 1;
+      const quiet = segment.kind === "quiet";
       // Only the two outer ends are rounded, so the run reads as one bar
       // rather than as beads on a string.
       const rect = el("rect", {
@@ -489,7 +521,12 @@ export function mountCoverage(host, model) {
         height: row.barH,
         rx: first || last ? 4 : 0,
         ry: first || last ? 4 : 0,
-        fill: segment.kind === "quiet" ? `url(#${patternId()})` : segment.color,
+        fill: quiet ? "transparent" : segment.kind === "missing" ? `url(#${patternId()})` : segment.color,
+        // The outline is what keeps a blank stretch reading as part of the
+        // same bar: faint for quiet, red for missing.
+        stroke: quiet ? QUIET_OUTLINE : segment.kind === "missing" ? MISSING_COLOR : null,
+        "stroke-width": quiet || segment.kind === "missing" ? 1 : null,
+        "stroke-opacity": quiet ? 0.35 : segment.kind === "missing" ? 0.85 : null,
         "data-kind": segment.kind,
         "data-card": row.name,
         "data-start-day": segment.startDay,

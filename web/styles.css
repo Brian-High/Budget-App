@@ -1418,16 +1418,22 @@ button.sa-year { color: var(--accent); }
 /* Solid is "there is spending": a neutral ink, since the swatch cannot know
    which card's colour it is standing in for. */
 .coverage-swatch.spending { background: var(--chart-label); }
-/* Red hatch stands for "covered, but the card was quiet" — the same red as a
-   missing statement, at a lighter density so the two never blur together. */
+/* Blank stands for "covered, but the card was quiet": no fill, just the same
+   faint outline the bar uses, so the swatch reads as an empty stretch. */
 .coverage-swatch.quiet {
+  border: 1px solid var(--chart-label);
+  opacity: 0.45;
+}
+/* Red hatch is the warning: a statement is probably missing. Dense stripes, to
+   match the bar at 12px tall. */
+.coverage-swatch.missing {
+  border: 1px solid var(--chart-missing);
   background-image: repeating-linear-gradient(
     45deg,
-    var(--chart-missing) 0 1.5px,
-    transparent 1.5px 4.5px
+    var(--chart-missing) 0 2px,
+    transparent 2px 4px
   );
 }
-.coverage-swatch.missing { background: var(--chart-missing); }
 .coverage-status {
   list-style: none;
   margin: 0.5rem 0 0;
@@ -1474,13 +1480,13 @@ button.sa-year { color: var(--accent); }
 }
 .coverage-status-row.gap .coverage-verdict,
 .coverage-status-row.warn .coverage-verdict { color: var(--warn); }
-/* A quiet stretch is a warning too, since the chart draws it red: the verdict
-   keeps the warning ink rather than dropping back to grey. */
-.coverage-status-row.quiet {
-  background: rgba(224, 96, 95, 0.08);
-  border-color: rgba(224, 96, 95, 0.22);
+/* A quiet stretch is information, not a problem: the statements are there and
+   the card simply had no spending. Its row stays calm, like a complete one. */
+.coverage-status-row.calm {
+  background: transparent;
+  border-color: transparent;
 }
-.coverage-status-row.quiet .coverage-verdict { color: var(--chart-missing); }
+.coverage-status-row.calm .coverage-verdict { color: var(--muted); }
 .coverage-hint { margin: 0.4rem 0 0; font-size: 0.74rem; }
 
 @media (max-width: 860px) {
