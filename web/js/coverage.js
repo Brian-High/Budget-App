@@ -1,4 +1,5 @@
-/** Statement coverage: which dates each card's uploaded files actually cover.
+/**
+ * Statement coverage: which dates each card's uploaded files actually cover.
  *
  * Pure data, no DOM. The view in coverage_view.js draws a Gantt-style timeline
  * from this model.
@@ -15,7 +16,12 @@
  * day gets flagged after about ten quiet days, while a card that spends twice a
  * month is only flagged once the silence is far longer than its own habit. That
  * is what keeps a genuinely quiet card from lighting up.
+ *
+ * `coverageSegments()` turns all of that into one continuous run of stretches
+ * per card, which is what the chart draws.
  */
+
+import { cardColor } from "./palette.js";
 
 const DAY_MS = 86400000;
 
@@ -215,25 +221,6 @@ export function mergeGaps(gaps) {
   return merged;
 }
 
-/**
- * Greedy lane assignment so two overlapping files on one card are drawn as
- * stacked bars rather than one bar covering the other.
- */
-export function assignLanes(bars) {
-  const sorted = [...(bars || [])].sort((a, b) => a.startDay - b.startDay || a.endDay - b.endDay);
-  const laneEnds = [];
-  return sorted.map((bar) => {
-    let lane = laneEnds.findIndex((end) => end < bar.startDay);
-    if (lane === -1) {
-      lane = laneEnds.length;
-      laneEnds.push(bar.endDay);
-    } else {
-      laneEnds[lane] = bar.endDay;
-    }
-    return { ...bar, lane };
-  });
-}
-
 /** Contiguous YYYY-MM keys covering the range, so the axis has every month. */
 export function monthsBetween(startIso, endIso) {
   const start = toDayNumber(startIso);
@@ -253,6 +240,97 @@ export function monthsBetween(startIso, endIso) {
     }
   }
   return months;
+}
+
+/**
+ * The kinds of stretch a card's timeline is made of, and what each one means.
+ *
+ * Every stretch of the card's own span is exactly one of these, so the chart is
+ * one continuous bar rather than a bar per file: the visitor reads "this card
+ * is covered here, quiet here, and missing there" left to right.
+ *
+ *   spending — a file covers it and the card was used
+ *   quiet    — a file covers it, the card just had no spending (hatched)
+ *   missing  — no file covers it, so a statement is probably missing (red)
+ */
+export const SEGMENT_KINDS = ["spending", "quiet", "missing"];
+
+/**
+ * Lay a card's own span out as contiguous, non-overlapping segments.
+ *
+ * `quiet` stretches come from the transaction-gap heuristics (a silence far
+ * longer than the card's own habit) and only ever sit inside dates a file
+ * covers; everything else that is covered is `spending`. Anything not covered
+ * by a file is `missing`, which is what makes a hole and an early stop read the
+ * same way: a red run.
+ *
+ * Uncovered runs shorter than `seamDays` are the ordinary seam between monthly
+ * exports — one statement closes on the 28th and the next opens on the 1st —
+ * so they count as covered rather than red, matching `fileGaps()`.
+ *
+ * @param {object} card
+ * @param {Array} card.intervals  merged, covered ranges (day numbers)
+ * @param {Array} card.gapDays    gaps from the heuristics (day numbers)
+ * @param {number} card.firstDay  first day the card has any statement for
+ * @param {number} card.lastDay   last day the card has any statement for
+ * @param {object} [range]  overall span; the red tail/head runs to its edges
+ * @returns {Array<{kind:string,startDay:number,endDay:number}>}
+ */
+export function coverageSegments(card, { range = {}, seamDays = MIN_GAP_DAYS } = {}) {
+  const intervals = mergeIntervals(card?.intervals || []);
+  if (!intervals.length) return [];
+
+  // The bar spans the card's own statements. It is only widened to the overall
+  // range when the card is actually flagged for starting late or stopping
+  // early, so a few days' difference between cards does not paint red.
+  let start = intervals[0].start;
+  let end = intervals[intervals.length - 1].end;
+  const rangeStart = range.startDay;
+  const rangeEnd = range.endDay;
+  if (card?.startsLate && rangeStart != null && rangeStart < start) start = rangeStart;
+  if (card?.endsEarly && rangeEnd != null && rangeEnd > end) end = rangeEnd;
+
+  const quiet = (card?.gapDays || [])
+    .filter((gap) => gap.reason === "quiet")
+    .map((gap) => ({ start: Math.max(gap.startDay, start), end: Math.min(gap.endDay, end) }))
+    .filter((gap) => gap.start <= gap.end);
+
+  const segments = [];
+  const push = (kind, from, to) => {
+    if (to < from) return;
+    const last = segments[segments.length - 1];
+    // Adjacent runs of the same kind read as one stretch, not two.
+    if (last && last.kind === kind && last.endDay + 1 === from) last.endDay = to;
+    else segments.push({ kind, startDay: from, endDay: to });
+  };
+
+  let day = start;
+  for (const interval of intervals) {
+    const coveredFrom = Math.max(interval.start, start);
+    const coveredTo = Math.min(interval.end, end);
+    if (coveredTo < start) continue;
+    if (coveredFrom > end) break;
+    // The hole before this interval is a missing statement — unless it is just
+    // the seam between two monthly exports, which is not actionable. Either
+    // way the run stays continuous, so the bar never breaks.
+    if (coveredFrom > day) {
+      const kind = coveredFrom - day >= seamDays ? "missing" : "spending";
+      push(kind, day, coveredFrom - 1);
+    }
+
+    let cursor = Math.max(day, coveredFrom);
+    for (const gap of quiet) {
+      if (gap.end < cursor || gap.start > coveredTo) continue;
+      if (gap.start > cursor) push("spending", cursor, gap.start - 1);
+      push("quiet", Math.max(gap.start, cursor), Math.min(gap.end, coveredTo));
+      cursor = Math.min(gap.end, coveredTo) + 1;
+    }
+    if (cursor <= coveredTo) push("spending", cursor, coveredTo);
+    day = coveredTo + 1;
+  }
+  if (day <= end) push("missing", day, end);
+
+  return segments;
 }
 
 /** "Jan", or "Jan 26" when the data spans more than one calendar year. */
@@ -370,20 +448,19 @@ export function buildCoverageModel({ files = [], cards = null, colorFor = null, 
         ...transactionGaps(dates, { merged, threshold }),
       ]);
 
-      const bars = assignLanes(
-        cardFiles.map((file) => ({
-          file: file.name,
-          startDay: file.startDay,
-          endDay: file.endDay,
-          count: file.count,
-        })),
-      );
+      const bars = cardFiles.map((file) => ({
+        file: file.name,
+        startDay: file.startDay,
+        endDay: file.endDay,
+        count: file.count,
+      }));
 
       const cardEntry = {
         name: card,
-        color: colorFor ? colorFor(card, index) : null,
+        // Always a colour, so the chart's bar and the status dot can never
+        // disagree about which card is which.
+        color: colorFor ? colorFor(card, index) : cardColor(card, index),
         bars,
-        lanes: Math.max(1, ...bars.map((bar) => bar.lane + 1)),
         intervals: merged.map((range) => ({ start: fromDayNumber(range.start), end: fromDayNumber(range.end) })),
         gaps: gaps.map((gap) => ({
           start: fromDayNumber(gap.startDay),
@@ -409,6 +486,7 @@ export function buildCoverageModel({ files = [], cards = null, colorFor = null, 
 
   const withStatus = built.map((card) => ({
     ...card,
+    segments: coverageSegments(card, { range: { startDay: rangeStart, endDay: rangeEnd } }),
     status: cardStatus(card, { multiYear }),
   }));
 

@@ -1,15 +1,16 @@
 /** Gantt-style statement coverage timeline for the Statements page.
  *
- * One row per card. Each uploaded file is a bar spanning the dates it covers;
- * files that overlap stack onto their own lane. Holes in the coverage are drawn
- * as hatched bands behind the bars, so a gap reads as a break in the timeline
- * rather than as something the visitor has to infer from bar ends.
+ * One row per card, and one continuous bar per row: solid where a file covers
+ * the dates and the card was used, hatched where a file covers them but the
+ * card was quiet, and red where no file covers them — a hole between statements
+ * or a tail after the last one. That makes the actionable thing, a missing
+ * statement, the only thing on the chart that is red.
  *
  * The geometry is a pure function (`coverageGeometry`) so it can be tested
  * without a DOM; `mountCoverage` only draws it.
  */
 
-import { cardColor } from "./palette.js";
+import { cardColor, MISSING_COLOR } from "./palette.js";
 import { escapeHtml } from "./tx_list.js";
 import { monthTickLabel, shortSpan, toDayNumber } from "./coverage.js";
 
@@ -24,7 +25,6 @@ const CHROME = {
 
 const ROW_H = 34;
 const BAR_H = 12;
-const BAR_GAP = 3;
 const TOP = 26;
 const BOTTOM = 26;
 /** Room for the card name, plus the gutter that keeps it off the left edge. */
@@ -78,37 +78,36 @@ export function coverageGeometry(model, { width = 640, labelWidth = LABEL_W } = 
 
   const rows = cards.map((card, index) => {
     const top = TOP + index * ROW_H;
-    const lanes = Math.max(1, card.lanes || 1);
-    const blockH = lanes * BAR_H + (lanes - 1) * BAR_GAP;
-    const laneTop = top + Math.max(0, (ROW_H - 10 - blockH) / 2);
+    const barTop = top + (ROW_H - 10 - BAR_H) / 2;
     const label = fitLabel(card.name, plotLeft - LABEL_PAD - 6);
+    const color = card.color || cardColor(card.name, index);
+    const segments = (card.segments || []).map((segment) => ({
+      kind: segment.kind,
+      x: x(segment.startDay),
+      // +1 day so a one-day segment is never zero-width.
+      w: Math.max(2, x(segment.endDay + 1) - x(segment.startDay)),
+      startDay: segment.startDay,
+      endDay: segment.endDay,
+      color: segment.kind === "missing" ? MISSING_COLOR : color,
+    }));
     return {
       name: card.name,
       label: label.text,
       labelTruncated: label.truncated,
       labelX: LABEL_PAD,
-      color: card.color || cardColor(card.name, index),
+      color,
       top,
-      midY: top + (ROW_H - 10) / 2,
+      barTop,
+      midY: barTop + BAR_H / 2,
       status: card.status,
-      gaps: (card.gapDays || []).map((gap) => ({
-        x: x(gap.startDay),
-        w: Math.max(2, x(gap.endDay + 1) - x(gap.startDay)),
-        reason: gap.reason,
-        startDay: gap.startDay,
-        endDay: gap.endDay,
-      })),
-      bars: (card.bars || []).map((bar) => ({
-        x: x(bar.startDay),
-        w: Math.max(2, x(bar.endDay + 1) - x(bar.startDay)),
-        y: laneTop + (bar.lane || 0) * (BAR_H + BAR_GAP),
+      segments,
+      /** The files behind this row, for the tooltip on solid stretches. */
+      files: (card.bars || []).map((bar) => ({
         file: bar.file,
         startDay: bar.startDay,
         endDay: bar.endDay,
         count: bar.count,
-        lane: bar.lane || 0,
       })),
-      lanes,
     };
   });
 
@@ -161,20 +160,64 @@ export function monthTickBudget(plotW, count, { charWidth = 5.6, gap = 8 } = {})
   return kept;
 }
 
-/** Tooltip copy for one file bar. */
-export function barTooltip(bar, { multiYear = false } = {}) {
-  const span = shortSpan(dayIso(bar.startDay), dayIso(bar.endDay), { withYear: multiYear });
-  const noun = bar.count === 1 ? "transaction" : "transactions";
-  return `<strong>${escapeHtml(bar.file)}</strong><br>${escapeHtml(span)}<br>${bar.count.toLocaleString("en-US")} ${noun}`;
+/** The files whose dates fall inside a solid stretch, longest first. */
+export function filesInSegment(files, segment) {
+  return (files || [])
+    .filter((file) => file.startDay <= segment.endDay && file.endDay >= segment.startDay)
+    .sort((a, b) => b.endDay - b.startDay - (a.endDay - a.startDay));
 }
 
-/** Tooltip copy for one gap band. */
-export function gapTooltip(gap, { multiYear = false } = {}) {
-  const span = shortSpan(dayIso(gap.startDay), dayIso(gap.endDay), { withYear: multiYear });
-  if (gap.reason === "quiet") {
-    return `<strong>No spending ${escapeHtml(span)}</strong><br>The statements cover these dates; this card was just quiet.`;
+/**
+ * Tooltip copy for one stretch of a card's bar.
+ *
+ * The three kinds answer three different questions, so the copy differs: a
+ * solid run says which files cover it, a hatch says the statements are there
+ * but the card was quiet, and red says a statement is probably missing and
+ * what to do about it.
+ */
+export function segmentTooltip(segment, { card = {}, files = [], multiYear = false } = {}) {
+  const span = shortSpan(dayIso(segment.startDay), dayIso(segment.endDay), { withYear: multiYear });
+  const name = escapeHtml(card.name || "This card");
+  const days = segment.endDay - segment.startDay + 1;
+  if (segment.kind === "missing") {
+    return [
+      `<strong>${escapeHtml(span)} — likely missing</strong>`,
+      `No statement covers ${escapeHtml(span)} for ${name}.`,
+      "Upload that period's statement to fill it in.",
+    ].join("<br>");
   }
-  return `<strong>No statements ${escapeHtml(span)}</strong><br>Upload that period's statement to fill it in.`;
+  if (segment.kind === "quiet") {
+    return [
+      `<strong>${escapeHtml(span)} — no spending</strong>`,
+      `The statements cover these ${days} days; ${name} was just quiet.`,
+    ].join("<br>");
+  }
+  const covering = filesInSegment(files, segment);
+  const noun = covering.length === 1 ? "file" : "files";
+  const list = covering.map((file) => escapeHtml(file.file)).join(", ");
+  const transactions = covering.reduce((sum, file) => sum + (Number(file.count) || 0), 0);
+  const tx = transactions === 1 ? "transaction" : "transactions";
+  return [
+    `<strong>${escapeHtml(span)} — spending</strong>`,
+    covering.length ? `Covered by ${covering.length} ${noun}: ${list}.` : `Covered by ${name}'s statements.`,
+    `${transactions.toLocaleString("en-US")} ${tx} in the files that cover it.`,
+  ].join("<br>");
+}
+
+/** The three-way key under the chart, one entry per segment kind. */
+export const LEGEND = [
+  { kind: "spending", label: "Spending" },
+  { kind: "quiet", label: "No spending" },
+  { kind: "missing", label: "Likely missing" },
+];
+
+/** The `aria-label` for a segment, with the tooltip's markup stripped. */
+function plain(html) {
+  return html
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function dayIso(day) {
@@ -204,6 +247,22 @@ function ensureTooltip(host) {
   return tip;
 }
 
+/** Unique per row, and per mount so two charts on a page never share a hatch. */
+let patternSeq = 0;
+function patternId(index) {
+  return `coverage-hatch-${patternSeq}-${index}`;
+}
+
+function legendHtml() {
+  return `<ul class="coverage-legend">
+    ${LEGEND.map(
+      (entry) => `<li class="coverage-legend-item ${entry.kind}">
+        <span class="coverage-swatch ${entry.kind}" aria-hidden="true"></span>${escapeHtml(entry.label)}
+      </li>`,
+    ).join("")}
+  </ul>`;
+}
+
 function placeTooltip(host, html, clientX, clientY) {
   const tip = ensureTooltip(host);
   tip.innerHTML = html;
@@ -230,6 +289,7 @@ export function mountCoverage(host, model) {
   host.classList.add("svg-chart", "coverage-chart");
   host.innerHTML = "";
   if (!model?.cards?.length) return;
+  patternSeq += 1;
 
   // The SVG is drawn at the width it will actually occupy, so a phone gets
   // fewer month labels instead of 12 squeezed into 280px.
@@ -244,6 +304,23 @@ export function mountCoverage(host, model) {
     role: "img",
     "aria-label": `Statement coverage for ${model.cards.length} card${model.cards.length === 1 ? "" : "s"}`,
   });
+
+  // The hatch for "no spending": diagonal stripes in the card's own colour at
+  // low opacity, so a quiet stretch still reads as that card's row.
+  const defs = el("defs", {});
+  geo.rows.forEach((row, index) => {
+    const pattern = el("pattern", {
+      id: patternId(index),
+      width: 6,
+      height: 6,
+      patternUnits: "userSpaceOnUse",
+      patternTransform: "rotate(45)",
+    });
+    pattern.appendChild(el("rect", { width: 6, height: 6, fill: "transparent" }));
+    pattern.appendChild(el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: row.color, "stroke-width": 2.5, "stroke-opacity": 0.55 }));
+    defs.appendChild(pattern);
+  });
+  svg.appendChild(defs);
 
   // Month grid: a faint line per tick, behind everything else.
   for (const tick of geo.ticks) {
@@ -268,7 +345,7 @@ export function mountCoverage(host, model) {
     svg.appendChild(label);
   }
 
-  for (const row of geo.rows) {
+  geo.rows.forEach((row, rowIndex) => {
     // Card name on the left, inside the padded label column so it can never
     // run off the edge. A name too long for the column ends in an ellipsis.
     const name = el("text", {
@@ -300,67 +377,57 @@ export function mountCoverage(host, model) {
       }),
     );
 
-    // Gap bands sit behind the bars, hatched so they read as "nothing here".
-    for (const gap of row.gaps) {
-      const band = el("rect", {
-        x: gap.x,
-        y: row.top,
-        width: gap.w,
-        height: ROW_H - 10,
-        rx: 3,
-        fill: gap.reason === "missing" ? "rgba(231, 194, 122, 0.16)" : "rgba(231, 236, 243, 0.05)",
-        stroke: gap.reason === "missing" ? "rgba(231, 194, 122, 0.5)" : "rgba(231, 236, 243, 0.14)",
-        "stroke-width": 1,
-        class: `coverage-gap ${gap.reason}`,
-        "data-gap": `${gap.startDay}-${gap.endDay}`,
-        tabindex: 0,
-        role: "img",
-        "aria-label": gapTooltip(gap, { multiYear }).replace(/<[^>]+>/g, " "),
-      });
-      svg.appendChild(band);
-    }
-
-    for (const bar of row.bars) {
+    // One continuous bar per card: solid where there is spending, hatched where
+    // the statements cover the dates but the card was quiet, red where we think
+    // a statement is missing.
+    row.segments.forEach((segment, index) => {
+      const first = index === 0;
+      const last = index === row.segments.length - 1;
+      // Only the two outer ends are rounded, so the run reads as one bar
+      // rather than as beads on a string.
       const rect = el("rect", {
-        x: bar.x,
-        y: bar.y,
-        width: bar.w,
+        x: segment.x,
+        y: row.barTop,
+        width: Math.max(1, segment.w),
         height: BAR_H,
-        rx: 3,
-        fill: row.color,
-        class: "coverage-bar",
-        "data-file": bar.file,
-        "data-start": dayIso(bar.startDay),
-        "data-end": dayIso(bar.endDay),
+        rx: first || last ? 4 : 0,
+        ry: first || last ? 4 : 0,
+        fill: segment.kind === "quiet" ? `url(#${patternId(rowIndex)})` : segment.color,
+        stroke: segment.kind === "quiet" ? segment.color : null,
+        "stroke-width": segment.kind === "quiet" ? 1 : null,
+        "data-kind": segment.kind,
+        "data-card": row.name,
+        "data-start-day": segment.startDay,
+        "data-end-day": segment.endDay,
+        class: `coverage-seg ${segment.kind}`,
         tabindex: 0,
         role: "img",
-        "aria-label": barTooltip(bar, { multiYear }).replace(/<[^>]+>/g, " "),
+        "aria-label": plain(segmentTooltip(segment, { card: row, files: row.files, multiYear })),
       });
       svg.appendChild(rect);
-    }
-  }
+    });
+  });
 
   host.appendChild(svg);
+  host.insertAdjacentHTML("beforeend", legendHtml());
 
   // Hover and tap both show the same tooltip; tapping is what a phone can do.
-  const barByFile = new Map();
-  for (const card of model.cards) {
-    for (const bar of card.bars || []) barByFile.set(bar.file, bar);
-  }
+  const rowByName = new Map(geo.rows.map((row) => [row.name, row]));
 
   const show = (event) => {
-    const target = event.target.closest?.("[data-file], [data-gap]");
+    const target = event.target.closest?.("[data-kind]");
     if (!target) return;
-    let html = "";
-    if (target.hasAttribute("data-file")) {
-      const bar = barByFile.get(target.getAttribute("data-file"));
-      if (bar) html = barTooltip(bar, { multiYear });
-    } else {
-      const [start, end] = String(target.getAttribute("data-gap")).split("-").map(Number);
-      const reason = target.classList.contains("missing") ? "missing" : "quiet";
-      html = gapTooltip({ startDay: start, endDay: end, reason }, { multiYear });
-    }
-    if (html) placeTooltip(host, html, event.clientX || 0, event.clientY || 0);
+    const row = rowByName.get(target.getAttribute("data-card"));
+    const startDay = Number(target.getAttribute("data-start-day"));
+    const endDay = Number(target.getAttribute("data-end-day"));
+    const segment = row?.segments.find((entry) => entry.startDay === startDay && entry.endDay === endDay);
+    if (!segment) return;
+    placeTooltip(
+      host,
+      segmentTooltip(segment, { card: row, files: row.files, multiYear }),
+      event.clientX || 0,
+      event.clientY || 0,
+    );
   };
 
   svg.addEventListener("pointermove", (event) => {

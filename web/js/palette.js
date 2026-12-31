@@ -70,6 +70,16 @@ export const MA_COLOR = "#d7c6a7";
 /** The single-series highlight (selected month, analyzer bars, active segment). */
 export const SERIES_ACCENT = "#7bc1bb";
 
+/**
+ * "Statements are probably missing here" red for the coverage timeline.
+ *
+ * Deliberately a real red rather than the pale `--danger` ink, which is tuned
+ * for text on a panel. It clears 4.5:1 on both the panel and the page, and its
+ * smallest CIE76 distance to any card colour is 26, so a red run never reads as
+ * just another card's hue.
+ */
+export const MISSING_COLOR = "#e0605f";
+
 /** Chart chrome: grid, axis, tick text, and label ink. */
 export const CHART_CHROME = {
   grid: "rgba(231, 236, 243, 0.08)",
@@ -105,6 +115,7 @@ export const CSS_PALETTE_VARS = {
   "--chart-axis": CHART_CHROME.axis,
   "--chart-tick": CHART_CHROME.tick,
   "--chart-label": CHART_CHROME.label,
+  "--chart-missing": MISSING_COLOR,
 };
 
 /** Push the palette into CSS custom properties so CSS and SVG cannot drift. */

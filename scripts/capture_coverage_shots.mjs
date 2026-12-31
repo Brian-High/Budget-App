@@ -57,6 +57,8 @@ async function withGap(page) {
     const { buildCoverageModel } = await import("./js/coverage.js");
     const { mountCoverage, statusTone } = await import("./js/coverage_view.js");
 
+    // A card that spends twice a month, so a long silence is a real lull and
+    // not just the ordinary seam between statements.
     const days = (from, to, step = 2) => {
       const out = [];
       for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + step)) {
@@ -64,10 +66,25 @@ async function withGap(page) {
       }
       return out;
     };
-    const file = (card, from, to) => {
-      const dates = days(from, to);
-      return { name: `${card} ${from.slice(0, 7)}.csv`, card, dates, count: dates.length };
+    const monthly = (from, to) => {
+      const out = [];
+      const d = new Date(`${from}T00:00:00Z`);
+      const stop = new Date(`${to}T00:00:00Z`);
+      while (d <= stop) {
+        out.push(d.toISOString().slice(0, 10));
+        d.setUTCDate(d.getUTCDate() + 1);
+      }
+      return out;
     };
+    const file = (card, from, to, dates = days(from, to)) => ({
+      name: `${card} ${from.slice(0, 7)}.csv`,
+      card,
+      dates,
+      count: dates.length,
+    });
+    // Every other day, except a deliberate three-month silence mid-year.
+    const lull = (card, from, to, quietFrom, quietTo) =>
+      days(from, to).filter((day) => day < quietFrom || day > quietTo);
 
     const model = buildCoverageModel({
       files: [
@@ -81,8 +98,9 @@ async function withGap(page) {
         // Discover has a hole from May to August.
         file("Discover", "2026-01-03", "2026-04-28"),
         file("Discover", "2026-08-02", "2026-12-28"),
-        // A name far too long for the label column, to show the ellipsis.
-        file("The Platinum Card From American Express", "2026-01-03", "2026-12-28"),
+        // Platinum is covered all year but goes quiet for three months.
+        file("The Platinum Card From American Express", "2026-01-03", "2026-12-28",
+          lull("Platinum", "2026-01-03", "2026-12-28", "2026-05-01", "2026-07-31")),
       ],
     });
 
@@ -102,8 +120,18 @@ async function withGap(page) {
     const chart = section.querySelector("#coverage-chart");
     chart.innerHTML = "";
     mountCoverage(chart, model);
+    window.__coverageModel = model;
   });
   await page.waitForTimeout(500);
+}
+
+/** Hover the first red stretch, so the tooltip lands in the shot. */
+async function withMissingTooltip(page) {
+  const target = page.locator('.coverage-seg.missing').first();
+  if (!(await target.count())) return false;
+  await target.hover();
+  await page.waitForTimeout(300);
+  return true;
 }
 
 for (const size of SIZES) {
@@ -118,6 +146,11 @@ for (const size of SIZES) {
   // Contrived gap + a card that stops early, so every problem row shows.
   await withGap(page);
   await page.locator(".coverage").screenshot({ path: `${OUT}/coverage-gap-${size.name}.png` });
+
+  // The same, with a red stretch's tooltip open.
+  if (await withMissingTooltip(page)) {
+    await page.locator(".coverage").screenshot({ path: `${OUT}/coverage-tooltip-${size.name}.png` });
+  }
 
   await ctx.close();
 }
