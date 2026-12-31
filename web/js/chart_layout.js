@@ -1,7 +1,10 @@
 /** Shared layout helpers for full-width budget charts. */
 
 export function moneyLabel(n, { suffix = "" } = {}) {
-  return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}${suffix}`;
+  const value = Number(n) || 0;
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  // A negative reads "−$500", never "$-500".
+  return `${value < 0 ? "−" : ""}$${abs}${suffix}`;
 }
 
 export function compactMoney(n) {

@@ -1443,3 +1443,8 @@ button.sa-year { color: var(--accent); }
 .tx-row.tx-editable:hover { background: rgba(255, 255, 255, 0.04); }
 .tx-row.tx-editable:focus-visible { outline: var(--focus); outline-offset: -2px; }
 .tx-row.tx-editable:active { background: rgba(125, 211, 192, 0.10); }
+
+/* A category that nets to a credit: no bar, no share, just its amount. */
+.sa-row-credit .sa-row-name { color: var(--muted); }
+.sa-row-credit .sa-row-pct { font-style: italic; }
+.sa-credit-word { color: var(--muted); font-size: 0.78rem; }

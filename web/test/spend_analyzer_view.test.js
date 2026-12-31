@@ -61,11 +61,16 @@ test("breakdown rows carry a name, percent, amount and a proportional bar", () =
   const { model, html } = render({ model: { tab: "merchant" } });
   for (const row of model.breakdown) {
     assert.ok(html.includes(`data-sa-row="${row.name}"`), row.name);
-    assert.ok(html.includes(row.pctLabel), `${row.name} pct`);
+    // The markup escapes "<1%" as "&lt;1%", so compare on the unescaped text.
+    if (!row.credit) {
+      const shown = row.pctLabel.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      assert.ok(html.includes(shown), `${row.name} pct`);
+    }
     assert.ok(html.includes(moneyWhole(row.amount)), `${row.name} amount`);
   }
+  // A credit row has no bar, so only the spending rows contribute a width.
   const widths = [...html.matchAll(/class="sa-row-fill" style="width:([\d.]+)%/g)].map((m) => Number(m[1]));
-  assert.equal(widths.length, model.breakdown.length);
+  assert.equal(widths.length, model.breakdown.filter((row) => !row.credit).length);
   for (let i = 1; i < widths.length; i += 1) {
     assert.ok(widths[i] <= widths[i - 1] + 1e-6, "proportional bars should not grow down the list");
   }

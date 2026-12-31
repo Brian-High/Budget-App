@@ -16,6 +16,7 @@ import {
 import {
   BAR_HEADROOM,
   buildSpendAnalyzerModel,
+  isPaymentRow,
   monthName,
   rowsForBreakdownRow,
   rowsForMonth,
@@ -101,24 +102,29 @@ test("selecting a month changes the summary and the breakdown", () => {
   assert.equal(july.monthCount, rowsForMonth(rows, "2026-07").length);
 });
 
-test("the selected-month total and count match the transactions behind them", () => {
+test("the selected-month total and count match the spending behind them", () => {
   const rows = categoryRows();
   for (const month of ["2026-01", "2026-06", "2026-12"]) {
     const model = buildSpendAnalyzerModel({ rows, month });
     const scoped = rowsForMonth(rows, month);
     assert.equal(model.monthCount, scoped.length, month);
-    assert.ok(Math.abs(model.monthTotal - sum(scoped)) < 1e-6, month);
+    // Card payments are not spending, so they are out of the total until the
+    // visitor answers the prompt with "leave as they are".
+    const spending = scoped.filter((row) => !isPaymentRow(row));
+    assert.ok(Math.abs(model.monthTotal - sum(spending)) < 1e-6, month);
     assert.equal(model.months.find((bar) => bar.selected).count, scoped.length, month);
   }
 });
 
 test("category breakdown rows add up to the month total", () => {
   const rows = categoryRows();
-  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", });
+  const model = buildSpendAnalyzerModel({ rows, month: "2026-12" });
   const total = model.breakdown.reduce((acc, row) => acc + row.amount, 0);
   assert.ok(Math.abs(total - model.monthTotal) < 1e-6);
+  // Payments are out of both, so the counts agree on spending only.
+  const spendingCount = rowsForMonth(rows, "2026-12").filter((row) => !isPaymentRow(row)).length;
   const counts = model.breakdown.reduce((acc, row) => acc + row.count, 0);
-  assert.equal(counts, model.monthCount);
+  assert.equal(counts, spendingCount);
 });
 
 test("percentages are shares of the month and roughly add up to 100", () => {

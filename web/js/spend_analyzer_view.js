@@ -9,7 +9,10 @@ import { monthName, rowsForBreakdownRow, rowsForMonth, shortMonth, BAR_HEADROOM 
 import { escapeHtml } from "./tx_list.js";
 
 export function moneyWhole(n) {
-  return `$${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const value = Number(n) || 0;
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  // A credit reads "−$500", never "$-500".
+  return value < 0 ? `−$${abs}` : `$${abs}`;
 }
 
 /** Depth of a proportional bar: strongest for the largest row, lighter below. */
@@ -138,8 +141,11 @@ function tabsHtml(model) {
 function rowHtml(row, model, { openName, openHtml }) {
   const open = openName === row.name;
   const tone = barTone(row.rank, model.breakdown.length);
+  // A category that nets to a credit has no share of spending, so it gets no
+  // percentage and no bar — just the amount, marked as a credit.
+  const credit = Boolean(row.credit);
   return `
-    <div class="sa-row-block${open ? " open" : ""}" role="listitem">
+    <div class="sa-row-block${open ? " open" : ""}${credit ? " sa-row-credit" : ""}" role="listitem">
       <button
         type="button"
         class="sa-row"
@@ -149,12 +155,18 @@ function rowHtml(row, model, { openName, openHtml }) {
       >
         <span class="sa-row-main">
           <span class="sa-row-name">${escapeHtml(row.name)}</span>
-          <span class="sa-row-pct">${escapeHtml(row.pctLabel)}</span>
+          ${
+            credit
+              ? `<span class="sa-row-pct" aria-label="Not a share of spending">—</span>`
+              : `<span class="sa-row-pct">${escapeHtml(row.pctLabel)}</span>
           <span class="sa-row-bar" aria-hidden="true">
             <span class="sa-row-fill" style="width:${Math.max(2, row.pct).toFixed(1)}%;opacity:${tone.toFixed(2)}"></span>
-          </span>
+          </span>`
+          }
         </span>
-        <span class="sa-row-amount">${escapeHtml(moneyWhole(row.amount))} <span aria-hidden="true">›</span></span>
+        <span class="sa-row-amount">${escapeHtml(moneyWhole(row.amount))}${
+          credit ? ` <span class="sa-credit-word">credit</span>` : ""
+        } <span aria-hidden="true">›</span></span>
       </button>
       <div class="tx-expand${open ? " open" : ""}" id="sa-expand-${row.rank}" ${open ? "" : "hidden"}>
         <div class="tx-expand-inner">${open ? openHtml : ""}</div>

@@ -186,6 +186,9 @@ const state = {
   hiddenOpen: false,
   changesOpen: false,
   paymentsDismissed: false,
+  // Card payments count only once the visitor has answered the prompt with
+  // "leave as they are"; until then they are treated as not spending.
+  paymentsCounted: false,
   categorySwitches: { off: [], on: [] },
   categoryFilterOpen: false,
 };
@@ -193,7 +196,10 @@ const state = {
 const app = document.getElementById("app");
 
 function money(n) {
-  return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const value = Number(n) || 0;
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  // A negative reads "−$500", never "$-500".
+  return value < 0 ? `−$${abs}` : `$${abs}`;
 }
 
 function moneyExact(n) {
@@ -1501,6 +1507,9 @@ function dismissPayments() {
   // Remember the answer for this visit so the offer does not reappear on every
   // re-render. It is not a decision, so nothing is written to storage.
   state.paymentsDismissed = true;
+  // "Leave as they are" means count them, so the breakdown and the totals show
+  // the payments the visitor chose to keep.
+  state.paymentsCounted = true;
   render();
 }
 
@@ -1550,6 +1559,7 @@ function analyzerSection(loaded, filters) {
     tab: state.analyzerTab,
     year: state.analyzerYear,
     today: isoToday(),
+    paymentsCounted: state.paymentsCounted,
   });
   if (!model.selected) {
     return { html: `<div class="warn">No transactions match these filters.</div>`, bind() {} };
