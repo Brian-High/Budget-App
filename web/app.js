@@ -112,7 +112,10 @@ const PRESET_LABELS = {
 };
 
 /** One name per view, used by both the desktop rail and the mobile tabs. */
-const PAGES = ["Category", "Cards", "Averages", "Statements"];
+// Order of the views, shared by the desktop rail and the mobile tabs. Averages
+// sits before Cards because it answers the more common question — "what does a
+// month usually cost" — and Cards is the narrower drill-in.
+const PAGES = ["Category", "Averages", "Cards", "Statements"];
 const SAMPLE_FILES = [
   "sample/2026 Journey.csv",
   "sample/2026 Discover.csv",
