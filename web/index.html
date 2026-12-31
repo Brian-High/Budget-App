@@ -3,6 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Strict policy: the app loads nothing but its own files and makes no
+       network calls beyond them. Inline style is allowed because the charts
+       set bar widths, colours and the average-line position as inline style
+       attributes; there is no inline script and no external anything. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="description" content="See credit and debit card spending by category and card. Statements stay in this browser.">
   <meta name="theme-color" content="#0c0f14">
   <title>Spending</title>
