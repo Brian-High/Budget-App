@@ -118,6 +118,8 @@ const PRESET_LABELS = {
 // sits before Cards because it answers the more common question — "what does a
 // month usually cost" — and Cards is the narrower drill-in.
 const PAGES = ["Category", "Averages", "Cards", "Statements"];
+/** The privacy page link. Quiet by design: there when it is looked for. */
+const PRIVACY_LINK = '<a href="privacy.html">🔒 Privacy &amp; security</a>';
 const SAMPLE_FILES = [
   "sample/2026 Journey.csv",
   "sample/2026 Discover.csv",
@@ -523,6 +525,7 @@ function renderTitle() {
         <button class="primary" id="get-started">Get started</button>
         <button class="secondary" id="try-sample-landing" type="button">Try it with sample data</button>
       </div>
+      <p class="quiet-link"><a href="privacy.html">🔒 Privacy &amp; security</a></p>
     </div>`;
   document.getElementById("get-started").onclick = () => {
     state.showUpload = true;
@@ -864,6 +867,7 @@ function renderStatements() {
     ${uploadNoticeHtml()}
     ${coverageSectionHtml()}
     ${uploadControls("add-statements")}
+    <p class="quiet-link">${PRIVACY_LINK}</p>
     <div class="file-actions">
       ${files.length ? `<button class="danger" id="forget" type="button">Clear saved data</button>` : ""}
       ${
@@ -1941,7 +1945,7 @@ function renderApp() {
     main += page.html;
   }
 
-  app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml()}<main class="main">${main}</main></div><div id="overlay-root"></div>`;
+  app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml()}<main class="main">${main}<p class="quiet-link app-foot">${PRIVACY_LINK}</p></main></div><div id="overlay-root"></div>`;
   bindSidebar(rows);
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());

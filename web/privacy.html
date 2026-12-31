@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Strict policy: this page loads nothing but its own files. No inline
+       script or style, no fonts, no images from anywhere but here. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="How the spending app handles your statements: they stay on your device, and nothing is sent anywhere.">
+  <meta name="theme-color" content="#0c0f14">
+  <title>Privacy &amp; security · Budget</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230c0f14'/><rect x='2' y='4' width='12' height='8' rx='1.5' fill='%237dd3c0'/></svg>">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="wrap privacy">
+    <a class="privacy-back" href="index.html">← Back to the app</a>
+
+    <h1>Privacy &amp; security</h1>
+    <p class="lede">This app reads the statements you give it, in your browser, and keeps them there. Here is exactly what that means, including where it falls short.</p>
+
+    <section>
+      <h2>The short version</h2>
+      <p>You download your statements from your bank yourself and add them here. They stay on this device. Nothing is sent to us or to anyone else. There is no account, no sign-in, and no server that receives your spending.</p>
+    </section>
+
+    <section>
+      <h2>How your data gets in</h2>
+      <p>You download a CSV file from your card’s website, then add it here with <strong>Add statements</strong>. The app reads the file in your browser as soon as you add it.</p>
+      <p>The app never connects to your bank, never asks for a bank login, and cannot see anything you have not downloaded yourself.</p>
+    </section>
+
+    <section>
+      <h2>Where it’s stored</h2>
+      <p>In this browser, on this device, using the browser’s own storage (IndexedDB). It is not synced to your other devices or other browsers, and it is not uploaded anywhere.</p>
+      <p>A private or incognito window keeps it only until you close that window. Your normal browser window keeps it until you clear it.</p>
+    </section>
+
+    <section>
+      <h2>What we never collect</h2>
+      <ul>
+        <li>No account and no sign-in.</li>
+        <li>No analytics and no tracking.</li>
+        <li>No cookies. The app does not set a single one.</li>
+        <li>No advertising.</li>
+        <li>No third-party scripts, fonts, or images. Every file the page loads comes from this site.</li>
+        <li>No server receiving your statements. There is nothing on the other end to receive them.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>What you control</h2>
+      <p>Everything you add, you can take away, from the app itself:</p>
+      <ul>
+        <li><strong>Clear saved data</strong>, on the Statements tab, deletes the statements saved in this browser. Your changes are kept, so you can add the same files again and get your categories back.</li>
+        <li><strong>Remove</strong>, beside any file on the Statements tab, drops just that file.</li>
+        <li><strong>Download changes</strong>, under <strong>Your changes</strong>, saves a small file of your edits only — categories, hidden charges, notes and category switches. It contains no statement data and no transactions.</li>
+        <li><strong>Load a file</strong>, in the same place, reads one of those files back.</li>
+      </ul>
+      <p>Recategorizing a charge, hiding it, or marking it <strong>Not spending</strong> only changes what the app shows. Your original CSV files on your computer are never altered.</p>
+    </section>
+
+    <section>
+      <h2>Honest limits</h2>
+      <ul>
+        <li><strong>This site is hosted on GitHub Pages</strong>, so GitHub sees a visit to the page the same way any web host sees a request: your IP address, the time, and which file you asked for. It never sees your statements, which never leave your browser.</li>
+        <li><strong>Your data is not encrypted in the browser.</strong> It is stored as the browser stores it. Anyone who can use your device and open this browser profile could open the app and see it.</li>
+        <li><strong>Clearing your browser’s site data deletes it.</strong> That includes “clear cookies and site data”, and some privacy tools do it automatically. The <strong>Download changes</strong> file is how you keep your edits across that; the statements themselves you would add again.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>How you can verify this</h2>
+      <p>The app is open source: <a href="https://github.com/Brian-High/Budget-App">github.com/Brian-High/Budget-App</a>. Every claim on this page can be checked in the code.</p>
+      <p>You can also watch it happen. Open your browser’s developer tools, go to the <strong>Network</strong> tab, then add a statement and use the app. You will see no request carrying your data leave the page.</p>
+    </section>
+
+    <footer class="privacy-foot">
+      <a href="index.html">← Back to the app</a>
+    </footer>
+  </main>
+</body>
+</html>
