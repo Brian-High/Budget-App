@@ -1,0 +1,317 @@
+/** Cash flow: what came in, what went out, and what was left.
+ *
+ * Spending mode answers "where does my money go". Cash flow answers a different
+ * question: "did I keep any of it". The two differ in three ways, and each one
+ * is a decision this module makes explicitly:
+ *
+ *   - Transfers never appear. A payment to a card and the move to savings are
+ *     the owner's own money changing place, so counting either would invent
+ *     income or spending that did not happen.
+ *   - A merchant refund is money in. It is the shop handing money back, and a
+ *     month where you returned a $200 coat and bought nothing else should not
+ *     read as $200 of spending.
+ *   - A card payment with no statement behind it is money out, because it left
+ *     the account and nothing else explains it.
+ *
+ * Pure data, no DOM. Mirrors cash_flow.py.
+ */
+
+import { BANK, isBankRow } from "./bank_accounts.js";
+import { INCOME, REFUND, SPENDING, TRANSFER, flowForRow } from "./flow.js";
+import { normalizeCategory } from "./plot_categories.js";
+
+export const IN = "in";
+export const OUT = "out";
+
+/** What the two halves of the chart are called. */
+export const SIDE_LABELS = { [IN]: "Money in", [OUT]: "Money out" };
+
+/**
+ * The side of the cash flow a row belongs on, or "" when it is neither.
+ *
+ * Transfers are excluded entirely — that is the whole point of the mode — and
+ * so is any row whose flow is missing (a caller that passed raw rows), because
+ * guessing would be worse than leaving it out.
+ */
+export function cashSide(flow) {
+  if (!flow) return "";
+  if (flow.kind === TRANSFER) return "";
+  if (flow.kind === INCOME || flow.kind === REFUND) return IN;
+  if (flow.kind === SPENDING) return OUT;
+  return "";
+}
+
+/** The signed contribution of a row to the month's net: in is positive. */
+export function signedAmount(row, flow) {
+  const side = cashSide(flow);
+  if (!side) return 0;
+  const amount = Math.abs(Number(row?.amount) || 0);
+  return side === IN ? amount : -amount;
+}
+
+function pad(n) {
+  return String(n).padStart(2, "0");
+}
+
+function monthOf(iso) {
+  const raw = String(iso ?? "").slice(0, 7);
+  return /^\d{4}-\d{2}$/.test(raw) ? raw : "";
+}
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function monthName(ym) {
+  const [year, month] = String(ym).split("-");
+  const name = MONTH_NAMES[Number(month) - 1];
+  return name ? `${name} ${year}` : String(ym);
+}
+
+export function shortMonth(ym) {
+  const month = Number(String(ym).split("-")[1]);
+  return MONTH_SHORT[month - 1] || String(ym);
+}
+
+/** A label a person reads: "5 months", "1 month". */
+export function monthCountLabel(count) {
+  return `${count} ${count === 1 ? "month" : "months"}`;
+}
+
+/**
+ * True when this set of rows contains a bank account at all.
+ *
+ * Cash flow needs one: a card statement alone shows where money went, never
+ * where it came from, so the mode has nothing to put on the "in" side.
+ */
+export function hasBankAccount(rows) {
+  return (rows || []).some((row) => isBankRow(row) || String(row?.account_kind ?? "") === BANK);
+}
+
+/** Contiguous months from the first to the last, so a quiet month is a gap. */
+function contiguous(first, last) {
+  if (!first || !last || last < first) return [];
+  const months = [];
+  let [year, month] = first.split("-").map(Number);
+  const [endYear, endMonth] = last.split("-").map(Number);
+  while (year < endYear || (year === endYear && month <= endMonth)) {
+    months.push(`${year}-${pad(month)}`);
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return months;
+}
+
+function dateInRange(row, dateRange) {
+  if (!dateRange) return true;
+  return dateRange.containsIso(row.transaction_date);
+}
+
+/**
+ * Build the cash flow picture.
+ *
+ * @param {object} options
+ * @param {Array} options.rows  numbered transactions (``tx_id`` assigned)
+ * @param {object} options.flows  the flow model
+ * @param {object} [options.dateRange]  the visitor's range
+ * @param {Set|Array} [options.accounts]  accounts to include; null means all
+ * @param {Function} [options.isOff]  (category) -> true when switched off
+ * @param {Function} [options.categoryFor]  (row) -> the display category, so a
+ *   raw bank label ("Merchandise-Sporting Goods") reads like a card's
+ *   ("Merchandise") and the switches match
+ * @param {string|null} [options.month]  the month to expand
+ * @returns {object} the model the view draws
+ */
+export function buildCashFlowModel({
+  rows = [],
+  flows = null,
+  dateRange = null,
+  accounts = null,
+  isOff = null,
+  categoryFor = null,
+  month = null,
+} = {}) {
+  // One display category per row, so the switches and the grouping agree with
+  // the rest of the app rather than inventing a second vocabulary.
+  const shown = (row) =>
+    categoryFor ? String(categoryFor(row) || "").trim() : normalizeCategory(row?.category);
+  const keep = accounts ? new Set(accounts) : null;
+  const byMonth = new Map();
+  const counted = [];
+
+  for (const row of rows) {
+    const account = String(row?.card || "").trim();
+    if (!account) continue;
+    if (keep && !keep.has(account)) continue;
+    const flow = flowForRow(flows, row);
+    const side = cashSide(flow);
+    if (!side) continue;
+    const ym = monthOf(row.transaction_date);
+    if (!ym) continue;
+    if (!dateInRange(row, dateRange)) continue;
+    // A switched-off category is out of the totals everywhere else, so it is out
+    // here too. One-offs starts off, which keeps the mode consistent with the
+    // rest of the app rather than quietly counting what the charts do not.
+    const category = shown(row);
+    if (isOff && isOff(category)) continue;
+
+    const amount = Math.abs(Number(row.amount) || 0);
+    if (!amount) continue;
+
+    const entry = byMonth.get(ym) || {
+      month: ym,
+      in: 0,
+      out: 0,
+      inCount: 0,
+      outCount: 0,
+      refundIn: 0,
+      rows: [],
+    };
+    if (side === IN) {
+      entry.in += amount;
+      entry.inCount += 1;
+      if (flow.kind === REFUND) entry.refundIn += amount;
+    } else {
+      entry.out += amount;
+      entry.outCount += 1;
+    }
+    entry.rows.push({ row, flow, side, amount, category });
+    byMonth.set(ym, entry);
+    counted.push({ row, flow, side, amount });
+  }
+
+  const seen = [...byMonth.keys()].sort();
+  const months = seen.length ? contiguous(seen[0], seen[seen.length - 1]) : [];
+  const bars = months.map((ym) => {
+    const entry = byMonth.get(ym);
+    const income = entry ? entry.in : 0;
+    const spending = entry ? entry.out : 0;
+    return {
+      month: ym,
+      label: monthName(ym),
+      short: shortMonth(ym),
+      in: income,
+      out: spending,
+      net: income - spending,
+      inCount: entry ? entry.inCount : 0,
+      outCount: entry ? entry.outCount : 0,
+      refundIn: entry ? entry.refundIn : 0,
+      hasData: Boolean(entry),
+    };
+  });
+
+  const totalIn = bars.reduce((sum, bar) => sum + bar.in, 0);
+  const totalOut = bars.reduce((sum, bar) => sum + bar.out, 0);
+  const net = totalIn - totalOut;
+  // The savings rate is net over income, and it is undefined when nothing came
+  // in: a month with no income has no rate, not a rate of zero.
+  const savingsRate = totalIn > 0 ? net / totalIn : null;
+
+  const selected = month && byMonth.has(month) ? month : null;
+  return {
+    months,
+    bars,
+    selected,
+    selectedDetail: selected ? monthDetail(byMonth.get(selected), selected) : null,
+    totalIn,
+    totalOut,
+    net,
+    savingsRate,
+    monthCount: bars.length,
+    peak: bars.reduce((max, bar) => Math.max(max, bar.in, bar.out), 0),
+    netPeak: bars.reduce((max, bar) => Math.max(max, Math.abs(bar.net)), 0),
+    /** Which accounts contributed, for the caption. */
+    accounts: [...new Set(counted.map((entry) => String(entry.row.card)))].sort(),
+  };
+}
+
+/** The income sources and outflow categories behind one month. */
+function monthDetail(entry, ym) {
+  if (!entry) return null;
+  const group = (side) => {
+    const byName = new Map();
+    for (const item of entry.rows) {
+      if (item.side !== side) continue;
+      const name =
+        side === IN
+          ? String(item.row.description || "").trim() || "Money in"
+          : item.category || "Uncategorized";
+      const bucket = byName.get(name) || { name, amount: 0, rows: [] };
+      bucket.amount += item.amount;
+      bucket.rows.push(item.row);
+      byName.set(name, bucket);
+    }
+    return [...byName.values()].sort((a, b) => b.amount - a.amount);
+  };
+  return {
+    month: ym,
+    label: monthName(ym),
+    in: entry.in,
+    out: entry.out,
+    net: entry.in - entry.out,
+    inSources: group(IN),
+    outCategories: group(OUT),
+    rows: entry.rows.map((item) => item.row),
+    refundIn: entry.refundIn,
+  };
+}
+
+/**
+ * One balance line per bank account, from the statements' own Balance column.
+ *
+ * The bank's running balance is the truth here: it already accounts for
+ * everything on that statement, including rows this app would leave out, so
+ * recomputing it from the transactions would drift. The last row of each month
+ * is the month-end balance, which is what a balance-over-time line should show.
+ *
+ * @returns {Array<{name: string, points: Array<{month: string, balance: number}>}>}
+ */
+export function bankBalances({ rows = [], dateRange = null, accounts = null } = {}) {
+  const keep = accounts ? new Set(accounts) : null;
+  const perAccount = new Map();
+  for (const row of rows) {
+    if (!isBankRow(row)) continue;
+    const name = String(row.card || "").trim();
+    if (!name) continue;
+    if (keep && !keep.has(name)) continue;
+    if (!dateInRange(row, dateRange)) continue;
+    const balance = Number(row.balance);
+    if (!Number.isFinite(balance)) continue;
+    const ym = monthOf(row.transaction_date);
+    if (!ym) continue;
+    // The last row of the month carries that month's closing balance, so a
+    // later row in the same month replaces an earlier one.
+    const key = `${name}\u0001${ym}`;
+    const day = String(row.transaction_date).slice(0, 10);
+    const existing = perAccount.get(key);
+    if (existing && existing.day > day) continue;
+    perAccount.set(key, { name, month: ym, day, balance });
+  }
+
+  const byAccount = new Map();
+  for (const entry of perAccount.values()) {
+    if (!byAccount.has(entry.name)) byAccount.set(entry.name, []);
+    byAccount.get(entry.name).push({ month: entry.month, balance: entry.balance });
+  }
+  return [...byAccount.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, points]) => ({
+      name,
+      points: points.sort((a, b) => a.month.localeCompare(b.month)),
+    }));
+}

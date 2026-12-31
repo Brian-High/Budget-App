@@ -40,6 +40,7 @@ import {
   aggregate,
   categoriesRolledIntoOther,
   colorForCategory,
+  displayCategoryFor,
   dropEdgePartialMonths as dropEdgeCats,
   loadTransactions,
   normalizeCategory,
@@ -52,6 +53,21 @@ import { buildAveragesChartModel, buildCardChartModel, buildCategoryChartModel }
 import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillState } from "./js/chart_view.js";
 import { cardSpendTransactions, formatTxDate, keepMonths } from "./js/drilldown.js";
 import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
+import {
+  bankBalances,
+  buildCashFlowModel,
+  hasBankAccount,
+  monthCountLabel,
+} from "./js/cash_flow.js";
+import {
+  balanceChartHtml,
+  chartHtml as cashChartHtml,
+  chartLabel as cashChartLabel,
+  emptyStateHtml as cashEmptyStateHtml,
+  monthDetailHtml,
+  mountBalanceChart,
+  summaryHtml as cashSummaryHtml,
+} from "./js/cash_flow_view.js";
 import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
 import { applyPaletteToCss, cardColor } from "./js/palette.js";
 import { buildCoverageModel } from "./js/coverage.js";
@@ -76,6 +92,7 @@ import {
   setMerchantDecision,
   setTransactionDecision,
   DECISION_VERSION,
+  DECIDABLE_VIEWS,
 } from "./js/decisions.js";
 import { loadDecisions, saveDecisions, forgetDecisions } from "./js/decisions_store.js";
 import {
@@ -206,6 +223,10 @@ const state = {
   // The flow review: which side of the matched/unmatched notice is open.
   flowReviewOpen: false,
   flows: null,
+  // "spending" or "cashflow": one switch at the top of the app, remembered.
+  mode: "spending",
+  cfMonth: null,
+  cfGroup: null,
   categorySwitches: { off: [], on: [] },
   categoryFilterOpen: false,
 };
@@ -1001,6 +1022,7 @@ function renderStatements() {
   let body = `
     <h1>Statements</h1>
     ${sampleBannerHtml()}
+    ${modeSwitchHtml()}
     ${uploadNoticeHtml()}
     ${flowNoticeHtml({ model: state.flows, open: state.flowReviewOpen })}
     ${coverageSectionHtml()}
@@ -1178,7 +1200,7 @@ function sidebarHtml() {
   return `
     <aside class="sidebar">
       <button class="brand" id="brand-home" type="button">Budget</button>
-      <nav class="nav">${navButtons()}</nav>
+      ${state.mode === "cashflow" ? "" : `<nav class="nav">${navButtons()}</nav>`}
     </aside>`;
 }
 
@@ -1187,6 +1209,8 @@ function filtersButtonHtml(active, { id = "", className = "" } = {}) {
 }
 
 function topbarHtml(rows, filters) {
+  // Cash flow filters by account and date but has no categories of its own to
+  // switch, so it gets the panel without the category block.
   const cards = spendCardsFromRows(rows);
   const showFilters = state.page !== "Statements";
   const active = showFilters && filtersAreActive(cards);
@@ -1196,7 +1220,7 @@ function topbarHtml(rows, filters) {
         <button class="brand" id="brand-home" type="button">Budget</button>
         ${showFilters ? filtersButtonHtml(active, { id: "filters-toggle" }) : ""}
       </div>
-      <nav class="nav">${navButtons()}</nav>
+      ${state.mode === "cashflow" ? "" : `<nav class="nav">${navButtons()}</nav>`}
     </header>
     ${
       showFilters
@@ -1688,6 +1712,12 @@ async function loadDecisionsFile(file) {
  * The Spend analyzer block: month selector → selected-month summary → Breakdown.
  * Tapping the summary or a breakdown row expands the matching transactions.
  */
+/** Back to the first page of a transaction list, when the list changes. */
+function resetTxPaging() {
+  state.txShown = TX_PAGE_SIZE;
+  state.txSort = "date";
+}
+
 function analyzerSection(loaded, filters) {
   const model = buildSpendAnalyzerModel({
     rows: loaded,
@@ -1955,6 +1985,134 @@ function averagesPage(rows, filters) {
   } };
 }
 
+/**
+ * The Cash flow page: money in against money out, month by month.
+ *
+ * Its own page rather than a tab, because it answers a different question from
+ * the other three and shares none of their charts. The filters it respects are
+ * the ones that change what a month contains — the date range, the accounts,
+ * the switched-off categories — and it says so in one line rather than in
+ * jargon.
+ */
+function cashFlowPage(rows, filters) {
+  if (!hasBankAccount(rows)) {
+    return { html: cashEmptyStateHtml(), bind() { bindCashFlowEmpty(); } };
+  }
+  const accounts = filters.cardSet ? [...filters.cardSet] : null;
+  const isOff = (category) => disabledCategories(state.categorySwitches).has(category);
+  const model = buildCashFlowModel({
+    rows,
+    flows: state.flows,
+    dateRange: filters.dateRange,
+    accounts,
+    isOff,
+    categoryFor: displayCategoryFor,
+    month: state.cfMonth,
+  });
+  if (!model.monthCount) {
+    return {
+      html: `<div class="warn">No money in or out in this range. Try a wider date range.</div>`,
+      bind() {},
+    };
+  }
+  // A selected month that no longer has data is cleared, so a date-range change
+  // cannot leave the detail showing a month the chart no longer has.
+  if (state.cfMonth && !model.selected) state.cfMonth = null;
+
+  const detail = model.selectedDetail;
+  let detailHtml = "";
+  if (detail) {
+    const open = state.cfGroup;
+    const group = open
+      ? [...detail.inSources, ...detail.outCategories].find((entry) => entry.name === open)
+      : null;
+    const groupRows = group
+      ? detail.rows.filter((row) =>
+          detail.inSources.includes(group)
+            ? row.description === group.name
+            : displayCategoryFor(row) === group.name,
+        )
+      : [];
+    detailHtml = monthDetailHtml({
+      detail,
+      openGroup: group ? group.name : null,
+      openHtml: group
+        ? analyzerTxList(groupRows, "", "cf-group-tx-list", { showCategory: true })
+        : "",
+    });
+  }
+
+  const balances = bankBalances({
+    rows,
+    dateRange: filters.dateRange,
+    accounts,
+  });
+  const html = `
+    <div class="cf-summary-card">
+      <div class="cf-head">
+        <h2>Cash flow</h2>
+        <p class="caption">${escapeHtml(cashChartLabel(model))}</p>
+      </div>
+      ${cashSummaryHtml(model)}
+      <div id="cf-chart-root">${""}</div>
+      <p class="caption cf-hint">Tap a month to see where its money came from and where it went.</p>
+    </div>
+    ${detailHtml}
+    ${balanceChartHtml(balances)}
+  `;
+
+  return {
+    html,
+    charts: { model, balances },
+    bind() {
+      // The chart is drawn into its host first, so the month buttons exist by
+      // the time they are wired up. Drawing it after the wiring left every
+      // button unresponsive: the handlers were attached to nodes that had not
+      // been created yet.
+      const root = document.getElementById("cf-chart-root");
+      if (root) root.innerHTML = cashChartHtml(model);
+      const balanceHost = document.getElementById("cf-balance-chart");
+      if (balanceHost) mountBalanceChart(balanceHost, balances);
+
+      document.querySelectorAll("[data-cf-month]").forEach((btn) => {
+        btn.onclick = () => {
+          state.cfMonth = state.cfMonth === btn.dataset.cfMonth ? null : btn.dataset.cfMonth;
+          state.cfGroup = null;
+          resetTxPaging();
+          render();
+        };
+      });
+      document.querySelectorAll("[data-cf-month-close]").forEach((btn) => {
+        btn.onclick = () => {
+          state.cfMonth = null;
+          state.cfGroup = null;
+          render();
+        };
+      });
+      document.querySelectorAll("[data-cf-group]").forEach((btn) => {
+        btn.onclick = () => {
+          const name = btn.dataset.cfGroup;
+          state.cfGroup = state.cfGroup === name ? null : name;
+          resetTxPaging();
+          render();
+        };
+      });
+    },
+  };
+}
+
+/** The empty state's one action: take me to the place I add a statement. */
+function bindCashFlowEmpty() {
+  const go = document.querySelector("[data-go-statements]");
+  if (go) {
+    go.onclick = () => {
+      state.page = "Statements";
+      render();
+      window.scrollTo(0, 0);
+    };
+  }
+}
+
 function cardPage(rows, filters) {
   if (noCardsSelected(filters)) return { html: `<div class="warn">No transactions match these filters.</div>` };
   try {
@@ -2051,6 +2209,16 @@ function renderApp() {
   let page = null;
   if (state.page === "Statements") {
     main = renderStatements();
+  } else if (state.mode === "cashflow") {
+    // Cash flow is its own view, not a fourth tab: it answers a different
+    // question and shares none of the spending charts. The switch at the top is
+    // how you get here, and the tabs below still work for the spending views.
+    page = cashFlowPage(rows, filters);
+    main = `
+      ${sampleBannerHtml()}
+      ${modeSwitchHtml()}
+      ${page.html}
+    `;
   } else {
     const latest = latestTransactionDate(rows);
     const cutoff = shiftMonths(new Date(), -2);
@@ -2062,6 +2230,7 @@ function renderApp() {
       ${unread.length ? `<div class="warn">Couldn’t read ${escapeHtml(unread.map((r) => r.name).join(", "))}.</div>
         <button class="ghost" id="fix-files" type="button">Fix those files</button>` : ""}
       ${stale ? `<p class="as-of-stale">More than two months old. Upload a newer statement if you have one.</p>` : ""}
+      ${modeSwitchHtml()}
       <div class="page-head">
         <div>
           <h1>${state.page}</h1>
@@ -2087,6 +2256,7 @@ function renderApp() {
   app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml()}<main class="main">${main}<p class="quiet-link app-foot">${PRIVACY_LINK}</p></main></div><div id="overlay-root"></div>`;
   bindSidebar(rows);
   bindFlowNotice();
+  bindModeSwitch();
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
     mountCoverage(document.getElementById("coverage-chart"), state.coverage);
@@ -2188,14 +2358,36 @@ function renderApp() {
         state.showAdvanced = advanced.open;
       };
     }
-    if (page?.bind) page.bind();
-    if (page?.charts) mountCharts(page.charts);
-    else lastCharts = null;
   }
+  // A page's own bindings run whatever the mode: cash flow has its month
+  // drill-down and its balance lines, and the spending pages have theirs.
+  if (page?.bind) page.bind();
+  if (page?.charts && state.mode !== "cashflow") mountCharts(page.charts);
+  else lastCharts = null;
   mountOverlays(rows);
 }
 
 /* ---------- overlays: sheet, lists, toast ---------- */
+
+/**
+ * Spending / Cash flow, at the top of the app.
+ *
+ * Two words, no jargon: spending is where the money goes, cash flow is whether
+ * any of it stayed. The choice is remembered, because a visitor who wants cash
+ * flow wants it every time.
+ */
+function modeSwitchHtml() {
+  const option = (value, label, hint) => `
+    <button type="button" class="mode-btn${state.mode === value ? " on" : ""}" data-mode="${value}" aria-pressed="${state.mode === value ? "true" : "false"}">
+      <span class="mode-label">${escapeHtml(label)}</span>
+      <span class="mode-hint">${escapeHtml(hint)}</span>
+    </button>`;
+  return `
+    <div class="mode-switch" role="group" aria-label="View">
+      ${option("spending", "Spending", "Where your money goes")}
+      ${option("cashflow", "Cash flow", "What came in and what stayed")}
+    </div>`;
+}
 
 /** The two counters under the heading: what is hidden, and what was changed. */
 function decisionChipsHtml() {
@@ -2278,6 +2470,43 @@ function mountOverlays(rows) {
   const toast = sheetOpen ? "" : toastHtml(state.toast);
   host.innerHTML = `${sheetHtml()}${toast}`;
   bindOverlays(rows);
+}
+
+/**
+ * The Spending / Cash flow switch.
+ *
+ * Switching is a setting, not a change to the statements, so it is saved the
+ * same way the category switches are: inside the decisions record, which means
+ * it survives a reload and travels with the backup. Nothing about the
+ * statements is touched.
+ */
+function bindModeSwitch() {
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.onclick = async () => {
+      const next = btn.dataset.mode === "cashflow" ? "cashflow" : "spending";
+      if (state.mode === next) return;
+      state.mode = next;
+      // The two views group by different things, so a drill-down open in one
+      // would be meaningless in the other.
+      state.cfMonth = null;
+      state.cfGroup = null;
+      state.filtersOpen = false;
+      // Statements is the file list, not a view of the money, so a switch made
+      // there lands on the view that was asked for rather than staying put.
+      if (state.page === "Statements") state.page = "Category";
+      resetDrillState(state);
+      await saveViewPreference(next);
+      render();
+      window.scrollTo(0, 0);
+    };
+  });
+}
+
+async function saveViewPreference(view) {
+  const next = normalizeDecisions({ ...state.decisions, view: DECIDABLE_VIEWS.includes(view) ? view : "" }).decisions;
+  state.decisions = next;
+  const saved = await saveDecisions(state.decisions);
+  state.decisionsError = saved.status === "error" ? saved.message || "" : "";
 }
 
 /** The notice opens the review list; it is on every page that shows totals. */
@@ -2525,6 +2754,8 @@ async function boot() {
   const saved = await loadDecisions();
   state.decisions = saved.decisions;
   state.categorySwitches = normalizeSwitches(saved.decisions.categories);
+  // The view the visitor last used, so a reload opens where they left off.
+  state.mode = DECIDABLE_VIEWS.includes(saved.decisions.view) ? saved.decisions.view : "spending";
   if (saved.status === "error") state.decisionsError = saved.message || "";
 
   const memory = await loadMemory();

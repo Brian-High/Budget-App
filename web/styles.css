@@ -1669,3 +1669,270 @@ button.sa-year { color: var(--accent); }
 }
 .privacy-foot a { color: var(--muted); text-decoration: none; font-size: 0.86rem; }
 .privacy-foot a:hover { color: var(--text); }
+
+/* ---------- spending / cash flow switch ---------- */
+
+/* One control at the top of the app. Two words, each with a half-line under it,
+   so the choice explains itself without a paragraph. */
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.28rem;
+  margin: 0 0 0.9rem;
+}
+.mode-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  align-items: flex-start;
+  border: 0;
+  background: transparent;
+  border-radius: 11px;
+  padding: 0.45rem 0.65rem;
+  color: var(--muted);
+  text-align: left;
+  min-height: 2.75rem;
+}
+.mode-btn.on {
+  background: rgba(125, 211, 192, 0.16);
+  color: var(--text);
+}
+.mode-label { font-size: 0.9rem; font-weight: 600; }
+.mode-hint { font-size: 0.72rem; color: var(--muted); }
+.mode-btn.on .mode-hint { color: var(--label); }
+
+/* ---------- cash flow ---------- */
+
+.cf-summary-card,
+.cf-detail,
+.cf-balances {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 1.1rem 1rem 1.2rem;
+  margin: 0 0 1rem;
+}
+.cf-head { margin: 0 0 0.7rem; }
+.cf-head h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.cf-head .caption { margin: 0.2rem 0 0; font-size: 0.84rem; }
+
+.cf-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+}
+.cf-metric {
+  background: rgba(231, 236, 243, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.55rem 0.7rem;
+}
+.cf-metric .label { color: var(--muted); font-size: 0.74rem; }
+.cf-metric .value {
+  font-size: 1.12rem;
+  font-weight: 600;
+  margin-top: 0.12rem;
+  font-variant-numeric: tabular-nums;
+}
+.cf-in { color: var(--good); }
+.cf-out { color: var(--label); }
+.cf-net-up { color: var(--good); }
+.cf-net-down { color: var(--bad); }
+.cf-rate-note { margin: 0.35rem 0 0.9rem; font-size: 0.82rem; }
+
+/* In above the zero line, out below it, on one shared scale: a thin month reads
+   as a short pair rather than two unrelated columns. */
+.cf-plot { position: relative; }
+.cf-months {
+  display: flex;
+  align-items: stretch;
+  gap: 0.22rem;
+  padding: 0.1rem 0 0.2rem;
+}
+.cf-month {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0.1rem 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  border-radius: 10px;
+}
+.cf-month.selected { background: rgba(125, 211, 192, 0.1); }
+.cf-side {
+  display: flex;
+  width: 100%;
+  height: 3.6rem;
+  justify-content: center;
+}
+.cf-side-in { align-items: flex-end; }
+.cf-side-out { align-items: flex-start; }
+.cf-bar {
+  display: block;
+  width: min(100%, 1.6rem);
+  border-radius: 3px 3px 0 0;
+}
+.cf-bar-in { background: var(--good); opacity: 0.75; }
+.cf-bar-out { background: var(--label); opacity: 0.42; border-radius: 0 0 3px 3px; }
+.cf-month:hover .cf-bar-in { opacity: 0.95; }
+.cf-month:hover .cf-bar-out { opacity: 0.6; }
+.cf-month.selected .cf-bar-in { opacity: 1; }
+.cf-month.selected .cf-bar-out { opacity: 0.75; }
+.cf-zero {
+  display: block;
+  width: 100%;
+  height: 1px;
+  background: var(--line);
+}
+.cf-month-label {
+  font-size: 0.66rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cf-month.selected .cf-month-label { color: var(--text); }
+
+.cf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.cf-legend li { display: inline-flex; align-items: center; gap: 0.32rem; }
+.cf-swatch {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 2px;
+}
+.cf-swatch.cf-in { background: var(--good); opacity: 0.75; }
+.cf-swatch.cf-out { background: var(--label); opacity: 0.42; }
+.cf-swatch.cf-net { background: var(--chart-accent); }
+.cf-hint { margin: 0.55rem 0 0; font-size: 0.78rem; }
+
+/* The net line under the bars: which months were thin. */
+.cf-net { margin: 0.7rem 0 0; }
+.cf-net-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 0.22rem;
+  height: 2.6rem;
+}
+.cf-net-col { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+.cf-net-half { display: flex; flex: 1 1 0; width: 100%; justify-content: center; min-height: 0; }
+.cf-net-up { align-items: flex-end; }
+.cf-net-down { align-items: flex-start; }
+.cf-net-bar {
+  display: block;
+  width: min(100%, 1.2rem);
+  background: var(--chart-accent);
+  border-radius: 2px;
+}
+.cf-net-bar.down { background: var(--bad); opacity: 0.7; }
+.cf-net-zero { height: 1px; background: var(--line); }
+.cf-net-caption { margin: 0.4rem 0 0; font-size: 0.78rem; }
+
+/* The selected month's detail. */
+.cf-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0 0 0.6rem;
+}
+.cf-detail-head h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.cf-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: rgba(125, 211, 192, 0.08);
+  border-radius: 12px;
+  padding: 0.55rem 0.7rem;
+  color: var(--text);
+  text-align: left;
+  margin: 0 0 0.5rem;
+}
+.cf-summary-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.cf-summary-month { font-weight: 600; font-size: 0.9rem; }
+.cf-summary-count { color: var(--muted); font-size: 0.78rem; }
+.cf-summary-net { font-variant-numeric: tabular-nums; font-size: 0.86rem; white-space: nowrap; }
+.cf-refund-note { margin: 0 0 0.6rem; font-size: 0.78rem; }
+.cf-group { border-top: 1px solid rgba(231, 236, 243, 0.07); }
+.cf-group-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.4rem auto 0.8rem;
+  gap: 0.45rem;
+  align-items: baseline;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  padding: 0.5rem 0.1rem;
+  font-size: 0.86rem;
+}
+.cf-group-name { overflow-wrap: anywhere; }
+.cf-group-pct { color: var(--muted); font-size: 0.74rem; text-align: right; font-variant-numeric: tabular-nums; }
+.cf-group-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cf-group-more { color: var(--muted); }
+.cf-group.open .cf-group-more { color: var(--accent); }
+.cf-group-body { padding: 0 0 0.5rem; }
+.cf-empty { margin: 0.4rem 0 0.6rem; font-size: 0.82rem; }
+
+/* Balance over time. */
+.cf-balance-head h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.cf-balance-head .caption { margin: 0.2rem 0 0.5rem; font-size: 0.78rem; }
+.cf-balance-chart { width: 100%; }
+.cf-balance-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.cf-balance-key li { display: inline-flex; align-items: center; gap: 0.34rem; }
+.cf-balance-dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; }
+.cf-balance-name { color: var(--label); }
+.cf-balance-last { font-variant-numeric: tabular-nums; }
+
+/* The empty state: cash flow needs an account, not just a card. */
+.cf-empty-state {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 1.6rem 1.2rem 1.4rem;
+  margin: 0.4rem 0 1rem;
+  max-width: 34rem;
+}
+.cf-empty-state h2 { margin: 0 0 0.5rem; font-size: 1.05rem; font-weight: 600; }
+.cf-empty-state p { margin: 0 0 0.6rem; color: var(--muted); font-size: 0.88rem; line-height: 1.5; }
+.cf-empty-state .primary { margin-top: 0.3rem; }
+
+@media (min-width: 768px) {
+  .cf-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mode-switch { max-width: 26rem; }
+  .cf-side { height: 5rem; }
+  .cf-net-bars { height: 3.4rem; }
+}

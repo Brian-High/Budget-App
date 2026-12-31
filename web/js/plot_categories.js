@@ -201,6 +201,22 @@ export function getLastRuleHits() {
   return lastRuleHits;
 }
 
+/**
+ * The category a row is shown under, before any per-charge decision.
+ *
+ * One definition, so a raw bank label resolves the same way wherever it is
+ * read: the charts, the analyzer and the cash flow. A merchant rule wins over
+ * the bank's own label, and "One-offs" written into a statement is an answer.
+ */
+export function displayCategoryFor(row) {
+  const rawCat = String(row?.category || "").trim();
+  if (rawCat && isOneOffs(rawCat)) return ONE_OFFS;
+  return refineCategory(row?.description || "", rawCat, {
+    normalizeBank: normalizeCategory,
+    useRules: true,
+  });
+}
+
 export function loadTransactions({
   cards = null,
   normalize = true,
@@ -249,6 +265,8 @@ export function loadTransactions({
     if (stated) {
       category = normalize ? ONE_OFFS : rawCat;
     } else if (useMerchantRules && normalize) {
+      // Same answer displayCategoryFor() gives, counted here so the rule-hit
+      // tally the parity fixture pins keeps working.
       category = refineCategory(description, rawCat, {
         normalizeBank: normalizeCategory,
         useRules: true,

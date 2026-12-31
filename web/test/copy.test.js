@@ -123,3 +123,29 @@ test("the average label is legible rather than 9px", () => {
   const rem = Number(vars.match(/--sa-label-font:\s*([\d.]+)rem/)[1]);
   assert.ok(rem >= 0.68, `--sa-label-font is ${rem}rem, which is still tiny`);
 });
+
+test("the Spending / Cash flow switch says what each view is for, in plain words", () => {
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const fn = app.slice(app.indexOf("function modeSwitchHtml"), app.indexOf("function decisionChipsHtml"));
+  assert.match(fn, /"Spending", "Where your money goes"/);
+  assert.match(fn, /"Cash flow", "What came in and what stayed"/);
+  // Two choices, both always visible, and the chosen one marked for a screen
+  // reader rather than only coloured.
+  assert.match(fn, /aria-pressed="\$\{state\.mode === value \? "true" : "false"\}"/);
+  assert.match(fn, /role="group" aria-label="View"/);
+  // No jargon in either hint.
+  assert.ok(!/inflow|outflow|net|reconcil/i.test(fn), "the switch explains itself without accounting words");
+});
+
+test("cash flow never uses accounting jargon where a plain word will do", () => {
+  const view = readFileSync(new URL("../js/cash_flow_view.js", import.meta.url), "utf8");
+  // The user-facing strings are the ones in the markup and the notes.
+  for (const banned of ["Inflows", "Outflows", "Net cash", "Reconciliation", "Debits", "Credits"]) {
+    assert.ok(!view.includes(banned), `cash flow says "${banned}"`);
+  }
+  assert.match(view, /Money in/);
+  assert.match(view, /Money out/);
+  assert.match(view, /Kept/);
+  assert.match(view, /Where it came from/);
+  assert.match(view, /Where it went/);
+});
