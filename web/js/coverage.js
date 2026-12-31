@@ -381,7 +381,13 @@ function summaryLine(cards) {
   const gapCount = cards.reduce((sum, card) => sum + card.gaps.filter((gap) => gap.reason === "missing").length, 0);
   const quietCount = cards.reduce((sum, card) => sum + card.gaps.filter((gap) => gap.reason === "quiet").length, 0);
   const edgeCount = cards.filter((card) => card.endsEarly || card.startsLate).length;
-  const parts = [plural(cards.length, "card")];
+  // A bank account is not a card, so the count says so when one is on the chart.
+  const banks = cards.filter((card) => card.kind === "bank").length;
+  const rows = cards.length - banks;
+  const noun = banks
+    ? [plural(rows, "card"), plural(banks, "bank account")].filter((part) => !part.startsWith("0 ")).join(", ")
+    : plural(cards.length, "card");
+  const parts = [noun];
   parts.push(gapCount ? plural(gapCount, "gap") : "no gaps");
   if (quietCount) parts.push(plural(quietCount, "quiet stretch", "quiet stretches"));
   if (edgeCount) parts.push(`${edgeCount} ending short`);
@@ -392,9 +398,11 @@ function summaryLine(cards) {
  * Build the whole coverage picture.
  *
  * @param {object} options
- * @param {Array} options.files  [{ name, card, dates, count, period? }]
+ * @param {Array} options.files  [{ name, card, dates, count, kind?, period? }]
  *   `period` ({start, end}) wins over the transaction dates when a CSV exposes a
  *   statement period; none of the supported exports do today.
+ *   `kind` is "bank" for a checking/savings account, which is drawn as its own
+ *   row and never merged with a card, even when the last four digits match.
  * @param {string[]} [options.cards]  card order; defaults to the cards seen
  * @param {Array} [options.colorFor]  (card, index) -> colour
  * @param {Set|Array} [options.onlyCards]  card filter to respect
@@ -402,12 +410,16 @@ function summaryLine(cards) {
 export function buildCoverageModel({ files = [], cards = null, colorFor = null, onlyCards = null } = {}) {
   const keep = onlyCards ? new Set(onlyCards) : null;
   const perCard = new Map();
+  // Which rows are bank accounts, so a card and a bank sharing a last four are
+  // still two rows on the timeline.
+  const bankCards = new Set();
 
   for (const file of files || []) {
     const name = String(file?.name ?? "").trim();
     const card = String(file?.card ?? "").trim();
     if (!name || !card) continue;
     if (keep && !keep.has(card)) continue;
+    if (String(file?.kind ?? "") === "bank") bankCards.add(card);
 
     const period = normalizeInterval(file.period);
     const days = distinctDays(file.dates);
@@ -457,6 +469,9 @@ export function buildCoverageModel({ files = [], cards = null, colorFor = null, 
 
       const cardEntry = {
         name: card,
+        // A bank account is labelled as one on the timeline, so the row is
+        // never mistaken for a card that happens to have the same digits.
+        kind: bankCards.has(card) ? "bank" : "card",
         // Always a colour, so the chart's bar and the status dot can never
         // disagree about which card is which.
         color: colorFor ? colorFor(card, index) : cardColor(card, index),

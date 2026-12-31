@@ -19,6 +19,13 @@ from combine_statements import (  # noqa: E402
     parse_money,
 )
 from date_ranges import resolve_date_range, resolve_preset  # noqa: E402
+from bank_accounts import (  # noqa: E402
+    bank_account_name,
+    detect_account_kind,
+    direction_from_type,
+    mask_account_number,
+    mask_csv_account_numbers,
+)
 from import_mapping import (  # noqa: E402
     FileMapping,
     account_name_from_filename,
@@ -27,6 +34,7 @@ from import_mapping import (  # noqa: E402
     read_statement_dicts,
     suggest_columns,
 )
+from bank_accounts import is_bank_row  # noqa: E402
 from merchant_rules import load_rules, match_merchant_rule, normalize_description  # noqa: E402
 from plot_categories import (  # noqa: E402
     CORE_CATEGORIES,
@@ -88,6 +96,29 @@ HEADER_CASES = [
     ["Posted Date", "Payee", "Withdrawal", "Deposit", "Memo"],
 ]
 
+# Bank layouts the app must read: the owner's own export, a deposit/withdrawal
+# pair, a debit/credit pair, and one signed amount with a balance.
+BANK_HEADER_CASES = [
+    [
+        "Account Number",
+        "Transaction Description",
+        "Transaction Date",
+        "Transaction Type",
+        "Transaction Amount",
+        "Balance",
+    ],
+    ["Date", "Description", "Deposit", "Withdrawal", "Balance"],
+    ["Transaction Date", "Description", "Debit", "Credit", "Balance"],
+    ["Date", "Description", "Amount", "Balance"],
+]
+
+BANK_ROWS = [
+    ("2026-01-01", "ACME CORP DIRECT DEP", "Credit", "2875.44"),
+    ("2026-01-02", "RENT PAYMENT PARK AVENUE APTS", "Debit", "1850.00"),
+    ("2026-01-08", "CAPITAL ONE CARD PAYMENT", "Debit", "616.55"),
+    ("2026-01-28", "INTEREST PAYMENT", "Credit", "1.85"),
+]
+
 
 def _sample_files() -> list[tuple[str, bytes]]:
     files = []
@@ -99,7 +130,21 @@ def _sample_files() -> list[tuple[str, bytes]]:
 
 
 def _tx_dicts(result) -> list[dict]:
-    return [asdict(tx) for tx in result.transactions]
+    """Rows as JSON, with a card row's empty bank fields left out.
+
+    A card row has no running balance and no direction of its own, so the
+    Python dataclass carries them as empty strings while the JavaScript row
+    simply does not have them. Dropping the empties here is what makes the two
+    comparable without either side pretending a card has a balance.
+    """
+    rows = []
+    for tx in result.transactions:
+        row = asdict(tx)
+        if not row.get("account_kind"):
+            for key in ("account_kind", "direction", "balance"):
+                row.pop(key, None)
+        rows.append(row)
+    return rows
 
 
 def build_fixture() -> dict:
@@ -138,6 +183,29 @@ def build_fixture() -> dict:
         mode, cols = suggest_columns(headers)
         suggestions.append({"headers": headers, "amount_mode": mode, "columns": cols})
 
+    bank_suggestions = []
+    bank_kinds = []
+    for headers in BANK_HEADER_CASES:
+        mode, cols = suggest_columns(headers)
+        bank_suggestions.append({"headers": headers, "amount_mode": mode, "columns": cols})
+        kind, reason = detect_account_kind(headers=headers, rows=None)
+        bank_kinds.append({"headers": headers, "kind": kind, "reason": reason})
+
+    bank_text = (
+        "Account Number,Transaction Description,Transaction Date,Transaction Type,"
+        "Transaction Amount,Balance\n"
+        + "\n".join(
+            f"62913756,{description},{day},{kind},{amount},{balance}"
+            for (day, description, kind, amount), balance in zip(
+                BANK_ROWS, ("6287.99", "4437.99", "3821.44", "3823.29")
+            )
+        )
+        + "\n"
+    )
+    bank_imported = import_statement_files(
+        [("Checking.csv", bank_text.encode("utf-8"))]
+    )
+
     filenames = [
         "2024 08-12 Journey.csv",
         "2026-08-18_transaction_download.csv",
@@ -166,8 +234,12 @@ def build_fixture() -> dict:
         overrides={"2026 Discover.csv": override},
     )
 
+    # The aggregation fixture is the card statements only. A bank account's rows
+    # are imported and listed but kept out of every spending total until bank
+    # spending arrives, so they are not part of what the charts compute.
+    card_rows = [row for row in rows if not is_bank_row(row)]
     loaded = load_transactions(
-        rows=rows,
+        rows=card_rows,
         normalize=True,
         use_merchant_rules=True,
         drop_venmo_paybacks=False,
@@ -181,7 +253,7 @@ def build_fixture() -> dict:
 
     ytd = resolve_preset("ytd", today=TODAY)
     ytd_rows = load_transactions(
-        rows=rows,
+        rows=card_rows,
         normalize=True,
         use_merchant_rules=True,
         date_range=ytd,
@@ -189,15 +261,15 @@ def build_fixture() -> dict:
     )
 
     card_months, card_names, card_data = load_monthly_by_card(
-        rows=rows, drop_venmo_paybacks=False
+        rows=card_rows, drop_venmo_paybacks=False
     )
     trimmed_months, trimmed_data = drop_edge_cards(
-        card_months, card_data, rows=rows
+        card_months, card_data, rows=card_rows
     )
     totals_by_month = monthly_totals(trimmed_months, card_names, trimmed_data)
     ma = moving_average(totals_by_month, 3)
 
-    report = build_rule_report(rows=rows, drop_venmo_paybacks=False)
+    report = build_rule_report(rows=card_rows, drop_venmo_paybacks=False)
 
     # Tiny combine/dedupe case
     dup_rows = imported.transactions[:3] + imported.transactions[:1]
@@ -223,6 +295,39 @@ def build_fixture() -> dict:
             "label": custom.label,
         },
         "suggest_columns": suggestions,
+        "bank_suggest_columns": bank_suggestions,
+        "bank_account_kinds": bank_kinds,
+        "bank_masking": {
+            "full": "62913756",
+            "masked": mask_account_number("62913756"),
+            "csv": mask_csv_account_numbers(bank_text),
+            "csv_is_stable": mask_csv_account_numbers(mask_csv_account_numbers(bank_text))
+            == mask_csv_account_numbers(bank_text),
+        },
+        "bank_import": {
+            "stats": bank_imported.stats,
+            "reports": [
+                {
+                    "name": report.name,
+                    "status": report.status,
+                    "accounts": report.accounts,
+                    "rows_kept": report.rows_kept,
+                    "columns_used": report.columns_used,
+                    "account_kind": report.account_kind,
+                    "account_last4": report.account_last4,
+                }
+                for report in bank_imported.reports
+            ],
+            "transactions": _tx_dicts(bank_imported),
+        },
+        "bank_helpers": {
+            "direction_from_type": {
+                value: direction_from_type(value)
+                for value in ("Debit", "Credit", "Withdrawal", "Deposit", "Sale", "Transfer", "")
+            },
+            "bank_account_name": bank_account_name("Checking", "3756"),
+            "bank_account_name_no_digits": bank_account_name("Savings", ""),
+        },
         "account_names": [
             {"filename": name, "account": account_name_from_filename(name)}
             for name in filenames

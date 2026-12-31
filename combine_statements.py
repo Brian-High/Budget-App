@@ -28,6 +28,10 @@ OUTPUT_FIELDS = [
     "amount",
     "category",
     "source_file",
+    # Bank rows only; blank on a card row.
+    "account_kind",
+    "direction",
+    "balance",
 ]
 
 
@@ -41,6 +45,11 @@ class Transaction:
     amount: str  # signed decimal string; +spend, -payment/credit
     category: str
     source_file: str
+    # Bank statements only. Empty on a card row, so nothing that reads a card
+    # export has to know about them.
+    account_kind: str = ""  # "bank" on a checking/savings row
+    direction: str = ""  # "out" (money leaving) or "in" (money arriving)
+    balance: str = ""  # the running balance after the row, signed decimal
 
     def dedupe_key(self) -> tuple[str, ...]:
         """Identity for cross-file de-duplication within a card."""

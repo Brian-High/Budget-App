@@ -1,6 +1,11 @@
 /** Keep bundled sample CSVs from mixing with a visitor's real uploads. */
 
-export const SAMPLE_FILE_NAMES = ["2026 Journey.csv", "2026 Discover.csv", "2026 Amex.csv"];
+export const SAMPLE_FILE_NAMES = [
+  "2026 Journey.csv",
+  "2026 Discover.csv",
+  "2026 Amex.csv",
+  "2026 Checking.csv",
+];
 
 export const SAMPLE_BANNER =
   "Viewing sample statements — upload your own CSVs to replace them";

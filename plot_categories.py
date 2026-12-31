@@ -26,6 +26,7 @@ from matplotlib.figure import Figure
 from chart_layout import horizontal_bar_range, matplotlib_category_label, money_label
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
 from merchant_rules import match_merchant_rule, refine_category
+from bank_accounts import is_bank_row
 
 DEFAULT_INPUT = Path(__file__).resolve().parent / "data" / "combined_transactions.csv"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "data" / "spending_by_category.png"
@@ -194,6 +195,10 @@ def load_transactions(
     loaded: list[dict[str, str | float]] = []
     rule_hits = 0
     for row in source_rows:
+        # A bank account's rows are imported, listed and covered, but until bank
+        # spending arrives they are not part of any total.
+        if is_bank_row(row):
+            continue
         card = (row.get("card") or "").strip()
         if cards and card not in cards:
             continue

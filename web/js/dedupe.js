@@ -61,16 +61,21 @@ export function isSpecificCardLabel(card) {
  * specific card name (Quicksilver, Amex) still tells two files apart. A bare
  * issuer ("Capital One") or a filename-derived label says nothing about which
  * card it is, so it counts as unknown and lets the overlap tests decide.
+ *
+ * A bank account is never the same account as a card, even when the last four
+ * digits happen to match: "Checking ••3756" and a card ending 3756 are two
+ * different places for money to sit, so the kind is part of the identity.
  */
-export function cardIdentity(card, last4) {
+export function cardIdentity(card, last4, accountKind = "") {
+  const kind = String(accountKind ?? "").trim() === "bank" ? "bank:" : "";
   const digits = normalizeLast4(last4);
-  if (digits) return `#${digits}`;
+  if (digits) return `${kind}#${digits}`;
   if (!isSpecificCardLabel(card)) return "";
-  return `name:${String(card).trim().toLowerCase()}`;
+  return `${kind}name:${String(card).trim().toLowerCase()}`;
 }
 
 function rowCardIdentity(row) {
-  return cardIdentity(row?.card, row?.card_last4);
+  return cardIdentity(row?.card, row?.card_last4, row?.account_kind);
 }
 
 export function normalizeDescription(value) {
@@ -198,6 +203,27 @@ function namedCardsDisagree(left, right) {
   return true;
 }
 
+/** The account kinds a file holds rows for. Empty means it holds none yet. */
+function fileKinds(file) {
+  const kinds = new Set();
+  for (const row of file?.rows || []) {
+    const kind = String(row?.account_kind ?? "").trim();
+    if (kind) kinds.add(kind);
+  }
+  return kinds;
+}
+
+/** True when the two files are definitely of different kinds (a card and a bank). */
+function fileKindsDiffer(left, right) {
+  const a = fileKinds(left);
+  const b = fileKinds(right);
+  if (!a.size || !b.size) return false;
+  for (const kind of a) {
+    if (b.has(kind)) return false;
+  }
+  return true;
+}
+
 function findRoot(parent, index) {
   let root = index;
   while (parent[root] !== root) root = parent[root];
@@ -223,6 +249,9 @@ export function groupStatementFiles(files) {
   const last4 = last4Sets(list);
   for (let i = 0; i < list.length; i += 1) {
     for (let j = i + 1; j < list.length; j += 1) {
+      // Two files of different kinds are never one account, even when a number
+      // matches: a checking account and a card ending 3756 are not the same.
+      if (fileKindsDiffer(list[i], list[j])) continue;
       if ([...last4[i]].some((value) => last4[j].has(value))) {
         union(i, j);
         continue;
@@ -304,11 +333,18 @@ function relabelGroup(list, group) {
   }
 }
 
-function withDetails(kept, duplicate) {
-  if (!duplicate) return kept;
+function withDetails(kept, duplicate, others = []) {
   let updated = kept;
-  if (!updated.category && duplicate.category) updated = { ...updated, category: duplicate.category };
-  if (!updated.posted_date && duplicate.posted_date) updated = { ...updated, posted_date: duplicate.posted_date };
+  if (duplicate) {
+    if (!updated.category && duplicate.category) updated = { ...updated, category: duplicate.category };
+    if (!updated.posted_date && duplicate.posted_date) updated = { ...updated, posted_date: duplicate.posted_date };
+  }
+  // A bank's running balance comes from whichever export of this account
+  // carried it, even when the copy that won the dedupe had no balance column.
+  if (!updated.balance) {
+    const withBalance = others.find((entry) => entry.row?.balance);
+    if (withBalance) updated = { ...updated, balance: withBalance.row.balance };
+  }
   return updated;
 }
 
@@ -333,7 +369,7 @@ function splitByCard(entries) {
     while (parent[index] !== index) index = parent[index];
     return index;
   };
-  const identity = (entry) => cardIdentity(entry.row?.card, entry.last4);
+  const identity = (entry) => cardIdentity(entry.row?.card, entry.last4, entry.row?.account_kind);
   for (let i = 0; i < entries.length; i += 1) {
     for (let j = i + 1; j < entries.length; j += 1) {
       const left = identity(entries[i]);
@@ -455,7 +491,7 @@ export function dedupeStatementFiles(files) {
           const kept = keptRows.get(fileIndex) || [];
           const skipped = skippedRows.get(fileIndex) || [];
           kept.forEach((row, position) => {
-            const mergedRow = withDetails(row, skipped[position]);
+            const mergedRow = withDetails(row, skipped[position], cluster);
             stat.kept += 1;
             stat.rows.push(mergedRow);
             merged.push(mergedRow);
@@ -488,6 +524,7 @@ export function rowsSignature(rows) {
       Number(row.amount).toFixed(2),
       normalizeDescription(row.description),
       normalizeLast4(row.card_last4),
+      String(row.account_kind ?? "") === "bank" ? "bank" : "",
     ].join("\u0001"),
   );
   parts.sort();
@@ -511,7 +548,7 @@ export function transactionId(row) {
     String(row?.transaction_date ?? "").slice(0, 10),
     Number(row?.amount).toFixed(2),
     normalizeDescription(row?.description),
-    cardIdentity(row?.card, row?.card_last4),
+    cardIdentity(row?.card, row?.card_last4, row?.account_kind),
   ].join("\u0001");
 }
 

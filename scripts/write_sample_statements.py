@@ -90,7 +90,65 @@ def main() -> None:
     (OUT / "2026 Journey.csv").write_text(JOURNEY.format(rows=journey_rows()), encoding="utf-8")
     (OUT / "2026 Discover.csv").write_text(DISCOVER.format(rows=discover_rows()), encoding="utf-8")
     (OUT / "2026 Amex.csv").write_text(AMEX.format(rows=amex_rows()), encoding="utf-8")
+    (OUT / "2026 Checking.csv").write_text(bank_rows(), encoding="utf-8")
     print(OUT)
+
+
+# A checking account in the owner's export format, comma-separated. The real
+# export is tab-separated with a padded Account Number column; the reader treats
+# both the same, and one sample keeps the file readable in a diff.
+BANK = """Account Number,Transaction Description,Transaction Date,Transaction Type,Transaction Amount,Balance
+{rows}
+"""
+
+ACCOUNT = "62913756"
+OPENING_BALANCE = 3412.55
+
+
+def bank_rows() -> str:
+    """A year of checking activity, with a running balance after every row.
+
+    Deliberately the shapes the later steps have to handle: card payments to
+    three issuers, payroll deposits, rent, a Venmo send, and a transfer to
+    savings. Amounts are positive with a Debit/Credit type, the way the owner's
+    export writes them, and the balance is the account's balance after the row
+    once the rows are in date order — which is how a bank writes it.
+    """
+    entries: list[tuple[str, str, str, float]] = []
+
+    def add(day: str, description: str, kind: str, amount: float) -> None:
+        entries.append((day, description, kind, amount))
+
+    for month in range(1, 13):
+        mm = f"{month:02d}"
+        # Payroll on the 1st and the 15th.
+        add(f"2026-{mm}-01", "ACME CORP DIRECT DEP", "Credit", 2875.44)
+        add(f"2026-{mm}-15", "ACME CORP DIRECT DEP", "Credit", 2875.44)
+        # Rent on the 2nd.
+        add(f"2026-{mm}-02", "RENT PAYMENT PARK AVENUE APTS", "Debit", 1850.00)
+        # Card payments, each a different issuer and a different day.
+        add(f"2026-{mm}-08", "CAPITAL ONE CARD PAYMENT", "Debit", 612.40 + month * 4.15)
+        add(f"2026-{mm}-12", "DISCOVER PAYMENT", "Debit", 318.75 + month * 3.05)
+        add(f"2026-{mm}-20", "AMEX EPAYMENT", "Debit", 742.10 + month * 5.20)
+        # Everyday spending from the account.
+        add(f"2026-{mm}-05", "KROGER #118", "Debit", 84.30 + (month % 4) * 6.15)
+        add(f"2026-{mm}-09", "CITY WATER UTILITY", "Debit", 46.80 + (month % 3) * 2.40)
+        add(f"2026-{mm}-11", "VERIZON WIRELESS", "Debit", 95.00)
+        add(f"2026-{mm}-16", "SHELL OIL 57443", "Debit", 52.10 + (month % 5) * 3.30)
+        add(f"2026-{mm}-22", "CHIPOTLE 2210", "Debit", 16.85 + (month % 3) * 1.45)
+        # Money moved to savings, and a Venmo send that is not spending here.
+        add(f"2026-{mm}-25", "TRANSFER TO SAVINGS", "Debit", 400.00)
+        add(f"2026-{mm}-27", "VENMO PAYMENT TO MARCUS L", "Debit", 65.00 + (month % 4) * 5.00)
+        # Interest lands at month end.
+        add(f"2026-{mm}-28", "INTEREST PAYMENT", "Credit", 1.85)
+
+    entries.sort(key=lambda entry: (entry[0], entry[1]))
+    lines: list[str] = []
+    balance = OPENING_BALANCE
+    for day, description, kind, amount in entries:
+        balance += -amount if kind == "Debit" else amount
+        lines.append(f"{ACCOUNT},{description},{day},{kind},{amount:.2f},{balance:.2f}")
+    return BANK.format(rows="\n".join(lines))
 
 
 if __name__ == "__main__":

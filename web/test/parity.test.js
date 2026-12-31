@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
 import { formatAmount, parseDate, parseMoney } from "../js/combine_statements.js";
 import { resolveDateRange, resolvePreset } from "../js/date_ranges.js";
+import {
+  bankAccountName,
+  detectAccountKind,
+  directionFromType,
+  maskAccountNumber,
+  maskCsvAccountNumbers,
+} from "../js/bank_accounts.js";
 import {
   accountNameFromFilename,
   importStatementFiles,
@@ -42,10 +49,13 @@ function closeMap(actual, expected, epsilon = 1e-6) {
 }
 
 function sampleFiles() {
-  return ["2026 Amex.csv", "2026 Discover.csv", "2026 Journey.csv"].map((name) => [
-    name,
-    readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8"),
-  ]);
+  // Every bundled sample, the bank account included, because that is what the
+  // Python fixture imports: the parity check has to see the same four files.
+  const dir = new URL("../sample/", import.meta.url);
+  return readdirSync(dir)
+    .filter((name) => name.toLowerCase().endsWith(".csv"))
+    .sort()
+    .map((name) => [name, readFileSync(new URL(name, dir), "utf8")]);
 }
 
 test("parse_date matches Python", () => {
@@ -87,9 +97,61 @@ test("column guesses and account names match Python", () => {
     assert.equal(mode, row.amount_mode);
     assert.deepEqual(cols, row.columns);
   }
+  for (const row of fixture.bank_suggest_columns) {
+    const [mode, cols] = suggestColumns(row.headers);
+    assert.equal(mode, row.amount_mode);
+    assert.deepEqual(cols, row.columns);
+  }
   for (const row of fixture.account_names) {
     assert.equal(accountNameFromFilename(row.filename), row.account);
   }
+});
+
+test("bank detection, masking and naming match Python", () => {
+  for (const row of fixture.bank_account_kinds) {
+    const { kind } = detectAccountKind({ headers: row.headers });
+    assert.equal(kind, row.kind, `kind for ${row.headers.join(", ")}`);
+  }
+  assert.equal(maskAccountNumber(fixture.bank_masking.full), fixture.bank_masking.masked);
+  assert.equal(maskCsvAccountNumbers(fixture.bank_masking.csv), fixture.bank_masking.csv);
+  assert.equal(fixture.bank_masking.csv_is_stable, true, "masking twice changes nothing");
+  assert.equal(
+    bankAccountName("Checking", "3756"),
+    fixture.bank_helpers.bank_account_name,
+  );
+  assert.equal(
+    bankAccountName("Savings", ""),
+    fixture.bank_helpers.bank_account_name_no_digits,
+  );
+  for (const [value, expected] of Object.entries(fixture.bank_helpers.direction_from_type)) {
+    assert.equal(directionFromType(value), expected, `direction for ${JSON.stringify(value)}`);
+  }
+});
+
+test("a bank statement imports the same way in both apps", () => {
+  const text = [
+    "Account Number,Transaction Description,Transaction Date,Transaction Type,Transaction Amount,Balance",
+    "62913756,ACME CORP DIRECT DEP,2026-01-01,Credit,2875.44,6287.99",
+    "62913756,RENT PAYMENT PARK AVENUE APTS,2026-01-02,Debit,1850.00,4437.99",
+    "62913756,CAPITAL ONE CARD PAYMENT,2026-01-08,Debit,616.55,3821.44",
+    "62913756,INTEREST PAYMENT,2026-01-28,Credit,1.85,3823.29",
+    "",
+  ].join("\n");
+  const result = importStatementFiles([["Checking.csv", text]]);
+  assert.deepEqual(result.stats, fixture.bank_import.stats);
+  result.transactions.forEach((tx, index) => {
+    assert.deepEqual(tx, fixture.bank_import.transactions[index]);
+  });
+  result.reports.forEach((report, index) => {
+    const expected = fixture.bank_import.reports[index];
+    assert.equal(report.name, expected.name);
+    assert.equal(report.status, expected.status);
+    assert.deepEqual(report.accounts, expected.accounts);
+    assert.equal(report.rows_kept, expected.rows_kept);
+    assert.equal(report.columns_used, expected.columns_used);
+    assert.equal(report.account_kind, expected.account_kind);
+    assert.equal(report.account_last4, expected.account_last4);
+  });
 });
 
 test("sample import matches Python transactions", () => {

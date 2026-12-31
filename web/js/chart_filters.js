@@ -27,6 +27,9 @@ export function filtersAreActive({ preset, selectedCards, cards, categoriesOff =
 
 export function matchingSpendRows(rows, { cards = null, dateRange = null } = {}) {
   return rows.filter((row) => {
+    // A bank account's rows are imported and listed, but they are not spending
+    // yet, so they are not in this count either.
+    if (String(row.account_kind ?? "") === "bank") return false;
     const card = String(row.card || "").trim();
     if (!card) return false;
     if (cards && (!cards.size || !cards.has(card))) return false;

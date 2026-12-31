@@ -6,6 +6,14 @@ import {
   matchingSpendRows,
   resolveSelectedCards,
 } from "./js/chart_filters.js";
+import {
+  BANK,
+  BANK_SPENDING_NOTE,
+  CARD,
+  accountKindLabel,
+  bankAccountName,
+  spendingRows,
+} from "./js/bank_accounts.js";
 import { decodeCsvBytes } from "./js/csv.js";
 import { resolveDateRange, resolvePreset } from "./js/date_ranges.js";
 import { resolveYearToDate } from "./js/date_defaults.js";
@@ -124,6 +132,9 @@ const SAMPLE_FILES = [
   "sample/2026 Journey.csv",
   "sample/2026 Discover.csv",
   "sample/2026 Amex.csv",
+  // A bank account, so the sample shows what a checking statement does now:
+  // imported, listed and covered, with its spending waiting for a later step.
+  "sample/2026 Checking.csv",
 ];
 const MOBILE_CHART = 768;
 
@@ -283,6 +294,17 @@ function cardsFromRows(rows) {
   return [...new Set(rows.map((row) => String(row.card || "").trim()).filter(Boolean))].sort();
 }
 
+/**
+ * The accounts the spending views can show.
+ *
+ * A bank account's rows are not in any total yet, so its name is not offered as
+ * a card filter: a switch that changes nothing is worse than no switch. The
+ * Statements page still lists it, and the coverage timeline still has its row.
+ */
+function spendCardsFromRows(rows) {
+  return cardsFromRows(spendingRows(rows));
+}
+
 function selectedCardSet(cards) {
   return cardSetFromSelection(state.selectedCards, cards);
 }
@@ -331,10 +353,14 @@ function transactionCaption(rows, filters) {
   const selected = [...(filters.cardSet || [])];
   const noun = visible.length === 1 ? "transaction" : "transactions";
   const cardLabel = selected.length ? selected.join(", ") : "none";
+  // The denominator is the spending rows, not every imported row: a bank
+  // account's rows are listed on Statements but are not part of these charts,
+  // so counting them here would promise transactions the page never shows.
+  const countable = spendingRows(rows).length;
   const count =
-    visible.length === rows.length
+    visible.length === countable
       ? visible.length.toLocaleString("en-US")
-      : `${visible.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}`;
+      : `${visible.length.toLocaleString("en-US")} of ${countable.toLocaleString("en-US")}`;
   const range = rangeCaption(filters.dateRange);
   const parts = [`${count} ${noun}`, `cards: ${cardLabel}`];
   if (range && range !== "all time") parts.push(range);
@@ -505,9 +531,44 @@ async function removeRedundantCopies() {
 async function saveAccountName(filename, card) {
   const report = (state.importResult?.reports || []).find((row) => row.name === filename);
   if (!report?.mapping) return;
+  const bank = report.account_kind === BANK;
   const mapping = fileMapping({
     ...report.mapping,
-    card: String(card || "").trim() || "Card",
+    // The visitor's answer is the whole name, so it is kept as written rather
+    // than re-suffixed with the last four digits they may have just removed.
+    card: String(card || "").trim() || (bank ? "Bank account" : "Card"),
+  });
+  if (!mappingIsComplete(mapping)) return;
+  state.maps[filename] = mapping;
+  await persist();
+  parseRows();
+}
+
+/**
+ * Re-read one file as the other kind of account.
+ *
+ * The switch is a correction to a guess, so it is stored with the file's
+ * mapping like any other column fix and survives a reload. A bank account gets
+ * its last four digits appended when its name is still the one the import
+ * guessed, so it reads "Checking ••3756" the moment it becomes a bank account.
+ */
+async function setAccountKind(filename, kind) {
+  const report = (state.importResult?.reports || []).find((row) => row.name === filename);
+  if (!report?.mapping) return;
+  const next = kind === BANK ? BANK : CARD;
+  if ((report.account_kind === BANK ? BANK : CARD) === next) return;
+  const base = String(report.mapping.card || "").trim();
+  const last4 = report.account_last4 || "";
+  const mapping = fileMapping({
+    ...report.mapping,
+    account_kind: next,
+    // A bank statement keeps its deposits; a card statement's own convention is
+    // whatever the file already used, so only the bank side is set here.
+    spend_only: next === BANK ? false : report.mapping.spend_only,
+    card:
+      next === BANK
+        ? bankAccountName(base || accountNameForFile(filename, report.headers), last4)
+        : base,
   });
   if (!mappingIsComplete(mapping)) return;
   state.maps[filename] = mapping;
@@ -643,6 +704,8 @@ function mappingEditorHtml(name, headers, mapping) {
       .join("");
   const pick = (label, key) =>
     `<label class="field">${escapeHtml(label)}<select data-col="${key}">${options(cols[key])}</select></label>`;
+  const bank = mapping.account_kind === BANK;
+  const nameLabel = bank ? "Account name" : "Card name";
   return `
     <div class="map-editor" data-file="${escapeHtml(name)}">
       <div class="checks">
@@ -659,9 +722,11 @@ function mappingEditorHtml(name, headers, mapping) {
         <div>
           ${mapping.amount_mode === "single" ? pick("Amount *", "amount") : `${pick("Debit", "debit")}${pick("Credit", "credit")}`}
           ${pick("Card last 4", "card_last4")}
+          ${pick("Running balance", "balance")}
+          ${pick("Debit / credit type", "direction")}
         </div>
       </div>
-      <label class="field">Card name<input data-card value="${escapeHtml(mapping.card || accountNameForFile(name, headers) || "Card")}"></label>
+      <label class="field">${nameLabel}<input data-card value="${escapeHtml(mapping.card || accountNameForFile(name, headers) || "Card")}"></label>
       <div class="checks">
         <label class="check-row"><input type="checkbox" data-spend ${mapping.spend_only ? "checked" : ""}> Spend only (drop amount ≤ 0)</label>
         <label class="check-row"><input type="checkbox" data-invert ${mapping.invert_amount ? "checked" : ""}> Invert amount sign (purchases are negative in the file)</label>
@@ -683,12 +748,17 @@ function readEditor(root) {
   } else {
     columns.amount = null;
   }
+  const existing = state.maps[name] || state.importResult?.reports?.find((r) => r.name === name)?.mapping;
+  const bank = existing?.account_kind === BANK;
   return fileMapping({
     card: root.querySelector("[data-card]").value.trim() || "Card",
     amount_mode: mode,
     columns,
-    spend_only: root.querySelector("[data-spend]").checked,
+    // A bank statement keeps its deposits whatever the box says: dropping every
+    // negative row would leave the account with only half of its activity.
+    spend_only: bank ? false : root.querySelector("[data-spend]").checked,
     invert_amount: root.querySelector("[data-invert]").checked,
+    account_kind: bank ? BANK : CARD,
   });
 }
 
@@ -717,12 +787,34 @@ function bindEditors() {
 
 function cardRenameHtml(report, { labelled = true } = {}) {
   const card = (report.accounts || [])[0] || report.mapping?.card || "Card";
+  // The control is a name either way; only the word changes, because a bank
+  // account is not a card.
+  const label = accountKindLabel(report.account_kind) === "Bank account" ? "Account name" : "Card name";
   return `
     <div class="account-rename" data-rename-file="${escapeHtml(report.name)}">
-      <label class="field">${labelled ? "Card name" : `<span class="sr-only">Card name</span>`}
-        <input data-account-name type="text" value="${escapeHtml(card)}" maxlength="40" aria-label="Card name">
+      <label class="field">${labelled ? label : `<span class="sr-only">${label}</span>`}
+        <input data-account-name type="text" value="${escapeHtml(card)}" maxlength="40" aria-label="${label}">
       </label>
       <button class="secondary compact" data-save-account type="button">Save</button>
+    </div>`;
+}
+
+/**
+ * The Card / Bank account switch for one file.
+ *
+ * Detection gets it right for every layout the app knows, but a visitor who
+ * knows their own export can correct it, and the file is re-read with the other
+ * convention straight away.
+ */
+function accountKindHtml(report) {
+  const kind = report.account_kind === BANK ? BANK : CARD;
+  return `
+    <div class="kind-pick" role="group" aria-label="Account kind">
+      ${[CARD, BANK]
+        .map(
+          (value) => `<button type="button" class="kind-btn" data-account-kind="${value}" data-kind-file="${escapeHtml(report.name)}" aria-pressed="${kind === value ? "true" : "false"}">${escapeHtml(accountKindLabel(value))}</button>`,
+        )
+        .join("")}
     </div>`;
 }
 
@@ -757,13 +849,14 @@ function statementsReadHtml(recognized) {
   const table = `
     <div class="table-wrap statement-table">
       <table>
-        <thead><tr><th>File</th><th>Card</th><th class="num">New rows</th>${anyOverlap ? "<th>Overlap</th>" : ""}<th></th></tr></thead>
+        <thead><tr><th>File</th><th>Account</th><th>Kind</th><th class="num">New rows</th>${anyOverlap ? "<th>Overlap</th>" : ""}<th></th></tr></thead>
         <tbody>
           ${recognized
             .map(
               (r) => `<tr>
                 <td>${escapeHtml(r.name)}</td>
                 <td>${cardRenameHtml(r, { labelled: false })}</td>
+                <td>${accountKindHtml(r)}</td>
                 <td class="num">${Number(r.rows_kept).toLocaleString("en-US")}</td>
                 ${anyOverlap ? `<td>${duplicateNoteHtml(r) || `<span class="caption">—</span>`}</td>` : ""}
                 <td>
@@ -787,6 +880,7 @@ function statementsReadHtml(recognized) {
             </header>
             ${duplicateNoteHtml(r)}
             ${cardRenameHtml(r)}
+            ${accountKindHtml(r)}
             ${fileAdvancedHtml(r)}
             <div class="file-actions">
               <button class="ghost compact" data-remove-file="${escapeHtml(r.name)}" type="button">${r.redundant ? "Remove copy" : "Remove"}</button>
@@ -811,6 +905,9 @@ function coverageFiles(reports) {
     .map((report) => ({
       name: report.name,
       card: (report.accounts || [])[0] || report.mapping?.card || "Card",
+      // A bank account is its own row on the timeline, and never merged with a
+      // card that happens to share its last four digits.
+      kind: report.account_kind === BANK ? BANK : CARD,
       dates: report.dates || [],
       count: Number(report.rows_kept) || (report.dates || []).length,
     }))
@@ -855,16 +952,27 @@ function renderStatements() {
   const recognizedReports = (result?.reports || []).filter((r) => r.status === "recognized");
   const redundant = recognizedReports.filter((r) => r.redundant);
   const allCards = cardsFromRows(parseRows());
+  // The card filter narrows the chart's spending rows, but coverage is about
+  // which statements are in the folder: a bank account's row stays whatever the
+  // filter says, because its spending is not in the chart to be filtered.
+  const bankCards = new Set(
+    recognizedReports.filter((r) => r.account_kind === BANK).map((r) => (r.accounts || [])[0] || r.mapping?.card),
+  );
+  const coveredCards = [...new Set([...(selectedCardSet(allCards) || []), ...bankCards])].filter(
+    (card) => card && allCards.includes(card),
+  );
   state.coverage = buildCoverageModel({
     files: coverageFiles(result?.reports),
     cards: allCards,
     colorFor: (card, index) => cardColor(card, index),
-    onlyCards: selectedCardSet(allCards),
+    onlyCards: coveredCards.length ? coveredCards : [],
   });
+  const hasBank = recognizedReports.some((r) => r.account_kind === BANK);
   let body = `
     <h1>Statements</h1>
     ${sampleBannerHtml()}
     ${uploadNoticeHtml()}
+    ${hasBank ? `<p class="caption bank-note">${escapeHtml(BANK_SPENDING_NOTE)}</p>` : ""}
     ${coverageSectionHtml()}
     ${uploadControls("add-statements")}
     <p class="quiet-link">${PRIVACY_LINK}</p>
@@ -936,8 +1044,10 @@ function navButtons() {
 }
 
 function filtersHtml(rows, idPrefix, filters) {
-  const cards = cardsFromRows(rows);
-  syncSelectedCards(cards);
+  const cards = spendCardsFromRows(rows);
+  // Only the spending accounts are offered as switches, but the selection keeps
+  // every account: dropping a bank name here would hide its coverage row.
+  syncSelectedCards(cardsFromRows(rows));
   const range = currentRange();
   const visible = filters ? visibleSpendRows(rows, filters) : [];
   const fallbackNote = ytdFallbackNote(state.preset === "ytd" ? range : null);
@@ -1047,7 +1157,7 @@ function filtersButtonHtml(active, { id = "", className = "" } = {}) {
 }
 
 function topbarHtml(rows, filters) {
-  const cards = cardsFromRows(rows);
+  const cards = spendCardsFromRows(rows);
   const showFilters = state.page !== "Statements";
   const active = showFilters && filtersAreActive(cards);
   return `
@@ -1898,12 +2008,16 @@ function renderApp() {
   const rows = parseRows();
   if (!rows.length && state.page !== "Statements") state.page = "Statements";
   refreshDefaultRange(rows);
-  const cards = cardsFromRows(rows);
-  syncSelectedCards(cards);
+  // The spending views are filtered by the accounts that actually have spending
+  // in them; a bank account joins that list in a later step. The selection
+  // itself still tracks every account, so the coverage timeline on Statements
+  // can draw the bank account's own row.
+  const spendCards = spendCardsFromRows(rows);
+  syncSelectedCards(cardsFromRows(rows));
   const dateRange = currentRange();
   const filters = {
     rows,
-    cardSet: selectedCardSet(cards),
+    cardSet: selectedCardSet(spendCards),
     dateRange,
     ranged: dateRange.start != null || dateRange.end != null,
   };
@@ -1929,7 +2043,7 @@ function renderApp() {
           <p class="caption filter-caption">${escapeHtml(transactionCaption(rows, filters))}</p>
         </div>
         <div class="head-actions">
-          ${filtersButtonHtml(filtersAreActive(cardsFromRows(rows)), { className: "page-filters-btn" })}
+          ${filtersButtonHtml(filtersAreActive(spendCardsFromRows(rows)), { className: "page-filters-btn" })}
           <button class="secondary compact" id="add-statements-btn" type="button" aria-expanded="${state.addOpen ? "true" : "false"}"><span class="label-full">Add statements</span><span class="label-short">Add</span></button>
         </div>
       </div>
@@ -1994,6 +2108,12 @@ function renderApp() {
           event.preventDefault();
           apply();
         }
+      };
+    });
+    document.querySelectorAll("[data-account-kind]").forEach((btn) => {
+      btn.onclick = async () => {
+        await setAccountKind(btn.dataset.kindFile, btn.dataset.accountKind);
+        render();
       };
     });
     bindEditors();

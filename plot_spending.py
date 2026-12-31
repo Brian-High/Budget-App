@@ -23,6 +23,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
+from bank_accounts import is_bank_row
 
 DEFAULT_INPUT = Path(__file__).resolve().parent / "data" / "combined_transactions.csv"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "data" / "monthly_spending.png"
@@ -85,6 +86,10 @@ def load_monthly_by_card(
         want_venmo = True
 
     for row in rows:
+        # A bank account's rows are not part of the card totals until bank
+        # spending arrives; they are imported, listed and covered meanwhile.
+        if is_bank_row(row):
+            continue
         card = (row.get("card") or "").strip()
         if not card:
             continue
@@ -205,6 +210,8 @@ def drop_edge_partial_months(
 
     days_in_month: dict[str, set[str]] = defaultdict(set)
     for row in rows:
+        if is_bank_row(row):
+            continue
         card = (row.get("card") or "").strip()
         if cards and card not in cards:
             continue
