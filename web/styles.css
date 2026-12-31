@@ -1115,7 +1115,17 @@ button.sa-year { color: var(--accent); }
 }
 .hidden-what, .rule-row .what { font-size: 0.9rem; overflow-wrap: anywhere; }
 .hidden-why, .rule-row .why { color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
-.hidden-item .restore, .rule-row button { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+.hidden-actions {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.hidden-item .restore, .rule-row button { align-self: center; }
 .restore {
   border: 1px solid var(--line);
   background: rgba(231, 236, 243, 0.05);
@@ -1422,3 +1432,9 @@ button.sa-year { color: var(--accent); }
   .coverage-card { grid-column: 2; }
   .coverage-verdict { grid-column: 2; }
 }
+
+/* A transaction row is itself the control; the ⋯ is a visible hint. */
+.tx-row.tx-editable { cursor: pointer; }
+.tx-row.tx-editable:hover { background: rgba(255, 255, 255, 0.04); }
+.tx-row.tx-editable:focus-visible { outline: var(--focus); outline-offset: -2px; }
+.tx-row.tx-editable:active { background: rgba(125, 211, 192, 0.10); }

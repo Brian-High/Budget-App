@@ -127,7 +127,14 @@ export function hiddenListHtml({ entries: entriesAll, hiddenCategories, decision
         <div class="hidden-item">
           <span class="hidden-what">${escapeHtml(entry.label)}</span>
           <span class="hidden-why">${escapeHtml(entry.detail)}</span>
-          <button type="button" class="restore" data-restore="${escapeHtml(entry.key)}" data-restore-kind="${escapeHtml(kind)}">Count again</button>
+          <span class="hidden-actions">
+            ${
+              kind === "tx"
+                ? `<button type="button" class="ghost compact" data-tx-edit="${escapeHtml(entry.key)}" aria-label="Change ${escapeHtml(entry.label)}">Change</button>`
+                : ""
+            }
+            <button type="button" class="restore" data-restore="${escapeHtml(entry.key)}" data-restore-kind="${escapeHtml(kind)}">Count again</button>
+          </span>
         </div>`;
   return `
   <div class="sheet-backdrop" data-sheet-close></div>

@@ -37,7 +37,7 @@ import {
 } from "./js/plot_spending.js";
 import { buildAveragesChartModel, buildCardChartModel, buildCategoryChartModel } from "./js/chart_models.js";
 import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillState } from "./js/chart_view.js";
-import { cardSpendTransactions, keepMonths } from "./js/drilldown.js";
+import { cardSpendTransactions, formatTxDate, keepMonths } from "./js/drilldown.js";
 import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
 import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
 import { applyPaletteToCss, cardColor } from "./js/palette.js";
@@ -1382,16 +1382,21 @@ function merchantRowCount(description) {
   return state.parsedRows.filter((row) => merchantKey(row.description) === key).length;
 }
 
-function openSheet(txId) {
+function openSheet(txId, { scopeToMerchant = false } = {}) {
   const row = rowById(txId);
   if (!row) return;
   const decision = decisionFor(state.decisions, row);
+  // Opening a charge from a list that is itself a sheet — the hidden list — has
+  // to close that sheet, or the render would show the list again.
+  state.hiddenOpen = false;
+  state.changesOpen = false;
   state.sheet = txId;
   state.sheetDraft = {
     picked: decision.category || "",
     hidden: decision.hidden,
     note: decision.note || "",
-    scopeToMerchant: decision.fromMerchant,
+    // A merchant row's action opens the sheet already scoped to the merchant.
+    scopeToMerchant: scopeToMerchant || decision.fromMerchant,
     newCategory: "",
   };
   render();
@@ -1603,6 +1608,14 @@ function analyzerSection(loaded, filters, foldInto = null) {
           if (state.analyzerRow) state.analyzerMonthOpen = false;
           resetTx();
           render();
+        },
+        onMerchant(name) {
+          // Open the sheet on one of this merchant's charges, already scoped to
+          // the whole merchant, so the ticked line reads "every charge".
+          const charges = loaded.filter((row) => row.description === name);
+          const target = charges.find((row) => row.tx_id) || null;
+          if (!target) return;
+          openSheet(target.tx_id, { scopeToMerchant: true });
         },
         onAll() {
           state.analyzerAll = !state.analyzerAll;
@@ -2099,10 +2112,25 @@ function bindOverlays(rows) {
   host.querySelectorAll("[data-sheet-close]").forEach((el) => {
     el.onclick = () => closeSheet();
   });
-  // The ⋯ buttons sit in the transaction lists, outside this overlay root.
-  document.querySelectorAll("[data-tx-edit]").forEach((el) => {
-    el.onclick = () => openSheet(el.dataset.txEdit);
-  });
+  // Transaction rows appear in the page and in the sheets, so both roots are
+  // searched. The whole row opens the sheet; the ⋯ inside it is a visible hint,
+  // and its own click is stopped so the row's handler does not fire twice.
+  for (const root of [document, host]) {
+    root.querySelectorAll("[data-tx-open]").forEach((el) => {
+      el.onclick = () => openSheet(el.dataset.txOpen);
+      el.onkeydown = (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        openSheet(el.dataset.txOpen);
+      };
+    });
+    root.querySelectorAll("[data-tx-edit]").forEach((el) => {
+      el.onclick = (event) => {
+        event.stopPropagation();
+        openSheet(el.dataset.txEdit);
+      };
+    });
+  }
   host.querySelectorAll("[data-undo]").forEach((el) => {
     el.onclick = async () => {
       if (!state.undo) return;

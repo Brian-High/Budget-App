@@ -162,13 +162,25 @@ function rowHtml(row, model, { openName, openHtml }) {
     </div>`;
 }
 
+/** The merchant-wide action offered under a Merchant row. */
+function merchantActionHtml(model, name) {
+  if (model.tab !== "merchant") return "";
+  return `<button type="button" class="ghost compact sa-merchant-edit" data-sa-merchant="${escapeHtml(name)}">Recategorize all from this merchant</button>`;
+}
+
 function breakdownHtml(model, drill) {
   if (!model.breakdown.length) {
     const noun = model.tab === "merchant" ? "merchants" : "categories";
     return `<p class="caption sa-empty">No ${noun} in this month.</p>`;
   }
   const rows = model.visible
-    .map((row) => rowHtml(row, model, { openName: drill.rowName, openHtml: drill.rowHtml }))
+    .map((row) =>
+      rowHtml(row, model, {
+        openName: drill.rowName,
+        // The merchant-wide action sits above the charges it would cover.
+        openHtml: `${merchantActionHtml(model, row.name)}${drill.rowHtml}`,
+      }),
+    )
     .join("");
   let more = "";
   if (model.hiddenCount > 0) {
@@ -226,6 +238,9 @@ export function bindSpendAnalyzer(root, handlers) {
   });
   root.querySelectorAll("[data-sa-row]").forEach((btn) => {
     btn.onclick = () => handlers.onRow(btn.dataset.saRow);
+  });
+  root.querySelectorAll("[data-sa-merchant]").forEach((btn) => {
+    if (handlers.onMerchant) btn.onclick = () => handlers.onMerchant(btn.dataset.saMerchant);
   });
   const all = root.querySelector("[data-sa-all]");
   if (all) all.onclick = () => handlers.onAll();
