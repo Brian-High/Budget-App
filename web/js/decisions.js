@@ -27,6 +27,10 @@ export const NOT_SPENDING = "not-spending";
  * statements support. */
 export const DECIDABLE_FLOWS = ["spending", "income", "refund", "transfer"];
 
+/** The two views the app opens in. Remembered, because a visitor who wants cash
+ * flow wants it every time. */
+export const DECIDABLE_VIEWS = ["spending", "cashflow"];
+
 /** Kept short so the JSON a visitor downloads stays readable. */
 export const DECISION_KINDS = ["tx", "merchant", "category", "note"];
 
@@ -102,6 +106,10 @@ function emptyStore() {
     // with the backup file and lives in the same record as everything else the
     // visitor decided.
     categories: { off: [], on: [] },
+    // The view the visitor last used. Not a decision about a charge, but it
+    // travels with the backup for the same reason the switches do: it is the
+    // visitor's own setting, and it should not reset on every reload.
+    view: "",
   };
 }
 
@@ -203,6 +211,8 @@ export function normalizeDecisions(raw) {
       [...new Set((Array.isArray(list) ? list : []).map((name) => text(name, 60)).filter(Boolean))];
     out.categories = { off: clean(switches.off), on: clean(switches.on) };
   }
+
+  if (DECIDABLE_VIEWS.includes(raw.view)) out.view = raw.view;
 
   for (const [id, note] of Object.entries(raw.note || {})) {
     const body = text(note, 280);
