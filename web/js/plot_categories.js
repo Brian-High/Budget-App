@@ -2,6 +2,7 @@
 
 import { matchMerchantRule, refineCategory } from "./merchant_rules.js";
 import { shouldDropVenmoPayback } from "./import_mapping.js";
+import { isBankRow } from "./bank_accounts.js";
 import { decisionFor, renameCategory } from "./decisions.js";
 import { isCategoryOff } from "./category_toggles.js";
 import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
@@ -181,6 +182,9 @@ export function loadTransactions({
   const loaded = [];
   let ruleHits = 0;
   for (const row of rows) {
+    // A bank account's rows are imported, listed and covered, but until bank
+    // spending arrives they are not part of any total.
+    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
     if (cards && cards.size && !cards.has(card)) continue;
     const amount = Number(row.amount);

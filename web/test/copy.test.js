@@ -86,9 +86,13 @@ test("'Clear saved data' is confirmed before it wipes the browser copy", () => {
   assert.ok(!/Forget saved statements/.test(app));
 });
 
-test("Statements says 'Card', not 'Account', and folds the column mapping away", () => {
-  assert.ok(!/Account name/.test(app));
+test("Statements names a card a card and a bank account an account", () => {
+  // The rename control now covers both, so "Account name" exists — but only for
+  // a bank file. A card row still says "Card name", and neither says "Account".
+  assert.ok(!/Account name<\/label>/.test(app), "no bare 'Account name' label");
   assert.match(app, /Card name/);
+  assert.match(app, /"Account name"/, "a bank account gets the wider word");
+  assert.match(app, /accountKindLabel\(report\.account_kind\)/);
   assert.match(app, /<summary>Advanced<\/summary>/);
   assert.ok(!/Columns were guessed\. Change one below/.test(app));
   assert.ok(!/id="edit-choice"/.test(app), "no dead edit-columns picker");

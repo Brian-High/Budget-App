@@ -89,23 +89,28 @@ def is_specific_card_label(card: str | None) -> bool:
     return any(word in text for word in SPECIFIC_LABEL_WORDS)
 
 
-def card_identity(card: str | None, last4: str | None) -> str:
+def card_identity(card: str | None, last4: str | None, account_kind: str = "") -> str:
     """The account a row belongs to, as far as "same card" goes.
 
     A card number wins outright. Without one, a specific card name still tells
     two files apart, while a bare issuer or a filename-derived label says
     nothing and lets the overlap tests decide.
+
+    A bank account is never the same account as a card, even when the last four
+    digits happen to match: "Checking ••3756" and a card ending 3756 are two
+    different places for money to sit, so the kind is part of the identity.
     """
+    kind = "bank:" if str(account_kind or "").strip() == "bank" else ""
     digits = normalize_last4(last4)
     if digits:
-        return f"#{digits}"
+        return f"{kind}#{digits}"
     if not is_specific_card_label(card):
         return ""
-    return f"name:{str(card).strip().lower()}"
+    return f"{kind}name:{str(card).strip().lower()}"
 
 
 def row_card_identity(row: Transaction) -> str:
-    return card_identity(row.card, row.card_last4)
+    return card_identity(row.card, row.card_last4, row.account_kind)
 
 
 def rows_overlap_count_matching_card(
@@ -166,6 +171,20 @@ def _file_card_identities(file: "StatementFile") -> set[str]:
     return {row_card_identity(row) for row in file.rows if row_card_identity(row)}
 
 
+def _file_kinds(file: "StatementFile") -> set[str]:
+    """The account kinds a file holds rows for. Empty means it holds none yet."""
+    return {str(row.account_kind or "").strip() for row in file.rows if str(row.account_kind or "").strip()}
+
+
+def _file_kinds_differ(left: "StatementFile", right: "StatementFile") -> bool:
+    """True when the two files are definitely of different kinds (a card and a bank)."""
+    a = _file_kinds(left)
+    b = _file_kinds(right)
+    if not a or not b:
+        return False
+    return not (a & b)
+
+
 def _named_cards_disagree(left: "StatementFile", right: "StatementFile") -> bool:
     """True when both files name cards and no card is shared."""
     a = _file_card_identities(left)
@@ -201,6 +220,11 @@ def group_statement_files(files: list["StatementFile"]) -> list[list[int]]:
 
     for i in range(len(files)):
         for j in range(i + 1, len(files)):
+            # Two files of different kinds are never one account, even when a
+            # number matches: a checking account and a card ending 3756 are not
+            # the same account.
+            if _file_kinds_differ(files[i], files[j]):
+                continue
             if last4[i] & last4[j]:
                 union(i, j)
                 continue
@@ -282,7 +306,7 @@ def _split_by_card(entries: list[dict]) -> list[list[dict]]:
         return index
 
     def identity(entry: dict) -> str:
-        return card_identity(entry["row"].card, entry["last4"])
+        return card_identity(entry["row"].card, entry["last4"], entry["row"].account_kind)
 
     for i in range(len(entries)):
         for j in range(i + 1, len(entries)):
@@ -298,15 +322,26 @@ def _split_by_card(entries: list[dict]) -> list[list[dict]]:
     return list(clusters.values())
 
 
-def _with_details(kept: Transaction, duplicate: Transaction | None) -> Transaction:
-    """Fill a kept row's missing category/posted date from a duplicate."""
-    if duplicate is None:
-        return kept
+def _with_details(
+    kept: Transaction,
+    duplicate: Transaction | None,
+    others: list[dict] | None = None,
+) -> Transaction:
+    """Fill a kept row's missing category/posted date/balance from its copies."""
     updates: dict[str, str] = {}
-    if not kept.category and duplicate.category:
-        updates["category"] = duplicate.category
-    if not kept.posted_date and duplicate.posted_date:
-        updates["posted_date"] = duplicate.posted_date
+    if duplicate is not None:
+        if not kept.category and duplicate.category:
+            updates["category"] = duplicate.category
+        if not kept.posted_date and duplicate.posted_date:
+            updates["posted_date"] = duplicate.posted_date
+    # A bank's running balance comes from whichever export of this account
+    # carried it, even when the copy that won the dedupe had no balance column.
+    if not kept.balance:
+        for entry in others or []:
+            balance = entry["row"].balance
+            if balance:
+                updates["balance"] = balance
+                break
     return replace(kept, **updates) if updates else kept
 
 
@@ -416,7 +451,11 @@ def dedupe_statement_files(files: list[StatementFile]) -> DedupeResult:
                     kept = kept_rows.get(file_index, [])
                     skipped = skipped_rows.get(file_index, [])
                     for position, row in enumerate(kept):
-                        merged_row = _with_details(row, skipped[position] if position < len(skipped) else None)
+                        merged_row = _with_details(
+                            row,
+                            skipped[position] if position < len(skipped) else None,
+                            cluster,
+                        )
                         info.kept += 1
                         info.rows.append(merged_row)
                         merged.append(merged_row)
@@ -449,6 +488,7 @@ def rows_signature(rows: list[Transaction]) -> str:
                 row.amount,
                 normalize_description(row.description),
                 normalize_last4(row.card_last4),
+                "bank" if str(row.account_kind or "") == "bank" else "",
             )
         )
         for row in rows

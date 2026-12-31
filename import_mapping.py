@@ -23,6 +23,20 @@ from combine_statements import (
     parse_money,
     write_combined,
 )
+from bank_accounts import (
+    BANK,
+    CARD,
+    IN,
+    OUT,
+    bank_account_name,
+    detect_account_kind,
+    direction_for_amount,
+    direction_from_type,
+    first_last4,
+    is_balance_header,
+    mask_account_number,
+    mask_csv_account_numbers,
+)
 from statement_dedupe import (
     StatementFile,
     dedupe_statement_files,
@@ -46,6 +60,10 @@ TARGET_FIELDS = (
     "credit",
     "category",
     "card_last4",
+    # Bank statements only: the running balance after the row, and the column
+    # whose values (Debit/Credit) say which way the money went.
+    "balance",
+    "direction",
 )
 
 NONE_LABEL = "— none —"
@@ -97,6 +115,8 @@ class FileMapping:
     fingerprint: str = ""
     # Venmo: money you send is negative; flip so outflows count as spend
     invert_amount: bool = False
+    # "card" or "bank"; decides how the amount is read and whether deposits stay
+    account_kind: str = CARD
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +127,7 @@ class FileMapping:
             "enabled": self.enabled,
             "fingerprint": self.fingerprint,
             "invert_amount": self.invert_amount,
+            "account_kind": self.account_kind,
         }
 
     @classmethod
@@ -120,6 +141,7 @@ class FileMapping:
             enabled=bool(data.get("enabled", True)),
             fingerprint=data.get("fingerprint") or "",
             invert_amount=bool(data.get("invert_amount", False)),
+            account_kind=data.get("account_kind") or CARD,
         )
 
 
@@ -308,11 +330,17 @@ def decode_csv_bytes(data: bytes) -> str:
 
 
 def _csv_delimiter(text: str) -> str:
-    """Comma, unless the top of the file clearly uses semicolons."""
+    """Comma, tab, or semicolon, whichever the top of the file uses most.
+
+    Some bank exports (Capital One 360 among them) are tab-separated.
+    """
     sample = "\n".join(text.splitlines()[:40])
-    if sample.count(";") > sample.count(","):
-        return ";"
-    return ","
+    tabs = sample.count("\t")
+    semis = sample.count(";")
+    commas = sample.count(",")
+    if tabs > commas and tabs >= semis:
+        return "\t"
+    return ";" if semis > commas else ","
 
 
 def _looks_like_header(cells: list[str]) -> bool:
@@ -363,7 +391,10 @@ def read_statement_dicts(text: str) -> tuple[list[str], list[dict[str, str]]]:
         for index, header in enumerate(header_cells):
             if not header:
                 continue
-            item[header] = raw[index] if index < len(raw) else ""
+            # Only the surrounding whitespace goes: a tab-separated export pads
+            # its columns with runs of spaces, and a description's own spacing
+            # is the bank's.
+            item[header] = raw[index].strip() if index < len(raw) else ""
         rows.append(item)
     return headers, rows
 
@@ -516,6 +547,12 @@ def suggest_columns(
             and any(token in low for token in ("no", "number", "last", "num"))
         ),
     )
+    # A running balance is what makes a bank file a bank file, so it is found
+    # here too; a statement total ("Balance Due") is not one.
+    cols["balance"] = _first_header(pairs, is_balance_header)
+    cols["direction"] = _first_header(
+        pairs, lambda low: low in {"type", "transaction type"}
+    )
     return amount_mode, cols
 
 
@@ -530,13 +567,18 @@ def suggest_mapping(
     fp = fingerprint_headers(headers)
     card = infer_card_from_filename(Path(filename)) or "Unknown"
     amount_mode, cols = suggest_columns(headers)
+    # Which kind of statement this is decides whether its deposits stay, so it is
+    # worked out here too rather than assuming a card.
+    account_kind, _reason = detect_account_kind(headers=headers)
+    bank = account_kind == BANK
     return FileMapping(
         card=card,
         amount_mode=amount_mode,
         columns=cols,
-        spend_only=True,
+        spend_only=False if bank else True,
         enabled=True,
         fingerprint=fp,
+        account_kind=BANK if bank else CARD,
     )
 
 
@@ -865,6 +907,8 @@ def describe_columns(mapping: FileMapping) -> str:
         ("credit", "credit"),
         ("category", "category"),
         ("card_last4", "last 4"),
+        ("balance", "balance"),
+        ("direction", "type"),
     )
     parts = [
         f"{mapping.columns[key]} → {label}"
@@ -876,14 +920,22 @@ def describe_columns(mapping: FileMapping) -> str:
     return ", ".join(parts)
 
 
-def _guess_mapping(headers: list[str], filename: str, text: str = "") -> FileMapping:
+def _guess_mapping(
+    headers: list[str],
+    filename: str,
+    text: str = "",
+    account_kind: str = CARD,
+) -> FileMapping:
     amount_mode, columns = suggest_columns(headers)
+    bank = account_kind == BANK
     return FileMapping(
         card=account_name_for_file(filename, headers, text) or "",
         amount_mode=amount_mode,
         columns=columns,
-        spend_only=True,
+        # A bank statement keeps its deposits, so "spend only" would drop half.
+        spend_only=False if bank else True,
         invert_amount=False,
+        account_kind=BANK if bank else CARD,
     )
 
 
@@ -965,6 +1017,8 @@ class FileImportReport:
     duplicate_of: str = ""
     redundant: bool = False
     rows_signature: str = ""
+    account_kind: str = CARD
+    account_last4: str = ""
 
 
 @dataclass
@@ -990,7 +1044,7 @@ def _label_rows(
     named = account_name_for_file(filename, headers, text)
     labeled: list[Transaction] = []
     for row in rows:
-        last4 = (row.card_last4 or "").strip()
+        last4 = mask_account_number(row.card_last4)
         if named:
             card = named
         elif last4 and last4 in last4_names:
@@ -999,7 +1053,7 @@ def _label_rows(
             card = last4
         else:
             card = "Account"
-        labeled.append(replace(row, card=card))
+        labeled.append(replace(row, card=card, card_last4=last4))
     return labeled
 
 
@@ -1010,9 +1064,12 @@ def _parse_guess(
     source_file: str,
 ) -> tuple[list[Transaction], FileMapping]:
     """Parse with the guessed columns, flipping the sign when purchases are negative."""
+    bank = mapping.account_kind == BANK
     prepared = rows
-    if mapping.amount_mode == "single":
+    if not bank and mapping.amount_mode == "single":
         prepared = _negate_unsigned_credits(rows, headers, mapping.columns.get("amount"))
+    # A bank statement is imported whole: the deposits are half the point of it,
+    # and the direction on each row is what says which is which.
     parsed, _stats = parse_dicts_with_mapping(
         prepared,
         mapping,
@@ -1020,7 +1077,10 @@ def _parse_guess(
         apply_spend_only=False,
         drop_venmo_paybacks=False,
     )
-    if mapping.amount_mode == "single" and _mostly_negative(parsed):
+    # A card file whose purchases are written as negatives is flipped as a whole.
+    # A bank file's sign is per row (a deposit next to a withdrawal), so its
+    # direction already handles it and flipping would invert the deposits.
+    if not bank and mapping.amount_mode == "single" and _mostly_negative(parsed):
         mapping = replace(mapping, invert_amount=True)
         parsed, _stats = parse_dicts_with_mapping(
             prepared,
@@ -1051,7 +1111,9 @@ def import_statement_files(
 
     for name, data in files:
         try:
-            text = decode_csv_bytes(data)
+            # Masked before anything else touches the file: the last four digits
+            # are all that is parsed, and all that a saved copy would hold.
+            text = mask_csv_account_numbers(decode_csv_bytes(data))
             headers, dicts = read_statement_dicts(text)
         except Exception as exc:  # noqa: BLE001
             reports.append(
@@ -1091,13 +1153,23 @@ def import_statement_files(
                 override,
                 name,
                 drop_venmo_paybacks=False,
+                apply_spend_only=False if override.account_kind == BANK else None,
             )
-            account = (override.card or "").strip() or "Account"
+            account = (override.card or "").strip() or (
+                bank_account_name(
+                    account_name_for_file(name, headers, text), first_last4(parsed)
+                )
+                if override.account_kind == BANK
+                else "Account"
+            )
             parsed = [replace(row, card=account) for row in parsed]
             manual_files.append((name, parsed, override))
             continue
 
-        guess = _guess_mapping(headers, name, text)
+        # Which kind of statement this is decides how the amount is read, so it
+        # is worked out before the columns are turned into a mapping.
+        account_kind, _reason = detect_account_kind(headers=headers, rows=nonempty)
+        guess = _guess_mapping(headers, name, text, account_kind)
         if not mapping_is_complete(guess):
             reports.append(
                 FileImportReport(
@@ -1122,7 +1194,11 @@ def import_statement_files(
                     accounts=[],
                     rows_kept=0,
                     headers=headers,
-                    message="No spending was found with this guess. Choose the date, description, and amount columns.",
+                    message=(
+                        "No transactions were found with this guess. Choose the date, description, and amount columns."
+                        if guess.account_kind == BANK
+                        else "No spending was found with this guess. Choose the date, description, and amount columns."
+                    ),
                     columns_used=describe_columns(guess),
                     mapping=guess,
                 )
@@ -1143,20 +1219,27 @@ def import_statement_files(
     parsed_files: list[StatementFile] = []
     report_by_file: dict[str, FileImportReport] = {}
     for filename, parsed, guess, file_headers, file_text in auto_parsed:
-        labeled = _label_rows(
-            parsed,
-            filename=filename,
-            last4_names=last4_names,
-            headers=file_headers,
-            text=file_text,
-        )
+        bank = guess.account_kind == BANK
+        base = account_name_for_file(filename, file_headers, file_text)
+        if bank:
+            # A bank account is named like a card, plus its last four digits, so
+            # two accounts at the same bank never share one label.
+            label = bank_account_name(base, first_last4(parsed))
+            labeled = [replace(row, card=label) for row in parsed]
+        else:
+            labeled = _label_rows(
+                parsed,
+                filename=filename,
+                last4_names=last4_names,
+                headers=file_headers,
+                text=file_text,
+            )
+            label = base or dominant_label(labeled) or "Account"
         parsed_files.append(
             StatementFile(
                 name=filename,
                 rows=labeled,
-                label=account_name_for_file(filename, file_headers, file_text)
-                or dominant_label(labeled)
-                or "Account",
+                label=label,
                 explicit=False,
             )
         )
@@ -1168,6 +1251,8 @@ def import_statement_files(
             headers=file_headers,
             columns_used=describe_columns(guess),
             mapping=guess,
+            account_kind=BANK if bank else CARD,
+            account_last4=first_last4(labeled),
         )
     for filename, parsed, override in manual_files:
         parsed_files.append(
@@ -1187,6 +1272,8 @@ def import_statement_files(
             manual=True,
             columns_used=describe_columns(override),
             mapping=override,
+            account_kind=BANK if override.account_kind == BANK else CARD,
+            account_last4=first_last4(parsed),
         )
 
     for file in parsed_files:
@@ -1252,9 +1339,21 @@ def _row_to_transaction(
     if not description:
         return None
 
+    # The type column's own words ("Debit", "Deposit") say which way the money
+    # went, so a signed amount is read in that light: -20 in a Debit row is
+    # still money out. Read before the amount, because it decides how to read it.
+    type_direction = (
+        direction_from_type(_col(raw, cols.get("direction")))
+        if cols.get("direction")
+        else ""
+    )
+
+    debit_value: float | None = None
+    credit_value: float | None = None
     if mapping.amount_mode == "debit_credit":
         debit = parse_money(_col(raw, cols.get("debit")))
         credit = parse_money(_col(raw, cols.get("credit")))
+        debit_value, credit_value = debit, credit
         if debit is not None and credit is not None:
             amount = debit - credit
         elif debit is not None:
@@ -1271,15 +1370,50 @@ def _row_to_transaction(
     if mapping.invert_amount:
         amount = -amount
 
+    bank = mapping.account_kind == BANK
+    balance = None
+    if bank and cols.get("balance"):
+        balance = parse_money(_col(raw, cols.get("balance")))
+
+    # Debit and credit columns carry the direction themselves, whatever the sign
+    # they were written with. A single amount column gets its direction from the
+    # type column when there is one, otherwise from the amount's own sign, which
+    # is already card convention: positive is money out.
+    direction = ""
+    if mapping.amount_mode == "debit_credit" and bank:
+        if debit_value is not None and (
+            credit_value is None or abs(debit_value) >= abs(credit_value)
+        ):
+            direction = OUT
+        elif credit_value is not None:
+            direction = IN
+    if not direction:
+        direction = type_direction
+    if not direction:
+        direction = direction_for_amount(amount)
+
+    # One internal sign convention: out positive, in negative. A bank's type
+    # column or its debit/credit columns can disagree with the amount's sign, so
+    # the direction is what the amount is rebuilt from. A card statement is left
+    # exactly as it was parsed, because its own sign is already the convention.
+    if bank:
+        if direction == OUT:
+            amount = abs(amount)
+        elif direction == IN:
+            amount = -abs(amount)
+
     return Transaction(
         card=mapping.card.strip() or "Unknown",
-        card_last4=_col(raw, cols.get("card_last4")),
+        card_last4=mask_account_number(_col(raw, cols.get("card_last4"))),
         transaction_date=transaction_date,
         posted_date=posted_date,
         description=description,
         amount=format_amount(amount),
         category=_col(raw, cols.get("category")),
         source_file=source_file,
+        account_kind=BANK if bank else "",
+        direction=direction if bank else "",
+        balance=format_amount(balance) if balance is not None else "",
     )
 
 

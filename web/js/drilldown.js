@@ -1,6 +1,7 @@
 /** Transaction filters that match chart bar values for click-to-expand drill-down. */
 
 import { VENMO_SOURCE_CARDS } from "./plot_spending.js";
+import { isBankRow } from "./bank_accounts.js";
 import { decisionFor, displayedCategory } from "./decisions.js";
 import { isCategoryOff } from "./category_toggles.js";
 import { normalizeCategory } from "./plot_categories.js";
@@ -50,6 +51,9 @@ export function cardSpendTransactions(
 ) {
   const loaded = [];
   for (const row of rows) {
+    // A bank account's rows are not in the card totals, so they are not in the
+    // card drill-down either.
+    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
     if (!card) continue;
     const amount = Number(row.amount);

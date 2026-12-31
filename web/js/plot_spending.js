@@ -1,6 +1,7 @@
 /** Monthly spending by card. Mirrors plot_spending.py. */
 
 import { shouldDropVenmoPayback } from "./import_mapping.js";
+import { isBankRow } from "./bank_accounts.js";
 import { decisionFor, displayedCategory } from "./decisions.js";
 import { isCategoryOff } from "./category_toggles.js";
 import { normalizeCategory } from "./plot_categories.js";
@@ -37,6 +38,9 @@ export function loadMonthlyByCard({
   if (cards && cards.has(VENMO_PAYBACKS_CARD)) wantVenmo = true;
 
   for (const row of rows) {
+    // A bank account's rows are not part of the card totals until bank
+    // spending arrives; they are imported, listed and covered meanwhile.
+    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
     if (!card) continue;
     const amount = Number(row.amount);
@@ -119,6 +123,7 @@ export function dropEdgePartialMonths(months, data, { rows = [], cards = null, m
   if (!months.length) return [months, data];
   const daysInMonth = {};
   for (const row of rows) {
+    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
     if (cards && !cards.has(card)) continue;
     if (Number(row.amount) === 0) continue;

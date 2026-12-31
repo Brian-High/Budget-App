@@ -61,8 +61,10 @@ const BOTTOM = 26;
 const STACK_ROW_H = 46;
 const STACK_TOP = 10;
 const STACK_BAR_H = 12;
-/** Room for the card name, plus the gutter that keeps it off the left edge. */
-export const LABEL_W = 92;
+/** Room for the card name, plus the gutter that keeps it off the left edge.
+ * Wide enough for a bank account's own name with its digits ("Checking ••3756"),
+ * which is one character longer than any card name the app ships with. */
+export const LABEL_W = 112;
 export const LABEL_PAD = 8;
 /** Approximate width of one character at the 11px label size. */
 export const LABEL_CHAR_W = 6.2;

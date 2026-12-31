@@ -461,6 +461,31 @@ td.delta-neg { color: var(--bad); }
   overflow-wrap: anywhere;
 }
 .statement-card .rows { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+/* Card / Bank account switch on a Statements row. Two pills, the chosen one lit,
+   small enough to sit inside a table cell on a phone. */
+.kind-pick {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: #0c0f14;
+}
+.kind-pick .kind-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  padding: 0.28rem 0.6rem;
+  white-space: nowrap;
+}
+.kind-pick .kind-btn[aria-pressed="true"] {
+  background: rgba(125, 211, 192, 0.16);
+  color: var(--text);
+}
+.statement-card .kind-pick { margin-top: 0.45rem; }
+.statement-table td .kind-pick { display: flex; }
+/* One quiet line under the heading while bank spending is still pending. */
+.bank-note { margin: 0 0 0.7rem; }
 .seg {
   display: inline-flex;
   border: 1px solid var(--line);

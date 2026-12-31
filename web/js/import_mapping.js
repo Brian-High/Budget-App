@@ -8,6 +8,20 @@ import {
 } from "./combine_statements.js";
 import { decodeCsvBytes, parseCsv } from "./csv.js";
 import { dedupeStatementFiles, dominantLabel, rowsSignature } from "./dedupe.js";
+import {
+  BANK,
+  CARD,
+  IN,
+  OUT,
+  bankAccountName,
+  detectAccountKind,
+  directionForAmount,
+  directionFromType,
+  firstLast4,
+  isBalanceHeader,
+  maskAccountNumber,
+  maskCsvAccountNumbers,
+} from "./bank_accounts.js";
 
 export const KNOWN_CARDS = ["Amex", "Discover", "Journey", "Quicksilver"];
 
@@ -20,6 +34,10 @@ export const TARGET_FIELDS = [
   "credit",
   "category",
   "card_last4",
+  // Bank statements only: the running balance after the row, and the column
+  // whose values (Debit/Credit) say which way the money went.
+  "balance",
+  "direction",
 ];
 
 export const NONE_LABEL = "— none —";
@@ -62,6 +80,7 @@ export function fileMapping({
   enabled = true,
   fingerprint = "",
   invert_amount = false,
+  account_kind = CARD,
 } = {}) {
   return {
     card,
@@ -71,6 +90,7 @@ export function fileMapping({
     enabled,
     fingerprint,
     invert_amount,
+    account_kind,
   };
 }
 
@@ -94,8 +114,11 @@ export function fingerprintHeaders(headers) {
 
 function csvDelimiter(text) {
   const sample = String(text || "").split(/\r?\n/).slice(0, 40).join("\n");
+  const tabs = (sample.match(/\t/g) || []).length;
   const semis = (sample.match(/;/g) || []).length;
   const commas = (sample.match(/,/g) || []).length;
+  // Some bank exports (Capital One 360 among them) are tab-separated.
+  if (tabs > commas && tabs >= semis) return "\t";
   return semis > commas ? ";" : ",";
 }
 
@@ -114,6 +137,17 @@ function looksLikeHeader(cells) {
   return hasDate && hasAmount;
 }
 
+/**
+ * Trim the surrounding whitespace of one cell and nothing else.
+ *
+ * A tab-separated export aligns its columns with runs of spaces, so a cell's
+ * own padding is not part of its value. A quoted cell keeps its inner spacing,
+ * because a bank's description is written that way.
+ */
+function trimCell(value) {
+  return String(value ?? "").trim();
+}
+
 export function readStatementDicts(text) {
   const delimiter = csvDelimiter(text);
   const table = parseCsv(text, delimiter);
@@ -126,13 +160,13 @@ export function readStatementDicts(text) {
   let headerIdx = start;
   const limit = Math.min(table.length, start + 30);
   for (let index = start; index < limit; index += 1) {
-    if (looksLikeHeader(table[index].map((cell) => String(cell || "").trim()))) {
+    if (looksLikeHeader(table[index].map((cell) => trimCell(cell)))) {
       headerIdx = index;
       break;
     }
   }
 
-  const headerCells = table[headerIdx].map((cell) => String(cell || "").trim());
+  const headerCells = table[headerIdx].map((cell) => trimCell(cell));
   const headers = headerCells.filter(Boolean);
   const rows = [];
   for (const raw of table.slice(headerIdx + 1)) {
@@ -140,7 +174,7 @@ export function readStatementDicts(text) {
     const item = {};
     headerCells.forEach((header, index) => {
       if (!header) return;
-      item[header] = index < raw.length ? raw[index] : "";
+      item[header] = index < raw.length ? trimCell(raw[index]) : "";
     });
     rows.push(item);
   }
@@ -254,6 +288,10 @@ export function suggestColumns(headers) {
       low.includes("card number") ||
       (low.includes("card") && ["no", "number", "last", "num"].some((token) => low.includes(token))),
   );
+  // A running balance is what makes a bank file a bank file, so it is found
+  // here too; a statement total ("Balance Due") is not one.
+  cols.balance = firstHeader(pairs, isBalanceHeader);
+  cols.direction = firstHeader(pairs, (low) => low === "type" || low === "transaction type");
   return [amountMode, cols];
 }
 
@@ -361,6 +399,8 @@ export function describeColumns(mapping) {
     ["credit", "credit"],
     ["category", "category"],
     ["card_last4", "last 4"],
+    ["balance", "balance"],
+    ["direction", "type"],
   ];
   const parts = labels
     .filter(([key]) => mapping.columns?.[key])
@@ -369,14 +409,17 @@ export function describeColumns(mapping) {
   return parts.join(", ");
 }
 
-function guessMapping(headers, filename, text = "") {
+function guessMapping(headers, filename, text = "", accountKind = CARD) {
   const [amountMode, columns] = suggestColumns(headers);
+  const bank = accountKind === BANK;
   return fileMapping({
     card: accountNameForFile(filename, headers, text) || "",
     amount_mode: amountMode,
     columns,
-    spend_only: true,
+    // A bank statement keeps its deposits, so "spend only" would drop half of it.
+    spend_only: bank ? false : true,
     invert_amount: false,
+    account_kind: bank ? BANK : CARD,
   });
 }
 
@@ -444,10 +487,19 @@ function rowToTransaction(raw, mapping, sourceFile) {
   const description = col(raw, cols.description).replace(/\s+/g, " ");
   if (!description) return null;
 
+  // The type column's own words ("Debit", "Deposit") say which way the money
+  // went, so a signed amount is read in that light: -20 in a Debit row is still
+  // money out. Read before the amount, because it decides how to read it.
+  const typeDirection = cols.direction ? directionFromType(col(raw, cols.direction)) : "";
+
   let amount;
+  let debitValue = null;
+  let creditValue = null;
   if (mapping.amount_mode === "debit_credit") {
     const debit = parseMoney(col(raw, cols.debit));
     const credit = parseMoney(col(raw, cols.credit));
+    debitValue = debit;
+    creditValue = credit;
     if (debit != null && credit != null) amount = debit - credit;
     else if (debit != null) amount = debit;
     else if (credit != null) amount = -credit;
@@ -459,9 +511,36 @@ function rowToTransaction(raw, mapping, sourceFile) {
 
   if (mapping.invert_amount) amount = -amount;
 
-  return {
+  const bank = mapping.account_kind === BANK;
+  const balance = bank && cols.balance ? parseMoney(col(raw, cols.balance)) : null;
+
+  // Debit and credit columns carry the direction themselves, whatever the sign
+  // they were written with. A single amount column gets its direction from the
+  // type column when there is one, otherwise from the amount's own sign, which
+  // is already card convention: positive is money out.
+  let direction;
+  if (mapping.amount_mode === "debit_credit" && bank) {
+    if (debitValue != null && (creditValue == null || Math.abs(debitValue) >= Math.abs(creditValue))) {
+      direction = OUT;
+    } else if (creditValue != null) {
+      direction = IN;
+    }
+  }
+  if (!direction) direction = typeDirection;
+  if (!direction) direction = directionForAmount(amount);
+
+  // One internal sign convention: out positive, in negative. A bank's type
+  // column or its debit/credit columns can disagree with the amount's sign, so
+  // the direction is what the amount is rebuilt from. A card statement is left
+  // exactly as it was parsed, because its own sign is already the convention.
+  if (bank) {
+    if (direction === OUT) amount = Math.abs(amount);
+    else if (direction === IN) amount = -Math.abs(amount);
+  }
+
+  const tx = {
     card: String(mapping.card || "").trim() || "Unknown",
-    card_last4: col(raw, cols.card_last4),
+    card_last4: maskAccountNumber(col(raw, cols.card_last4)),
     transaction_date: transactionDate,
     posted_date: postedDate,
     description,
@@ -469,6 +548,12 @@ function rowToTransaction(raw, mapping, sourceFile) {
     category: col(raw, cols.category),
     source_file: sourceFile,
   };
+  if (bank) {
+    tx.account_kind = BANK;
+    tx.direction = direction || OUT;
+    if (balance != null) tx.balance = formatAmount(balance);
+  }
+  return tx;
 }
 
 export function parseDictsWithMapping(
@@ -521,26 +606,33 @@ export function parseDictsWithMapping(
 function labelRows(rows, { filename, headers, text, last4Names }) {
   const named = accountNameForFile(filename, headers, text);
   return rows.map((row) => {
-    const last4 = String(row.card_last4 || "").trim();
+    const last4 = maskAccountNumber(row.card_last4);
     let card;
     if (named) card = named;
     else if (last4 && last4Names[last4]) card = last4Names[last4];
     else if (last4) card = last4;
     else card = "Account";
-    return { ...row, card };
+    return { ...row, card_last4: last4, card };
   });
 }
 
 function parseGuess(rows, headers, mapping, sourceFile) {
+  const bank = mapping.account_kind === BANK;
   let prepared = rows;
-  if (mapping.amount_mode === "single") {
+  if (!bank && mapping.amount_mode === "single") {
     prepared = negateUnsignedCredits(rows, headers, mapping.columns.amount);
   }
+  // A bank statement is imported whole: the deposits are half the point of it,
+  // and the direction on each row is what says which is which.
+  const spendOnly = bank ? false : undefined;
   let [parsed] = parseDictsWithMapping(prepared, mapping, sourceFile, {
-    applySpendOnly: false,
+    applySpendOnly: spendOnly ?? false,
     dropVenmoPaybacks: false,
   });
-  if (mapping.amount_mode === "single" && mostlyNegative(parsed)) {
+  // A card file whose purchases are written as negatives is flipped as a whole.
+  // A bank file's sign is per row (a deposit next to a withdrawal), so its
+  // direction already handles it and flipping would invert the deposits.
+  if (!bank && mapping.amount_mode === "single" && mostlyNegative(parsed)) {
     mapping = { ...mapping, invert_amount: true };
     [parsed] = parseDictsWithMapping(prepared, mapping, sourceFile, {
       applySpendOnly: false,
@@ -564,7 +656,11 @@ export function importStatementFiles(files, overrides = {}) {
     let dicts;
     let text = "";
     try {
-      text = typeof data === "string" ? data.replace(/^\uFEFF/, "") : decodeCsvBytes(data);
+      // Masked before anything else touches the file: the last four digits are
+      // all that is parsed, and all that the saved copy will hold.
+      text = maskCsvAccountNumbers(
+        typeof data === "string" ? data.replace(/^\uFEFF/, "") : decodeCsvBytes(data),
+      );
       [headers, dicts] = readStatementDicts(text);
     } catch (exc) {
       reports.push({
@@ -603,8 +699,13 @@ export function importStatementFiles(files, overrides = {}) {
     if (override && mappingIsComplete(override)) {
       let [parsed] = parseDictsWithMapping(nonempty, override, name, {
         dropVenmoPaybacks: false,
+        applySpendOnly: override.account_kind === BANK ? false : null,
       });
-      const account = String(override.card || "").trim() || "Account";
+      const account =
+        String(override.card || "").trim() ||
+        (override.account_kind === BANK
+          ? bankAccountName(accountNameForFile(name, headers, text), firstLast4(parsed))
+          : "Account");
       parsed = parsed.map((row) => ({ ...row, card: account }));
       // No report here: parsedFiles below reports every recognised file once,
       // manual or guessed. Pushing one here too listed the file twice, which
@@ -614,7 +715,10 @@ export function importStatementFiles(files, overrides = {}) {
       continue;
     }
 
-    let guess = guessMapping(headers, name, text);
+    // Which kind of statement this is decides how the amount is read, so it is
+    // worked out before the columns are turned into a mapping.
+    const { kind } = detectAccountKind({ headers, rows: nonempty });
+    let guess = guessMapping(headers, name, text, kind);
     if (!mappingIsComplete(guess)) {
       reports.push({
         name,
@@ -640,7 +744,9 @@ export function importStatementFiles(files, overrides = {}) {
         rows_kept: 0,
         headers,
         message:
-          "No spending was found with this guess. Choose the date, description, and amount columns.",
+          guess.account_kind === BANK
+            ? "No transactions were found with this guess. Choose the date, description, and amount columns."
+            : "No spending was found with this guess. Choose the date, description, and amount columns.",
         manual: false,
         columns_used: describeColumns(guess),
         mapping: guess,
@@ -661,19 +767,30 @@ export function importStatementFiles(files, overrides = {}) {
   }
 
   const parsedFiles = [
-    ...autoParsed.map((file) => ({
-      name: file.name,
-      rows: labelRows(file.rows, {
-        filename: file.name,
+    ...autoParsed.map((file) => {
+      const bank = file.mapping.account_kind === BANK;
+      const base = accountNameForFile(file.name, file.headers, file.text);
+      // A bank account is named like a card, plus its last four digits, so two
+      // accounts at the same bank never share one label.
+      const label = bank
+        ? bankAccountName(base, firstLast4(file.rows))
+        : base || dominantLabel(file.rows) || "Account";
+      return {
+        name: file.name,
+        rows: bank
+          ? file.rows.map((row) => ({ ...row, card: label }))
+          : labelRows(file.rows, {
+              filename: file.name,
+              headers: file.headers,
+              text: file.text,
+              last4Names,
+            }),
+        label,
+        explicit: false,
         headers: file.headers,
-        text: file.text,
-        last4Names,
-      }),
-      label: accountNameForFile(file.name, file.headers, file.text) || dominantLabel(file.rows) || "Account",
-      explicit: false,
-      headers: file.headers,
-      mapping: file.mapping,
-    })),
+        mapping: file.mapping,
+      };
+    }),
     ...manualFiles.map((file) => ({
       name: file.name,
       rows: file.rows,
@@ -695,6 +812,8 @@ export function importStatementFiles(files, overrides = {}) {
       manual: file.explicit,
       columns_used: describeColumns(file.mapping),
       mapping: file.mapping,
+      account_kind: file.mapping.account_kind === BANK ? BANK : CARD,
+      account_last4: firstLast4(file.rows),
     });
   }
 
