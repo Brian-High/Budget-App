@@ -26,8 +26,10 @@ import {
   ONE_OFFS,
   aggregate,
   categoriesRolledIntoOther,
+  colorForCategory,
   dropEdgePartialMonths as dropEdgeCats,
   loadTransactions,
+  normalizeCategory,
 } from "./js/plot_categories.js";
 import {
   dropEdgePartialMonths as dropEdgeCards,
@@ -54,6 +56,7 @@ import {
   orphanedTransactions,
   relinkDecision,
   removeDecision,
+  renameCategory,
   setCategoryRename,
   setMerchantDecision,
   setTransactionDecision,
@@ -69,6 +72,16 @@ import {
   toastHtml,
 } from "./js/decisions_view.js";
 import { paymentCandidates, unhandledPayments } from "./js/payments.js";
+import {
+  allCategoriesOn,
+  defaultOffCategories,
+  disableCategory,
+  disabledCategories,
+  enableCategory,
+  excludedLine,
+  hasUserDisabled,
+  normalizeSwitches,
+} from "./js/category_toggles.js";
 import {
   BAD_LOAD,
   BAD_SAVE,
@@ -99,7 +112,10 @@ const PRESET_LABELS = {
 };
 
 /** One name per view, used by both the desktop rail and the mobile tabs. */
-const PAGES = ["Category", "Cards", "Averages", "Statements"];
+// Order of the views, shared by the desktop rail and the mobile tabs. Averages
+// sits before Cards because it answers the more common question — "what does a
+// month usually cost" — and Cards is the narrower drill-in.
+const PAGES = ["Category", "Averages", "Cards", "Statements"];
 const SAMPLE_FILES = [
   "sample/2026 Journey.csv",
   "sample/2026 Discover.csv",
@@ -167,6 +183,8 @@ const state = {
   hiddenOpen: false,
   changesOpen: false,
   paymentsDismissed: false,
+  categorySwitches: { off: [], on: [] },
+  categoryFilterOpen: false,
 };
 
 const app = document.getElementById("app");
@@ -332,6 +350,8 @@ function filtersAreActive(cards) {
     preset: state.preset,
     selectedCards: state.selectedCards,
     cards,
+    // One-offs starting off is the default, not a filter the visitor applied.
+    categoriesOff: hasUserDisabled(state.categorySwitches),
   });
 }
 
@@ -861,7 +881,64 @@ function filtersHtml(rows, idPrefix, filters) {
             `<label><input type="checkbox" data-card="${escapeHtml(card)}" ${state.selectedCards.includes(card) ? "checked" : ""}> ${escapeHtml(card)}</label>`,
         )
         .join("")}
+    </div>
+    ${categoryTogglesHtml(rows, idPrefix)}`;
+}
+
+/** Every category with its colour and a switch, One-offs first. */
+function categoryTogglesHtml(rows, idPrefix) {
+  const disabled = disabledCategories(state.categorySwitches);
+  const names = categoriesForToggles(rows);
+  const anyOff = disabled.size > 0;
+  return `
+    <div class="cat-toggle-head">
+      <h3>Categories</h3>
+      <button type="button" class="ghost compact" data-categories-all-on ${anyOff ? "" : "disabled"}>All on</button>
+    </div>
+    <p class="caption cat-toggle-note">Switched off means left out of the totals and charts. The charges stay in the lists, so you can still find and change them.</p>
+    <div class="cat-toggles">
+      ${names
+        .map((name) => {
+          const on = !disabled.has(name);
+          return `
+        <label class="cat-toggle${on ? "" : " off"}">
+          <span class="cat-toggle-swatch" style="background:${escapeHtml(colorForCategory(state.decisions, name, 0))}"></span>
+          <span class="cat-toggle-name">${escapeHtml(name)}</span>
+          <input type="checkbox" role="switch" data-category-toggle="${escapeHtml(name)}" ${on ? "checked" : ""} aria-label="${escapeHtml(name)}">
+        </label>`;
+        })
+        .join("")}
     </div>`;
+}
+
+/**
+ * Categories offered as switches: the built-in list plus whatever the data
+ * uses, with the rename applied, One-offs first.
+ *
+ * Rows are normalised before they are offered, so the list shows the category
+ * a charge is actually counted under ("Gas"), not the bank's own wording
+ * ("Gas/Automotive") that never appears on a chart.
+ */
+function categoriesForToggles(rows) {
+  const seen = new Set();
+  const out = [];
+  const push = (name) => {
+    const label = String(name || "").trim();
+    if (!label || seen.has(label)) return;
+    seen.add(label);
+    out.push(label);
+  };
+  push(ONE_OFFS);
+  for (const name of KNOWN_SHEET_CATEGORIES) {
+    if (name === "No category") continue;
+    push(renameCategory(state.decisions, name));
+  }
+  for (const row of rows || []) {
+    const shown = normalizeCategory(row.category);
+    if (!shown || shown === "Uncategorized") continue;
+    push(renameCategory(state.decisions, shown));
+  }
+  return out;
 }
 
 function sidebarHtml() {
@@ -904,8 +981,26 @@ function topbarHtml(rows, filters) {
     }`;
 }
 
-function bindFilterControls(prefix) {
-  const preset = document.getElementById(`${prefix}preset`);
+/** Category switches: flip one, or put them all back on. */
+function bindCategoryToggles() {
+  document.querySelectorAll("[data-category-toggle]").forEach((box) => {
+    box.onchange = async () => {
+      const name = box.dataset.categoryToggle;
+      state.categorySwitches = box.checked
+        ? enableCategory(state.categorySwitches, name)
+        : disableCategory(state.categorySwitches, name);
+      await commitCategorySwitches(box.checked ? `${name} counted again` : `Excluding ${name}`);
+    };
+  });
+  document.querySelectorAll("[data-categories-all-on]").forEach((btn) => {
+    btn.onclick = async () => {
+      state.categorySwitches = allCategoriesOn();
+      await commitCategorySwitches("Every category counted");
+    };
+  });
+}
+
+function bindFilterControls(prefix) {  const preset = document.getElementById(`${prefix}preset`);
   if (preset) {
     preset.onchange = () => {
       state.preset = preset.value;
@@ -940,6 +1035,7 @@ function bindSidebar(rows) {
   });
   bindFilterControls("");
   bindFilterControls("m-");
+  bindCategoryToggles();
   document.querySelectorAll('input[type="checkbox"][data-card]').forEach((el) => {
     el.onchange = () => {
       const boxes = [...document.querySelectorAll(`input[type="checkbox"][data-card="${CSS.escape(el.dataset.card)}"]`)];
@@ -1119,6 +1215,11 @@ function categoriesForSheet(current, extra = []) {
   return sheetCategories([...KNOWN_SHEET_CATEGORIES, ...fromData], state.decisions, current);
 }
 
+/** The categories switched off right now. */
+function categoriesOff() {
+  return disabledCategories(state.categorySwitches);
+}
+
 function rowById(txId) {
   return state.parsedRows.find((row) => row.tx_id === txId) || null;
 }
@@ -1128,6 +1229,27 @@ async function commitDecisions(next, message, undo = null) {
   state.decisions = normalizeDecisions(next).decisions;
   state.toast = message || "";
   state.undo = undo;
+  const saved = await saveDecisions(state.decisions);
+  state.decisionsError = saved.status === "error" ? saved.message || "" : "";
+  render();
+}
+
+/**
+ * Save the category switches.
+ *
+ * They live inside the decisions record so they travel with the backup file
+ * and survive a reload, but they are not a change to a charge, so the toast is
+ * the only feedback and nothing joins the "Your changes" list.
+ */
+async function commitCategorySwitches(message) {
+  const next = normalizeDecisions({
+    ...state.decisions,
+    categories: normalizeSwitches(state.categorySwitches),
+  }).decisions;
+  state.decisions = next;
+  state.categorySwitches = normalizeSwitches(next.categories);
+  state.toast = message || "";
+  state.undo = null;
   const saved = await saveDecisions(state.decisions);
   state.decisionsError = saved.status === "error" ? saved.message || "" : "";
   render();
@@ -1316,6 +1438,8 @@ async function loadDecisionsFile(file) {
     render();
     return;
   }
+  // A backup file carries the category switches with the rest of the changes.
+  state.categorySwitches = normalizeSwitches(result.decisions.categories);
   await commitDecisions(result.decisions, "Changes loaded");
 }
 
@@ -1464,6 +1588,7 @@ function categoryPage(rows, filters) {
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
       decisions: state.decisions,
+      disabled: categoriesOff(),
     });
     if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
@@ -1530,6 +1655,7 @@ function averagesPage(rows, filters) {
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
       decisions: state.decisions,
+      disabled: categoriesOff(),
     });
     if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
@@ -1593,6 +1719,7 @@ function cardPage(rows, filters) {
       dateRange: filters.dateRange,
       dropVenmoPaybacks: false,
       decisions: state.decisions,
+      disabled: categoriesOff(),
     });
     if (trimsEdgeMonths(filters)) {
       [months, data] = dropEdgeCards(months, data, { rows, cards: filters.cardSet });
@@ -1611,6 +1738,7 @@ function cardPage(rows, filters) {
         cards: filters.cardSet,
         dateRange: filters.dateRange,
         decisions: state.decisions,
+        disabled: categoriesOff(),
       }),
       months,
     );
@@ -1784,6 +1912,15 @@ function renderApp() {
         render();
       };
     }
+    document.querySelectorAll("[data-open-category-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        state.filtersOpen = true;
+        render();
+        // Land on the Categories section rather than the top of the panel.
+        const section = document.querySelector(".cat-toggle-head");
+        if (section) section.scrollIntoView({ block: "nearest" });
+      };
+    });
     const fix = document.getElementById("fix-files");
     if (fix) fix.onclick = () => { state.page = "Statements"; render(); };
     const advanced = document.querySelector("details.advanced");
@@ -1810,10 +1947,15 @@ function paymentsPromptFor(rows) {
   return paymentsPromptHtml({ entries: unhandledPayments(rows, state.decisions) });
 }
 
-/** The two counters under the heading: what is hidden, and what was changed. */function decisionChipsHtml() {
+/** The two counters under the heading: what is hidden, and what was changed. */
+function decisionChipsHtml() {
   const hidden = hiddenCount();
   const changed = countDecisions(state.decisions);
-  if (!hidden && !changed) {
+  const excluding = excludedLine(categoriesOff());
+  const line = excluding
+    ? `<button type="button" class="excluded-line" data-open-category-filter>${escapeHtml(excluding)} <span aria-hidden="true">›</span></button>`
+    : "";
+  if (!hidden && !changed && !line) {
     return `<p class="caption decide-hint">Tap <span class="kbd">⋯</span> on any charge to change its category, or to keep it out of your totals.</p>`;
   }
   return `
@@ -1823,7 +1965,12 @@ function paymentsPromptFor(rows) {
           ? `<button type="button" class="chip" id="show-hidden"><b>${hidden}</b> not spending</button>`
           : ""
       }
-      <button type="button" class="chip" id="show-changes"><b>${changed}</b> ${changed === 1 ? "change" : "changes"}</button>
+      ${
+        changed
+          ? `<button type="button" class="chip" id="show-changes"><b>${changed}</b> ${changed === 1 ? "change" : "changes"}</button>`
+          : ""
+      }
+      ${line}
       ${state.decisionsError ? `<span class="chip-warn">${escapeHtml(state.decisionsError)}</span>` : ""}
     </div>`;
 }
@@ -2094,6 +2241,7 @@ async function boot() {
   // reflects them and nothing flickers back to the bank's own numbers.
   const saved = await loadDecisions();
   state.decisions = saved.decisions;
+  state.categorySwitches = normalizeSwitches(saved.decisions.categories);
   if (saved.status === "error") state.decisionsError = saved.message || "";
 
   const memory = await loadMemory();

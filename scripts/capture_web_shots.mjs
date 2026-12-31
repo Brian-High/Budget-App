@@ -72,7 +72,8 @@ for (const size of SIZES) {
   await page.locator("#charts-root").screenshot({ path: `${OUT}/saturated-bars-and-stack-${size.name}.png` });
   await page.locator("#monthly-chart").screenshot({ path: `${OUT}/saturated-stack-${size.name}.png` });
 
-  // 4. Averages (horizontal bars + multi-series lines).
+  // 4. Averages (horizontal bars + multi-series lines). Captured before Cards
+  // because that is the order the rail and the tabs use.
   await go(page, "Averages");
   await page.locator("#charts-root").screenshot({ path: `${OUT}/saturated-averages-${size.name}.png` });
 

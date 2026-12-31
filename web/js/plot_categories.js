@@ -3,6 +3,7 @@
 import { matchMerchantRule, refineCategory } from "./merchant_rules.js";
 import { shouldDropVenmoPayback } from "./import_mapping.js";
 import { decisionFor, renameCategory } from "./decisions.js";
+import { isCategoryOff } from "./category_toggles.js";
 import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
 
 export const CORE_CATEGORIES = ["Gas", "Groceries", "Restaurant"];
@@ -10,11 +11,10 @@ export const CORE_CATEGORIES = ["Gas", "Groceries", "Restaurant"];
 /**
  * A category that always exists, for the one-off purchase — a flight, a couch.
  *
- * It is ordinary spending: it counts in the totals and shows in the category
- * charts like anything else. It is only kept out of the *typical month* — the
- * average line and the Averages tab — because one big purchase would otherwise
- * make every month look expensive. Distinct from "not spending", which takes a
- * charge out of the totals altogether.
+ * It is ordinary spending in every way. What makes it special is only its
+ * default: its switch starts off, so a single big purchase does not drown out
+ * a typical month. Turning the switch on counts it everywhere like any other
+ * category.
  */
 export const ONE_OFFS = "One-offs";
 
@@ -169,6 +169,7 @@ export function loadTransactions({
   rows = [],
   dropVenmoPaybacks = false,
   decisions = null,
+  disabled = null,
 } = {}) {
   const bankToGroup = (raw) => {
     if (normalize) return normalizeCategory(raw);
@@ -237,6 +238,10 @@ export function loadTransactions({
       tx_id: row.tx_id || "",
       note: decision.note,
       decided: Boolean(decision.category),
+      // A switched-off category keeps its charges: they are marked here and
+      // left out of the arithmetic further down, so the lists can still show
+      // them, dimmed, and still let the visitor edit them.
+      categoryOff: isCategoryOff(disabled, shown),
     });
   }
 
@@ -270,6 +275,8 @@ export function aggregate(rows, { always = CORE_CATEGORIES } = {}) {
   for (const cat of always) totals[cat] = 0;
 
   for (const r of rows) {
+    // A switched-off category is not part of any total, stack or average.
+    if (r.categoryOff) continue;
     const cat = String(r.category);
     const month = String(r.month);
     const amount = Number(r.amount);

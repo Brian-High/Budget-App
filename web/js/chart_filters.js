@@ -17,10 +17,12 @@ export function cardSetFromSelection(selectedCards, cards) {
  * The default is "Year to date" with every card on, so that is not "active";
  * otherwise the Filters badge would be lit on a first, untouched visit.
  */
-export function filtersAreActive({ preset, selectedCards, cards }) {
+export function filtersAreActive({ preset, selectedCards, cards, categoriesOff = false }) {
   const selected = resolveSelectedCards(selectedCards, cards);
   const cardsNarrowed = cards.length > 0 && selected.length < cards.length;
-  return preset !== "ytd" || cardsNarrowed;
+  // Switching a category off counts as a filter. One-offs starting off does
+  // not: ``categoriesOff`` is the visitor's own switch, not the default.
+  return preset !== "ytd" || cardsNarrowed || Boolean(categoriesOff);
 }
 
 export function matchingSpendRows(rows, { cards = null, dateRange = null } = {}) {
@@ -31,6 +33,9 @@ export function matchingSpendRows(rows, { cards = null, dateRange = null } = {})
     // Credits count here: a refund is part of the month it landed in, and
     // leaving it out would make this count disagree with the totals beside it.
     if (Number(row.amount) === 0) return false;
+    // A switched-off category is out of the totals, so it is out of this count
+    // too; otherwise the caption would promise more than the charts show.
+    if (row.categoryOff) return false;
     if (dateRange && !dateRange.containsIso(row.transaction_date)) return false;
     return true;
   });

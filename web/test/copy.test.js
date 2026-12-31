@@ -13,8 +13,25 @@ const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 
 test("one plain name per view, shared by the rail and the mobile tabs", () => {
-  assert.match(app, /const PAGES = \["Category", "Cards", "Averages", "Statements"\]/);
+  // Averages before Cards: the typical month is the common question, the card
+  // split is the drill-in.
+  assert.match(app, /const PAGES = \["Category", "Averages", "Cards", "Statements"\]/);
   assert.ok(!/By category|By card|Category averages/.test(app), "the old long names are gone");
+});
+
+test("the rail and the tabs render the views in PAGES order", () => {
+  // One list feeds both navigations, so pinning the list is enough — but only
+  // if nothing re-sorts it on the way out. navButtons() maps over PAGES and the
+  // sidebar reuses it, so this checks the wiring rather than the words.
+  const order = app.match(/const PAGES = \[([^\]]+)\]/)[1].match(/"([^"]+)"/g).map((s) => s.slice(1, -1));
+  assert.deepEqual(order, ["Category", "Averages", "Cards", "Statements"]);
+  const navButtons = app.slice(app.indexOf("function navButtons()"), app.indexOf("function sidebarHtml()"));
+  assert.match(navButtons, /PAGES\.map/, "the nav is built from PAGES, not a second list");
+  assert.ok(!/\.sort\(/.test(navButtons), "the nav is not re-sorted on the way out");
+  const sidebar = app.slice(app.indexOf("function sidebarHtml()"), app.indexOf("function filtersButtonHtml"));
+  assert.match(sidebar, /navButtons\(\)/, "the desktop rail uses the same nav");
+  const topbar = app.slice(app.indexOf("function topbarHtml"), app.indexOf("function bindFilterControls"));
+  assert.match(topbar, /navButtons\(\)/, "the mobile tabs use the same nav");
 });
 
 test("the three category modes read as plain choices", () => {
