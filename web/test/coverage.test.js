@@ -1,6 +1,7 @@
 /** Coverage and gap computation for the Statements Gantt. */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -281,4 +282,81 @@ test("an explicit mapping reports each file once, so coverage bars are not doubl
   const result = importStatementFiles([["a.csv", text]], { "a.csv": { ...base, card: "Amex" } });
   assert.equal(result.reports.filter((report) => report.name === "a.csv").length, 1);
   assert.equal(result.stats.recognized, 1);
+});
+
+test("the stylesheet's braces balance, so no rule is silently swallowed", () => {
+  // Regression: a merge once dropped a closing brace, which nested every rule
+  // after it inside an earlier block and made the coverage styles vanish.
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  let depth = 0;
+  for (const char of css) {
+    if (char === "{") depth += 1;
+    else if (char === "}") depth -= 1;
+    assert.ok(depth >= 0, "a closing brace appeared before its opening brace");
+  }
+  assert.equal(depth, 0, "every opened block must be closed");
+});
+
+test("card labels are padded off the edge and shortened with an ellipsis", async () => {
+  const { coverageGeometry, fitLabel, LABEL_CHAR_W } = await import("../js/coverage_view.js");
+  const files = [steadyFile("Journey", "2026-01"), steadyFile("A very long card name", "2026-01")];
+  const model = buildCoverageModel({ files });
+  const geo = coverageGeometry(model, { width: 350 });
+  for (const row of geo.rows) {
+    // Regression: the label used to be drawn at x=0 and "Journey" lost its J.
+    assert.ok(row.labelX >= 8, `${row.name} must be padded off the edge`);
+    assert.ok(row.labelX + row.label.length * LABEL_CHAR_W <= geo.plotLeft, `${row.label} must fit its column`);
+    if (row.labelTruncated) assert.ok(row.label.endsWith("…"), `${row.label} must end in an ellipsis`);
+    else assert.equal(row.label, row.name);
+  }
+  const long = geo.rows.find((row) => row.name === "A very long card name");
+  assert.equal(long.labelTruncated, true);
+  assert.ok(long.label.endsWith("…"));
+  // The full name survives for the tooltip and screen readers.
+  assert.equal(long.name, "A very long card name");
+
+  assert.deepEqual(fitLabel("Amex", 60), { text: "Amex", truncated: false });
+  assert.equal(fitLabel("Extraordinarily long", 60).truncated, true);
+  assert.ok(fitLabel("Extraordinarily long", 60).text.endsWith("…"));
+});
+
+test("a month tick is dropped rather than crowd the one before it", async () => {
+  const { monthTickBudget } = await import("../js/coverage_view.js");
+  // A full year on a phone: labels are thinned, never doubled up.
+  const phone = monthTickBudget(266, 12);
+  assert.ok(phone.length < 12, "a phone must not draw all twelve");
+  for (let i = 1; i < phone.length; i += 1) {
+    assert.ok(phone[i] - phone[i - 1] >= 2, "ticks must be at least two months apart");
+  }
+  // The old bug: Nov and Dec both kept because the range ended on Dec 28.
+  const lastGap = phone[phone.length - 1] - phone[phone.length - 2];
+  assert.ok(lastGap >= 2, `the final tick is only ${lastGap} month(s) from the one before`);
+
+  // A wide chart keeps every month.
+  assert.deepEqual(monthTickBudget(900, 12), [...Array(12).keys()]);
+  assert.deepEqual(monthTickBudget(300, 0), []);
+});
+
+test("status rows use the card dot, bold name, and one shared warning tint", () => {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const rule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Match the selector as a whole, followed by a grouped `,` or the `{` that
+    // opens its block, so `.coverage-status` never matches `.coverage-status-row`.
+    const match = css.match(new RegExp(`${escaped}\\s*[,{]`));
+    assert.ok(match, `missing rule ${selector}`);
+    const open = css.indexOf("{", match.index);
+    return css.slice(open, css.indexOf("}", open));
+  };
+  // No browser bullets: the coloured dot replaces them.
+  assert.match(rule(".coverage-status"), /list-style:\s*none/);
+  assert.match(rule(".coverage-status-row"), /display:\s*flex/);
+  assert.match(rule(".coverage-dot"), /border-radius:\s*50%/);
+  // The card name is the emphasised part of the row.
+  assert.match(rule(".coverage-card"), /font-weight:\s*600/);
+  // Gap and ends-early rows must look the same, and complete rows must not be tinted.
+  const gap = rule(".coverage-status-row.gap");
+  assert.equal(gap, rule(".coverage-status-row.warn"));
+  assert.match(gap, /background:/);
+  assert.ok(!/\.coverage-status-row\.ok\b/.test(css), "complete rows must have no tint of their own");
 });
