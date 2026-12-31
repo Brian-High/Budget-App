@@ -326,3 +326,40 @@ test("the Averages tab shows the same single caveat as the analyzer", () => {
   const closed = buildAveragesChartModel(categories, totals, months, monthly, { today: "2027-01-05" });
   assert.equal(closed.averageNote, "");
 });
+
+test("the average label costs no horizontal space and cannot block a tap", () => {
+  // The label used to reserve a right-hand gutter, which squeezed all twelve
+  // bars left. It is now an overlay pill on the line: the plot must not pad for
+  // it, and the overlay must be click-through so the month under it still works.
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const plotRule = css.match(/\.sa-plot \{[^}]*\}/);
+  assert.ok(plotRule, ".sa-plot rule exists");
+  assert.ok(!/padding-right/.test(plotRule[0]), "the plot must not reserve space for the label");
+  assert.ok(!/--sa-gutter/.test(css), "the gutter variable is gone");
+
+  const avgRule = css.match(/\.sa-avg \{[^}]*\}/);
+  assert.ok(avgRule, ".sa-avg rule exists");
+  assert.match(avgRule[0], /pointer-events:\s*none/, "the overlay is click-through");
+
+  const labelRule = css.match(/\.sa-avg-label \{[^}]*\}/);
+  assert.ok(labelRule, ".sa-avg-label rule exists");
+  // Near-opaque, so the value stays readable over a bar.
+  const bg = labelRule[0].match(/background:\s*rgba\(\s*12,\s*15,\s*20,\s*([\d.]+)\s*\)/);
+  assert.ok(bg, "the label has a solid background");
+  assert.ok(Number(bg[1]) >= 0.9, `label background is only ${bg[1]} opaque`);
+  // Anchored to the right edge of the plot, not pushed outside it.
+  assert.match(labelRule[0], /right:\s*[\d.]+rem/);
+});
+
+test("the label sits on the line, at the right end of the bars", () => {
+  const rows = categoryRows();
+  const model = buildSpendAnalyzerModel({ rows, today: "2026-12-28" });
+  const html = spendAnalyzerHtml({ model });
+  // The line and the label share one overlay box anchored to the same track.
+  assert.match(html, /class="sa-avg" style="--sa-avg-pct:/);
+  assert.match(html, /class="sa-avg-line"/);
+  assert.match(html, /class="sa-avg-label">Avg \$/);
+  // The overlay wraps the bars rather than sitting beside them.
+  const plot = html.slice(html.indexOf('class="sa-plot"'));
+  assert.ok(plot.indexOf("sa-avg") < plot.indexOf("sa-months"), "the line is inside the plot");
+});
