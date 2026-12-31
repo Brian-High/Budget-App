@@ -17,6 +17,7 @@ import {
   loadTransactions,
 } from "../js/plot_categories.js";
 import { resolvePreset } from "../js/date_ranges.js";
+import { buildFlowModel } from "../js/flow.js";
 import { buildSpendAnalyzerModel } from "../js/spend_analyzer.js";
 
 const rulesPayload = JSON.parse(readFileSync(new URL("../data/merchant_rules.json", import.meta.url), "utf8"));
@@ -43,6 +44,9 @@ function loadedFor({ rows, mode = "merchant", cards = null, dateRange = null }) 
       normalize,
       useMerchantRules: mode !== "bank",
       dateRange,
+      // The flow decides what is spending; without it a card payment would
+      // still land in a category and the order test would be measuring it.
+      flows: buildFlowModel({ rows }),
       dropVenmoPaybacks: false,
     }),
   );

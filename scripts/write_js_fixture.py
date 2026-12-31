@@ -35,6 +35,16 @@ from import_mapping import (  # noqa: E402
     suggest_columns,
 )
 from bank_accounts import is_bank_row  # noqa: E402
+from flow import (  # noqa: E402
+    INCOME,
+    TRANSFER,
+    build_flow_model,
+    flow_from_row,
+    issuer_hints,
+    looks_like_card_payment,
+    match_account_transfers,
+    match_card_payments,
+)
 from merchant_rules import load_rules, match_merchant_rule, normalize_description  # noqa: E402
 from plot_categories import (  # noqa: E402
     CORE_CATEGORIES,
@@ -237,12 +247,15 @@ def build_fixture() -> dict:
     # The aggregation fixture is the card statements only. A bank account's rows
     # are imported and listed but kept out of every spending total until bank
     # spending arrives, so they are not part of what the charts compute.
-    card_rows = [row for row in rows if not is_bank_row(row)]
+    # Every row, card and bank: bank spending counts now, and a card payment is
+    # a transfer on both sides, so the flows decide what is in the totals.
+    flows = build_flow_model(rows)
     loaded = load_transactions(
-        rows=card_rows,
+        rows=rows,
         normalize=True,
         use_merchant_rules=True,
         drop_venmo_paybacks=False,
+        flows=flows,
     )
     loaded_rule_hits = getattr(load_transactions, "last_rule_hits", 0)
     trimmed = drop_edge_cats(loaded)
@@ -253,23 +266,24 @@ def build_fixture() -> dict:
 
     ytd = resolve_preset("ytd", today=TODAY)
     ytd_rows = load_transactions(
-        rows=card_rows,
+        rows=rows,
         normalize=True,
         use_merchant_rules=True,
         date_range=ytd,
         drop_venmo_paybacks=False,
+        flows=flows,
     )
 
     card_months, card_names, card_data = load_monthly_by_card(
-        rows=card_rows, drop_venmo_paybacks=False
+        rows=rows, drop_venmo_paybacks=False, flows=flows
     )
     trimmed_months, trimmed_data = drop_edge_cards(
-        card_months, card_data, rows=card_rows
+        card_months, card_data, rows=rows
     )
     totals_by_month = monthly_totals(trimmed_months, card_names, trimmed_data)
     ma = moving_average(totals_by_month, 3)
 
-    report = build_rule_report(rows=card_rows, drop_venmo_paybacks=False)
+    report = build_rule_report(rows=rows, drop_venmo_paybacks=False, flows=flows)
 
     # Tiny combine/dedupe case
     dup_rows = imported.transactions[:3] + imported.transactions[:1]
@@ -278,8 +292,72 @@ def build_fixture() -> dict:
     unread_csv = b"Hello,World\n1,2\n"
     unread = import_statement_files([("notes.csv", unread_csv)])
 
+    # The flow model: what each row is, and which rows are two halves of one
+    # transfer. The counts and the per-description reading are what the two
+    # implementations have to agree on.
+    flow_counts = {}
+    for flow in flows.flows.values():
+        flow_counts[flow["kind"]] = flow_counts.get(flow["kind"], 0) + 1
+    flow_cases = [
+        {
+            "description": description,
+            "account_kind": account_kind,
+            "amount": amount,
+            "kind": flow_from_row(
+                {"description": description, "account_kind": account_kind, "amount": amount, "direction": ""}
+            )[0],
+        }
+        for description, account_kind, amount in (
+            ("CAPITAL ONE CARD PAYMENT", "bank", "612.40"),
+            ("DISCOVER PAYMENT", "bank", "318.75"),
+            ("AMEX EPAYMENT", "bank", "742.10"),
+            ("AUTOPAY", "bank", "400.00"),
+            ("TRANSFER TO SAVINGS", "bank", "400.00"),
+            ("TRANSFER FROM CHECKING", "bank", "-400.00"),
+            ("ACME CORP DIRECT DEP", "bank", "-2875.44"),
+            ("INTEREST PAYMENT", "bank", "-1.85"),
+            ("RENT PAYMENT PARK AVENUE APTS", "bank", "1850.00"),
+            ("CITY WATER UTILITY", "bank", "46.80"),
+            ("VENMO PAYMENT TO MARCUS L", "bank", "65.00"),
+            ("CHECK #1042", "bank", "250.00"),
+            ("AMAZON RETURN", "", "-42.00"),
+            ("PAYMENT RECEIVED", "", "-500.00"),
+            ("WHOLEFDS MKT 102", "", "58.40"),
+        )
+    ]
+
     return {
         "today": TODAY.isoformat(),
+        "flow": {
+            "counts": flow_counts,
+            "pairs": len(flows.pairs),
+            "card_pairs": len([pair for pair in flows.pairs if "bank" in pair]),
+            "matched": flows.counts["matched"],
+            "unmatched": flows.counts["unmatched"],
+            "cases": flow_cases,
+            "issuer_hints": {
+                description: issuer_hints(description)
+                for description in (
+                    "CAPITAL ONE CARD PAYMENT",
+                    "AMEX EPAYMENT",
+                    "DISCOVER PAYMENT",
+                    "VENMO PAYMENT TO MARCUS L",
+                )
+            },
+            "card_payment_readings": {
+                description: looks_like_card_payment(description)
+                for description in (
+                    "CAPITAL ONE CARD PAYMENT",
+                    "AMEX EPAYMENT",
+                    "DISCOVER PAYMENT",
+                    "RENT PAYMENT PARK AVENUE APTS",
+                    "VENMO PAYMENT TO MARCUS L",
+                    "INTEREST PAYMENT",
+                    "ONLINE BANKING TRANSFER TO CHECKING",
+                    "WATER BILL PAYMENT",
+                )
+            },
+        },
         "parse_date": dates,
         "parse_money": money,
         "format_amount": amounts,

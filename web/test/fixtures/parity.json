@@ -1,5 +1,135 @@
 {
   "today": "2026-12-24",
+  "flow": {
+    "counts": {
+      "income": 36,
+      "spending": 877,
+      "transfer": 84
+    },
+    "pairs": 36,
+    "card_pairs": 36,
+    "matched": 72,
+    "unmatched": 0,
+    "cases": [
+      {
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "account_kind": "bank",
+        "amount": "612.40",
+        "kind": "transfer"
+      },
+      {
+        "description": "DISCOVER PAYMENT",
+        "account_kind": "bank",
+        "amount": "318.75",
+        "kind": "transfer"
+      },
+      {
+        "description": "AMEX EPAYMENT",
+        "account_kind": "bank",
+        "amount": "742.10",
+        "kind": "transfer"
+      },
+      {
+        "description": "AUTOPAY",
+        "account_kind": "bank",
+        "amount": "400.00",
+        "kind": "transfer"
+      },
+      {
+        "description": "TRANSFER TO SAVINGS",
+        "account_kind": "bank",
+        "amount": "400.00",
+        "kind": "transfer"
+      },
+      {
+        "description": "TRANSFER FROM CHECKING",
+        "account_kind": "bank",
+        "amount": "-400.00",
+        "kind": "transfer"
+      },
+      {
+        "description": "ACME CORP DIRECT DEP",
+        "account_kind": "bank",
+        "amount": "-2875.44",
+        "kind": "income"
+      },
+      {
+        "description": "INTEREST PAYMENT",
+        "account_kind": "bank",
+        "amount": "-1.85",
+        "kind": "income"
+      },
+      {
+        "description": "RENT PAYMENT PARK AVENUE APTS",
+        "account_kind": "bank",
+        "amount": "1850.00",
+        "kind": "spending"
+      },
+      {
+        "description": "CITY WATER UTILITY",
+        "account_kind": "bank",
+        "amount": "46.80",
+        "kind": "spending"
+      },
+      {
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "account_kind": "bank",
+        "amount": "65.00",
+        "kind": "spending"
+      },
+      {
+        "description": "CHECK #1042",
+        "account_kind": "bank",
+        "amount": "250.00",
+        "kind": "spending"
+      },
+      {
+        "description": "AMAZON RETURN",
+        "account_kind": "",
+        "amount": "-42.00",
+        "kind": "refund"
+      },
+      {
+        "description": "PAYMENT RECEIVED",
+        "account_kind": "",
+        "amount": "-500.00",
+        "kind": "transfer"
+      },
+      {
+        "description": "WHOLEFDS MKT 102",
+        "account_kind": "",
+        "amount": "58.40",
+        "kind": "spending"
+      }
+    ],
+    "issuer_hints": {
+      "CAPITAL ONE CARD PAYMENT": [
+        "capital one",
+        "quicksilver",
+        "journey",
+        "venture",
+        "savor"
+      ],
+      "AMEX EPAYMENT": [
+        "amex",
+        "american express"
+      ],
+      "DISCOVER PAYMENT": [
+        "discover"
+      ],
+      "VENMO PAYMENT TO MARCUS L": []
+    },
+    "card_payment_readings": {
+      "CAPITAL ONE CARD PAYMENT": true,
+      "AMEX EPAYMENT": true,
+      "DISCOVER PAYMENT": true,
+      "RENT PAYMENT PARK AVENUE APTS": false,
+      "VENMO PAYMENT TO MARCUS L": false,
+      "INTEREST PAYMENT": false,
+      "ONLINE BANKING TRANSFER TO CHECKING": false,
+      "WATER BILL PAYMENT": false
+    }
+  },
   "parse_date": [
     {
       "input": "2024-04-01",
@@ -832,19 +962,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-01-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "616.55",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "3730.99"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-01-08",
@@ -885,7 +1002,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "3681.79"
+        "balance": "4298.34"
       },
       {
         "card": "Discover",
@@ -958,7 +1075,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "3586.79"
+        "balance": "4203.34"
       },
       {
         "card": "Discover",
@@ -989,19 +1106,6 @@
         "amount": "79.95",
         "category": "Merchandise-Sporting Goods",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-01-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "321.80",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "3264.99"
       },
       {
         "card": "Discover",
@@ -1104,7 +1208,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "6140.43"
+        "balance": "7078.78"
       },
       {
         "card": "Discover",
@@ -1147,7 +1251,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6085.03"
+        "balance": "7023.38"
       },
       {
         "card": "Discover",
@@ -1270,19 +1374,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-01-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "747.30",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "5337.73"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-01-20",
@@ -1353,7 +1444,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5319.43"
+        "balance": "7005.08"
       },
       {
         "card": "Discover",
@@ -1410,13 +1501,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-01-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "6585.08"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-01-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4919.43"
+        "balance": "6185.08"
       },
       {
         "card": "Journey",
@@ -1427,6 +1531,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-01-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "5875.08"
       },
       {
         "card": "Discover",
@@ -1453,13 +1570,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-01-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "5375.08"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-01-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "70.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4849.43"
+        "balance": "5305.08"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -1472,7 +1602,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "4851.28"
+        "balance": "5306.93"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -1485,7 +1615,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7726.72"
+        "balance": "8182.37"
       },
       {
         "card": "Journey",
@@ -1508,7 +1638,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5876.72"
+        "balance": "6332.37"
       },
       {
         "card": "Discover",
@@ -1611,7 +1741,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5780.12"
+        "balance": "6235.77"
       },
       {
         "card": "Discover",
@@ -1704,19 +1834,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-02-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "620.70",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "5159.42"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-02-08",
@@ -1757,7 +1874,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5107.82"
+        "balance": "6184.17"
       },
       {
         "card": "Discover",
@@ -1830,7 +1947,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5012.82"
+        "balance": "6089.17"
       },
       {
         "card": "Discover",
@@ -1861,19 +1978,6 @@
         "amount": "46.20",
         "category": "Restaurant-Bar & Caf\u00e9",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-02-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "324.85",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "4687.97"
       },
       {
         "card": "Discover",
@@ -1976,7 +2080,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7563.41"
+        "balance": "8964.61"
       },
       {
         "card": "Discover",
@@ -2019,7 +2123,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7504.71"
+        "balance": "8905.91"
       },
       {
         "card": "Discover",
@@ -2142,19 +2246,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-02-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "752.50",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "6752.21"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-02-20",
@@ -2225,7 +2316,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6732.46"
+        "balance": "8886.16"
       },
       {
         "card": "Discover",
@@ -2282,13 +2373,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-02-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "8466.16"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-02-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6332.46"
+        "balance": "8066.16"
       },
       {
         "card": "Journey",
@@ -2299,6 +2403,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-02-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "7756.16"
       },
       {
         "card": "Discover",
@@ -2325,13 +2442,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-02-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "7256.16"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-02-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "75.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6257.46"
+        "balance": "7181.16"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2344,7 +2474,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "6259.31"
+        "balance": "7183.01"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2357,7 +2487,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "9134.75"
+        "balance": "10058.45"
       },
       {
         "card": "Journey",
@@ -2380,7 +2510,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7284.75"
+        "balance": "8208.45"
       },
       {
         "card": "Discover",
@@ -2483,7 +2613,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7182.00"
+        "balance": "8105.70"
       },
       {
         "card": "Discover",
@@ -2576,19 +2706,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-03-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "624.85",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "6557.15"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-03-08",
@@ -2629,7 +2746,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6510.35"
+        "balance": "8058.90"
       },
       {
         "card": "Discover",
@@ -2702,7 +2819,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6415.35"
+        "balance": "7963.90"
       },
       {
         "card": "Discover",
@@ -2733,19 +2850,6 @@
         "amount": "64.10",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-03-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "327.90",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "6087.45"
       },
       {
         "card": "Discover",
@@ -2848,7 +2952,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "8962.89"
+        "balance": "10839.34"
       },
       {
         "card": "Discover",
@@ -2891,7 +2995,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8900.89"
+        "balance": "10777.34"
       },
       {
         "card": "Discover",
@@ -3014,19 +3118,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-03-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "757.70",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "8143.19"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-03-20",
@@ -3097,7 +3188,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8126.34"
+        "balance": "10760.49"
       },
       {
         "card": "Discover",
@@ -3154,13 +3245,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-03-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "10340.49"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-03-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7726.34"
+        "balance": "9940.49"
       },
       {
         "card": "Journey",
@@ -3171,6 +3275,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-03-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "9630.49"
       },
       {
         "card": "Discover",
@@ -3197,13 +3314,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-03-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "9130.49"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-03-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "80.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7646.34"
+        "balance": "9050.49"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3216,7 +3346,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7648.19"
+        "balance": "9052.34"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3229,7 +3359,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10523.63"
+        "balance": "11927.78"
       },
       {
         "card": "Journey",
@@ -3252,7 +3382,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8673.63"
+        "balance": "10077.78"
       },
       {
         "card": "Discover",
@@ -3355,7 +3485,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8589.33"
+        "balance": "9993.48"
       },
       {
         "card": "Discover",
@@ -3448,19 +3578,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-04-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "629.00",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "7960.33"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-04-08",
@@ -3501,7 +3618,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7911.13"
+        "balance": "9944.28"
       },
       {
         "card": "Discover",
@@ -3574,7 +3691,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7816.13"
+        "balance": "9849.28"
       },
       {
         "card": "Discover",
@@ -3605,19 +3722,6 @@
         "amount": "58.40",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-04-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "330.95",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "7485.18"
       },
       {
         "card": "Discover",
@@ -3720,7 +3824,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10360.62"
+        "balance": "12724.72"
       },
       {
         "card": "Discover",
@@ -3763,7 +3867,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10295.32"
+        "balance": "12659.42"
       },
       {
         "card": "Discover",
@@ -3886,19 +3990,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-04-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "762.90",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "9532.42"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-04-20",
@@ -3969,7 +4060,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9514.12"
+        "balance": "12641.12"
       },
       {
         "card": "Discover",
@@ -4026,13 +4117,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-04-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "12221.12"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-04-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9114.12"
+        "balance": "11821.12"
       },
       {
         "card": "Journey",
@@ -4043,6 +4147,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-04-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "11511.12"
       },
       {
         "card": "Discover",
@@ -4069,13 +4186,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-04-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "11011.12"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-04-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "65.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9049.12"
+        "balance": "10946.12"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4088,7 +4218,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "9050.97"
+        "balance": "10947.97"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4101,7 +4231,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "11926.41"
+        "balance": "13823.41"
       },
       {
         "card": "Journey",
@@ -4124,7 +4254,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10076.41"
+        "balance": "11973.41"
       },
       {
         "card": "Discover",
@@ -4227,7 +4357,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9985.96"
+        "balance": "11882.96"
       },
       {
         "card": "Discover",
@@ -4320,19 +4450,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-05-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "633.15",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "9352.81"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-05-08",
@@ -4373,7 +4490,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9301.21"
+        "balance": "11831.36"
       },
       {
         "card": "Discover",
@@ -4446,7 +4563,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9206.21"
+        "balance": "11736.36"
       },
       {
         "card": "Discover",
@@ -4477,19 +4594,6 @@
         "amount": "20.00",
         "category": "Business Services",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-05-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "334.00",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "8872.21"
       },
       {
         "card": "Discover",
@@ -4592,7 +4696,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "11747.65"
+        "balance": "14611.80"
       },
       {
         "card": "Discover",
@@ -4635,7 +4739,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11695.55"
+        "balance": "14559.70"
       },
       {
         "card": "Discover",
@@ -4758,19 +4862,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-05-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "768.10",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "10927.45"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-05-20",
@@ -4841,7 +4932,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10907.70"
+        "balance": "14539.95"
       },
       {
         "card": "Discover",
@@ -4898,13 +4989,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-05-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "14119.95"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-05-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10507.70"
+        "balance": "13719.95"
       },
       {
         "card": "Journey",
@@ -4915,6 +5019,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-05-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "13409.95"
       },
       {
         "card": "Discover",
@@ -4941,13 +5058,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-05-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "12909.95"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-05-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "70.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10437.70"
+        "balance": "12839.95"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4960,7 +5090,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10439.55"
+        "balance": "12841.80"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4973,7 +5103,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "13314.99"
+        "balance": "15717.24"
       },
       {
         "card": "Journey",
@@ -4996,7 +5126,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11464.99"
+        "balance": "13867.24"
       },
       {
         "card": "Discover",
@@ -5099,7 +5229,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11368.39"
+        "balance": "13770.64"
       },
       {
         "card": "Discover",
@@ -5192,19 +5322,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-06-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "637.30",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "10731.09"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-06-08",
@@ -5245,7 +5362,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10684.29"
+        "balance": "13723.84"
       },
       {
         "card": "Discover",
@@ -5318,7 +5435,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10589.29"
+        "balance": "13628.84"
       },
       {
         "card": "Discover",
@@ -5349,19 +5466,6 @@
         "amount": "79.95",
         "category": "Merchandise-Sporting Goods",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-06-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "337.05",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "10252.24"
       },
       {
         "card": "Discover",
@@ -5464,7 +5568,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "13127.68"
+        "balance": "16504.28"
       },
       {
         "card": "Discover",
@@ -5507,7 +5611,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13072.28"
+        "balance": "16448.88"
       },
       {
         "card": "Discover",
@@ -5630,19 +5734,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-06-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "773.30",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "12298.98"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-06-20",
@@ -5713,7 +5804,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12282.13"
+        "balance": "16432.03"
       },
       {
         "card": "Discover",
@@ -5770,13 +5861,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-06-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "16012.03"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-06-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11882.13"
+        "balance": "15612.03"
       },
       {
         "card": "Journey",
@@ -5787,6 +5891,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-06-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "15302.03"
       },
       {
         "card": "Discover",
@@ -5813,13 +5930,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-06-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "14802.03"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-06-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "75.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11807.13"
+        "balance": "14727.03"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5832,7 +5962,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "11808.98"
+        "balance": "14728.88"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5845,7 +5975,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14684.42"
+        "balance": "17604.32"
       },
       {
         "card": "Journey",
@@ -5868,7 +5998,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12834.42"
+        "balance": "15754.32"
       },
       {
         "card": "Discover",
@@ -5971,7 +6101,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12731.67"
+        "balance": "15651.57"
       },
       {
         "card": "Discover",
@@ -6064,19 +6194,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-07-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "641.45",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "12090.22"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-07-08",
@@ -6117,7 +6234,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12041.02"
+        "balance": "15602.37"
       },
       {
         "card": "Discover",
@@ -6190,7 +6307,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11946.02"
+        "balance": "15507.37"
       },
       {
         "card": "Discover",
@@ -6221,19 +6338,6 @@
         "amount": "46.20",
         "category": "Restaurant-Bar & Caf\u00e9",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-07-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "340.10",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "11605.92"
       },
       {
         "card": "Discover",
@@ -6336,7 +6440,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14481.36"
+        "balance": "18382.81"
       },
       {
         "card": "Discover",
@@ -6379,7 +6483,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14422.66"
+        "balance": "18324.11"
       },
       {
         "card": "Discover",
@@ -6502,19 +6606,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-07-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "778.50",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "13644.16"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-07-20",
@@ -6585,7 +6676,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13625.86"
+        "balance": "18305.81"
       },
       {
         "card": "Discover",
@@ -6642,13 +6733,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-07-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "17885.81"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-07-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13225.86"
+        "balance": "17485.81"
       },
       {
         "card": "Journey",
@@ -6659,6 +6763,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-07-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "17175.81"
       },
       {
         "card": "Discover",
@@ -6685,13 +6802,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-07-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "16675.81"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-07-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "80.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13145.86"
+        "balance": "16595.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6704,7 +6834,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "13147.71"
+        "balance": "16597.66"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6717,7 +6847,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "16023.15"
+        "balance": "19473.10"
       },
       {
         "card": "Journey",
@@ -6740,7 +6870,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14173.15"
+        "balance": "17623.10"
       },
       {
         "card": "Discover",
@@ -6843,7 +6973,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14088.85"
+        "balance": "17538.80"
       },
       {
         "card": "Discover",
@@ -6936,19 +7066,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-08-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "645.60",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "13443.25"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-08-08",
@@ -6989,7 +7106,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13391.65"
+        "balance": "17487.20"
       },
       {
         "card": "Discover",
@@ -7062,7 +7179,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13296.65"
+        "balance": "17392.20"
       },
       {
         "card": "Discover",
@@ -7093,19 +7210,6 @@
         "amount": "64.10",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-08-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "343.15",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "12953.50"
       },
       {
         "card": "Discover",
@@ -7208,7 +7312,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "15828.94"
+        "balance": "20267.64"
       },
       {
         "card": "Discover",
@@ -7251,7 +7355,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15766.94"
+        "balance": "20205.64"
       },
       {
         "card": "Discover",
@@ -7374,19 +7478,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-08-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "783.70",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "14983.24"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-08-20",
@@ -7457,7 +7548,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14963.49"
+        "balance": "20185.89"
       },
       {
         "card": "Discover",
@@ -7514,13 +7605,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-08-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "19765.89"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-08-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14563.49"
+        "balance": "19365.89"
       },
       {
         "card": "Journey",
@@ -7531,6 +7635,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-08-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "19055.89"
       },
       {
         "card": "Discover",
@@ -7557,13 +7674,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-08-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "18555.89"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-08-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "65.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14498.49"
+        "balance": "18490.89"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7576,7 +7706,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14500.34"
+        "balance": "18492.74"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7589,7 +7719,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "17375.78"
+        "balance": "21368.18"
       },
       {
         "card": "Journey",
@@ -7612,7 +7742,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15525.78"
+        "balance": "19518.18"
       },
       {
         "card": "Discover",
@@ -7715,7 +7845,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15435.33"
+        "balance": "19427.73"
       },
       {
         "card": "Discover",
@@ -7808,19 +7938,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-09-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "649.75",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "14785.58"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-09-08",
@@ -7861,7 +7978,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14738.78"
+        "balance": "19380.93"
       },
       {
         "card": "Discover",
@@ -7934,7 +8051,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14643.78"
+        "balance": "19285.93"
       },
       {
         "card": "Discover",
@@ -7965,19 +8082,6 @@
         "amount": "58.40",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-09-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "346.20",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "14297.58"
       },
       {
         "card": "Discover",
@@ -8080,7 +8184,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "17173.02"
+        "balance": "22161.37"
       },
       {
         "card": "Discover",
@@ -8123,7 +8227,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17107.72"
+        "balance": "22096.07"
       },
       {
         "card": "Discover",
@@ -8246,19 +8350,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-09-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "788.90",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "16318.82"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-09-20",
@@ -8329,7 +8420,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16301.97"
+        "balance": "22079.22"
       },
       {
         "card": "Discover",
@@ -8386,13 +8477,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-09-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "21659.22"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-09-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15901.97"
+        "balance": "21259.22"
       },
       {
         "card": "Journey",
@@ -8403,6 +8507,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-09-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "20949.22"
       },
       {
         "card": "Discover",
@@ -8429,13 +8546,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-09-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "20449.22"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-09-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "70.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15831.97"
+        "balance": "20379.22"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8448,7 +8578,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "15833.82"
+        "balance": "20381.07"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8461,7 +8591,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "18709.26"
+        "balance": "23256.51"
       },
       {
         "card": "Journey",
@@ -8484,7 +8614,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16859.26"
+        "balance": "21406.51"
       },
       {
         "card": "Discover",
@@ -8587,7 +8717,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16762.66"
+        "balance": "21309.91"
       },
       {
         "card": "Discover",
@@ -8680,19 +8810,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-10-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "653.90",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "16108.76"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-10-08",
@@ -8733,7 +8850,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16059.56"
+        "balance": "21260.71"
       },
       {
         "card": "Discover",
@@ -8806,7 +8923,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15964.56"
+        "balance": "21165.71"
       },
       {
         "card": "Discover",
@@ -8837,19 +8954,6 @@
         "amount": "20.00",
         "category": "Business Services",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-10-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "349.25",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "15615.31"
       },
       {
         "card": "Discover",
@@ -8952,7 +9056,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "18490.75"
+        "balance": "24041.15"
       },
       {
         "card": "Discover",
@@ -8995,7 +9099,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18438.65"
+        "balance": "23989.05"
       },
       {
         "card": "Discover",
@@ -9118,19 +9222,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-10-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "794.10",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "17644.55"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-10-20",
@@ -9201,7 +9292,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17626.25"
+        "balance": "23970.75"
       },
       {
         "card": "Discover",
@@ -9258,13 +9349,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-10-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "23550.75"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-10-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17226.25"
+        "balance": "23150.75"
       },
       {
         "card": "Journey",
@@ -9275,6 +9379,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-10-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "22840.75"
       },
       {
         "card": "Discover",
@@ -9301,13 +9418,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-10-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "22340.75"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-10-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "75.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17151.25"
+        "balance": "22265.75"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9320,7 +9450,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "17153.10"
+        "balance": "22267.60"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9333,7 +9463,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "20028.54"
+        "balance": "25143.04"
       },
       {
         "card": "Journey",
@@ -9356,7 +9486,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18178.54"
+        "balance": "23293.04"
       },
       {
         "card": "Discover",
@@ -9459,7 +9589,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18075.79"
+        "balance": "23190.29"
       },
       {
         "card": "Discover",
@@ -9552,19 +9682,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-11-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "658.05",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "17417.74"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-11-08",
@@ -9605,7 +9722,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17366.14"
+        "balance": "23138.69"
       },
       {
         "card": "Discover",
@@ -9678,7 +9795,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17271.14"
+        "balance": "23043.69"
       },
       {
         "card": "Discover",
@@ -9709,19 +9826,6 @@
         "amount": "79.95",
         "category": "Merchandise-Sporting Goods",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-11-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "352.30",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "16918.84"
       },
       {
         "card": "Discover",
@@ -9824,7 +9928,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "19794.28"
+        "balance": "25919.13"
       },
       {
         "card": "Discover",
@@ -9867,7 +9971,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19738.88"
+        "balance": "25863.73"
       },
       {
         "card": "Discover",
@@ -9990,19 +10094,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-11-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "799.30",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "18939.58"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-11-20",
@@ -10073,7 +10164,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18919.83"
+        "balance": "25843.98"
       },
       {
         "card": "Discover",
@@ -10130,13 +10221,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-11-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "25423.98"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-11-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18519.83"
+        "balance": "25023.98"
       },
       {
         "card": "Journey",
@@ -10147,6 +10251,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-11-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "24713.98"
       },
       {
         "card": "Discover",
@@ -10173,13 +10290,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-11-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "24213.98"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-11-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "80.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18439.83"
+        "balance": "24133.98"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10192,7 +10322,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "18441.68"
+        "balance": "24135.83"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10205,7 +10335,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "21317.12"
+        "balance": "27011.27"
       },
       {
         "card": "Journey",
@@ -10228,7 +10358,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19467.12"
+        "balance": "25161.27"
       },
       {
         "card": "Discover",
@@ -10331,7 +10461,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19382.82"
+        "balance": "25076.97"
       },
       {
         "card": "Discover",
@@ -10424,19 +10554,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-12-08",
-        "posted_date": "",
-        "description": "CAPITAL ONE CARD PAYMENT",
-        "amount": "662.20",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "18720.62"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-12-08",
@@ -10477,7 +10594,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18673.82"
+        "balance": "25030.17"
       },
       {
         "card": "Discover",
@@ -10550,7 +10667,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18578.82"
+        "balance": "24935.17"
       },
       {
         "card": "Discover",
@@ -10581,19 +10698,6 @@
         "amount": "46.20",
         "category": "Restaurant-Bar & Caf\u00e9",
         "source_file": "2026 Amex.csv"
-      },
-      {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-12-12",
-        "posted_date": "",
-        "description": "DISCOVER PAYMENT",
-        "amount": "355.35",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "18223.47"
       },
       {
         "card": "Discover",
@@ -10696,7 +10800,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "21098.91"
+        "balance": "27810.61"
       },
       {
         "card": "Discover",
@@ -10739,7 +10843,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "21040.21"
+        "balance": "27751.91"
       },
       {
         "card": "Discover",
@@ -10862,19 +10966,6 @@
         "source_file": "2026 Amex.csv"
       },
       {
-        "card": "Checking \u2022\u20223756",
-        "card_last4": "3756",
-        "transaction_date": "2026-12-20",
-        "posted_date": "",
-        "description": "AMEX EPAYMENT",
-        "amount": "804.50",
-        "category": "",
-        "source_file": "2026 Checking.csv",
-        "account_kind": "bank",
-        "direction": "out",
-        "balance": "20235.71"
-      },
-      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-12-20",
@@ -10945,7 +11036,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "20218.86"
+        "balance": "27735.06"
       },
       {
         "card": "Discover",
@@ -11002,13 +11093,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-12-25",
         "posted_date": "",
+        "description": "CAPITAL ONE CARD PAYMENT",
+        "amount": "420.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "27315.06"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-12-25",
+        "posted_date": "",
         "description": "TRANSFER TO SAVINGS",
         "amount": "400.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19818.86"
+        "balance": "26915.06"
       },
       {
         "card": "Journey",
@@ -11019,6 +11123,19 @@
         "amount": "-420.00",
         "category": "Payments and Credits",
         "source_file": "2026 Journey.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-12-26",
+        "posted_date": "",
+        "description": "DISCOVER PAYMENT",
+        "amount": "310.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "26605.06"
       },
       {
         "card": "Discover",
@@ -11045,13 +11162,26 @@
         "card_last4": "3756",
         "transaction_date": "2026-12-27",
         "posted_date": "",
+        "description": "AMEX EPAYMENT",
+        "amount": "500.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "26105.06"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-12-27",
+        "posted_date": "",
         "description": "VENMO PAYMENT TO MARCUS L",
         "amount": "65.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19753.86"
+        "balance": "26040.06"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11064,7 +11194,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "19755.71"
+        "balance": "26041.91"
       }
     ]
   },
@@ -11084,33 +11214,35 @@
     "final": 264
   },
   "categories": {
-    "rule_hits": 793,
-    "loaded_count": 829,
-    "trimmed_count": 829,
+    "rule_hits": 877,
+    "loaded_count": 877,
+    "trimmed_count": 877,
     "categories": [
+      "Rent",
       "Groceries",
-      "Outdoor",
       "Restaurant",
+      "Outdoor",
       "Gas",
       "Subscriptions",
       "Home improvement",
       "Travel",
+      "Utilities",
       "Entertainment",
       "Amazon",
-      "Payments",
-      "Other"
+      "Venmo & Zelle"
     ],
     "totals": {
-      "Gas": 3503.3900000000012,
-      "Groceries": 14933.90999999999,
-      "Restaurant": 4027.4000000000005,
+      "Gas": 4204.490000000002,
+      "Groceries": 16056.209999999994,
+      "Restaurant": 4247.000000000001,
+      "Rent": 22200.0,
       "Entertainment": 1025.4,
       "Home improvement": 2089.03,
       "Subscriptions": 2348.129999999999,
       "Amazon": 1015.6600000000002,
       "Outdoor": 4208.849999999999,
-      "Other": -8760.0,
-      "Payments": -6000.0,
+      "Utilities": 1730.3999999999999,
+      "Venmo & Zelle": 870.0,
       "Travel": 1747.2
     },
     "months": [
@@ -11129,189 +11261,206 @@
     ],
     "monthly": {
       "2026-01": {
-        "Restaurant": 368.25,
-        "Gas": 288.59,
+        "Restaurant": 386.55,
+        "Gas": 343.98999999999995,
+        "Rent": 1850.0,
         "Entertainment": 96.8,
         "Home improvement": 195.02000000000004,
         "Subscriptions": 201.42000000000002,
-        "Groceries": 1195.1399999999999,
+        "Groceries": 1285.59,
         "Amazon": 87.52000000000001,
         "Outdoor": 324.0,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Utilities": 144.2,
+        "Venmo & Zelle": 70.0
       },
       "2026-02": {
         "Home improvement": 197.32,
+        "Rent": 1850.0,
         "Subscriptions": 199.21999999999997,
-        "Groceries": 1366.41,
-        "Gas": 243.96,
+        "Groceries": 1463.0100000000004,
+        "Gas": 302.66,
         "Amazon": 89.82000000000001,
-        "Restaurant": 299.35,
+        "Restaurant": 319.1,
         "Outdoor": 322.95,
         "Entertainment": 77.1,
+        "Utilities": 146.6,
         "Travel": 250.5,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Venmo & Zelle": 75.0
       },
       "2026-03": {
         "Subscriptions": 207.78,
-        "Groceries": 1351.91,
-        "Gas": 331.99,
+        "Rent": 1850.0,
+        "Groceries": 1454.6600000000003,
+        "Gas": 393.99,
         "Amazon": 92.12,
-        "Restaurant": 298.3,
+        "Restaurant": 315.15000000000003,
         "Outdoor": 325.05,
         "Entertainment": 77.1,
         "Home improvement": 130.78,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Utilities": 141.8,
+        "Venmo & Zelle": 80.0
       },
       "2026-04": {
-        "Groceries": 1163.76,
-        "Gas": 327.69,
+        "Groceries": 1248.06,
+        "Rent": 1850.0,
+        "Gas": 392.98999999999995,
         "Amazon": 88.67,
         "Subscriptions": 189.89000000000001,
-        "Restaurant": 337.55000000000007,
+        "Restaurant": 355.8500000000001,
         "Outdoor": 403.95,
         "Entertainment": 77.1,
         "Travel": 249.45,
         "Home improvement": 128.48000000000002,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Utilities": 144.2,
+        "Venmo & Zelle": 65.0
       },
       "2026-05": {
         "Amazon": 90.97,
-        "Restaurant": 374.95,
+        "Rent": 1850.0,
+        "Restaurant": 394.7,
         "Outdoor": 405.0,
         "Entertainment": 97.64999999999999,
-        "Groceries": 1112.41,
+        "Groceries": 1202.8600000000001,
         "Subscriptions": 166.54,
-        "Gas": 289.73999999999995,
+        "Gas": 341.84,
         "Home improvement": 197.32,
+        "Utilities": 146.6,
         "Travel": 248.4,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Venmo & Zelle": 70.0
       },
       "2026-06": {
-        "Restaurant": 367.1,
+        "Restaurant": 383.95000000000005,
+        "Rent": 1850.0,
         "Entertainment": 96.8,
-        "Groceries": 1228.11,
+        "Groceries": 1324.71,
         "Subscriptions": 200.27,
-        "Gas": 292.04,
+        "Gas": 347.44,
         "Home improvement": 193.87,
         "Outdoor": 324.0,
         "Amazon": 59.879999999999995,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Utilities": 141.8,
+        "Venmo & Zelle": 75.0
       },
       "2026-07": {
-        "Groceries": 1365.26,
+        "Groceries": 1468.01,
+        "Rent": 1850.0,
         "Subscriptions": 198.07,
-        "Gas": 288.59000000000003,
-        "Restaurant": 312.25,
+        "Gas": 347.29,
+        "Restaurant": 330.55,
         "Home improvement": 196.17,
         "Outdoor": 322.95,
         "Entertainment": 77.1,
         "Amazon": 57.58,
+        "Utilities": 144.2,
         "Travel": 250.5,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Venmo & Zelle": 80.0
       },
       "2026-08": {
-        "Gas": 331.99,
-        "Groceries": 1264.3400000000001,
-        "Restaurant": 305.45,
+        "Gas": 393.99,
+        "Rent": 1850.0,
+        "Groceries": 1348.6400000000006,
+        "Restaurant": 325.2,
         "Home improvement": 198.47,
         "Subscriptions": 206.63000000000002,
         "Outdoor": 325.05,
         "Entertainment": 77.1,
         "Amazon": 90.97,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Utilities": 146.6,
+        "Venmo & Zelle": 65.0
       },
       "2026-09": {
-        "Restaurant": 336.40000000000003,
-        "Gas": 286.51,
+        "Restaurant": 353.25000000000006,
+        "Rent": 1850.0,
+        "Gas": 351.80999999999995,
         "Home improvement": 195.02000000000004,
         "Subscriptions": 209.98,
         "Outdoor": 403.95,
         "Entertainment": 77.1,
-        "Groceries": 1071.59,
+        "Groceries": 1162.04,
         "Amazon": 87.52000000000001,
         "Travel": 249.45,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Utilities": 141.8,
+        "Venmo & Zelle": 70.0
       },
       "2026-10": {
         "Home improvement": 197.32,
-        "Restaurant": 359.05,
+        "Rent": 1850.0,
+        "Restaurant": 377.35,
         "Subscriptions": 185.48,
         "Outdoor": 405.0,
         "Entertainment": 97.64999999999999,
-        "Groceries": 1168.16,
+        "Groceries": 1264.7600000000002,
         "Amazon": 89.82000000000001,
-        "Gas": 243.96,
+        "Gas": 296.05999999999995,
+        "Utilities": 144.2,
         "Travel": 248.4,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Venmo & Zelle": 75.0
       },
       "2026-11": {
         "Subscriptions": 200.27,
+        "Rent": 1850.0,
         "Entertainment": 96.8,
-        "Groceries": 1282.7099999999998,
-        "Restaurant": 346.59999999999997,
+        "Groceries": 1385.4599999999998,
+        "Restaurant": 366.34999999999997,
         "Amazon": 92.12,
-        "Gas": 290.89,
+        "Gas": 346.29,
         "Outdoor": 324.0,
         "Home improvement": 130.78,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Utilities": 146.6,
+        "Venmo & Zelle": 80.0
       },
       "2026-12": {
-        "Groceries": 1364.1100000000001,
+        "Groceries": 1448.4100000000003,
+        "Rent": 1850.0,
         "Subscriptions": 182.57999999999998,
         "Amazon": 88.67,
-        "Restaurant": 322.15000000000003,
-        "Gas": 287.44,
+        "Restaurant": 339.00000000000006,
+        "Gas": 346.14,
         "Outdoor": 322.95,
         "Entertainment": 77.1,
         "Home improvement": 128.48000000000002,
+        "Utilities": 141.8,
         "Travel": 250.5,
-        "Other": -730.0,
-        "Payments": -500.0
+        "Venmo & Zelle": 65.0
       }
     },
     "named": [
       "Groceries",
       "Restaurant",
       "Gas",
+      "Rent",
       "Outdoor",
       "Subscriptions",
       "Home improvement",
-      "Travel",
-      "Entertainment"
+      "Travel"
     ],
     "remainder": [
+      "Utilities",
+      "Entertainment",
       "Amazon",
-      "Other",
-      "Payments"
+      "Venmo & Zelle"
     ],
     "other_detail": [
+      {
+        "category": "Utilities",
+        "total": 1730.4
+      },
+      {
+        "category": "Entertainment",
+        "total": 1025.4
+      },
       {
         "category": "Amazon",
         "total": 1015.66
       },
       {
-        "category": "Payments",
-        "total": -6000.0
-      },
-      {
-        "category": "Other",
-        "total": -8760.0
+        "category": "Venmo & Zelle",
+        "total": 870.0
       }
     ]
   },
   "ytd": {
-    "count": 826,
+    "count": 876,
     "first": "2026-01-01",
     "last": "2026-12-24"
   },
@@ -11333,102 +11482,121 @@
     "card_names": [
       "Amex",
       "Discover",
-      "Journey"
+      "Journey",
+      "Checking \u2022\u20223756"
     ],
     "data": {
       "2026-01": {
-        "Journey": 466.1399999999999,
-        "Discover": 358.9,
-        "Amex": 701.6999999999998
+        "Journey": 886.1399999999999,
+        "Checking \u2022\u20223756": 2228.3500000000004,
+        "Discover": 668.9,
+        "Amex": 1201.6999999999998
       },
       "2026-02": {
-        "Journey": 495.4799999999999,
-        "Discover": 414.1,
-        "Amex": 907.0500000000002
+        "Journey": 915.4799999999999,
+        "Checking \u2022\u20223756": 2246.6499999999996,
+        "Discover": 724.1,
+        "Amex": 1407.0500000000002
       },
       "2026-03": {
-        "Journey": 473.56999999999994,
-        "Discover": 441.65999999999997,
-        "Amex": 669.8000000000002
+        "Journey": 893.5699999999999,
+        "Checking \u2022\u20223756": 2253.4,
+        "Discover": 751.66,
+        "Amex": 1169.8000000000002
       },
       "2026-04": {
-        "Journey": 472.83000000000004,
-        "Discover": 380.2599999999999,
-        "Amex": 883.4499999999998
+        "Journey": 892.83,
+        "Checking \u2022\u20223756": 2227.1000000000004,
+        "Discover": 690.2599999999999,
+        "Amex": 1383.4499999999998
       },
       "2026-05": {
-        "Journey": 483.6200000000001,
-        "Discover": 359.71000000000004,
-        "Amex": 909.6500000000001
+        "Journey": 903.6200000000001,
+        "Checking \u2022\u20223756": 2228.9,
+        "Discover": 669.71,
+        "Amex": 1409.65
       },
       "2026-06": {
-        "Journey": 471.4699999999999,
-        "Discover": 358.9,
-        "Amex": 701.6999999999998
+        "Journey": 891.4699999999999,
+        "Checking \u2022\u20223756": 2235.6499999999996,
+        "Discover": 668.9,
+        "Amex": 1201.6999999999998
       },
       "2026-07": {
-        "Journey": 517.32,
-        "Discover": 414.1,
-        "Amex": 907.0500000000002
+        "Journey": 937.32,
+        "Checking \u2022\u20223756": 2253.95,
+        "Discover": 724.1,
+        "Amex": 1407.0500000000002
       },
       "2026-08": {
-        "Journey": 458.5400000000002,
-        "Discover": 441.65999999999997,
-        "Amex": 669.8000000000002
+        "Journey": 878.5400000000002,
+        "Checking \u2022\u20223756": 2227.6499999999996,
+        "Discover": 751.66,
+        "Amex": 1169.8000000000002
       },
       "2026-09": {
-        "Journey": 423.80999999999983,
-        "Discover": 380.2599999999999,
-        "Amex": 883.4499999999998
+        "Journey": 843.8099999999998,
+        "Checking \u2022\u20223756": 2234.4,
+        "Discover": 690.2599999999999,
+        "Amex": 1383.4499999999998
       },
       "2026-10": {
-        "Journey": 495.4799999999999,
-        "Discover": 359.71000000000004,
-        "Amex": 909.6500000000001
+        "Journey": 915.4799999999999,
+        "Checking \u2022\u20223756": 2236.2000000000003,
+        "Discover": 669.71,
+        "Amex": 1409.65
       },
       "2026-11": {
-        "Journey": 473.56999999999994,
-        "Discover": 358.9,
-        "Amex": 701.6999999999998
+        "Journey": 893.5699999999999,
+        "Checking \u2022\u20223756": 2254.5,
+        "Discover": 668.9,
+        "Amex": 1201.6999999999998
       },
       "2026-12": {
-        "Journey": 472.83000000000004,
-        "Discover": 414.1,
-        "Amex": 907.0500000000002
+        "Journey": 892.83,
+        "Checking \u2022\u20223756": 2216.6499999999996,
+        "Discover": 724.1,
+        "Amex": 1407.0500000000002
       }
     },
     "totals": [
-      1526.7399999999998,
-      1816.63,
-      1585.0300000000002,
-      1736.5399999999997,
-      1752.9800000000002,
-      1532.0699999999997,
-      1838.4700000000003,
-      1570.0000000000005,
-      1687.5199999999995,
-      1764.8400000000001,
-      1534.1699999999996,
-      1793.9800000000002
+      4985.09,
+      5293.28,
+      5068.43,
+      5193.64,
+      5211.88,
+      4997.719999999999,
+      5322.42,
+      5027.65,
+      5151.92,
+      5231.04,
+      5018.67,
+      5240.63
     ],
     "moving_average": [
       null,
       null,
-      1642.8,
-      1712.7333333333333,
-      1691.5166666666667,
-      1673.8633333333335,
-      1707.8400000000001,
-      1646.846666666667,
-      1698.6633333333332,
-      1674.1200000000001,
-      1662.1766666666663,
-      1697.6633333333332
+      5115.599999999999,
+      5185.116666666667,
+      5157.983333333334,
+      5134.413333333333,
+      5177.34,
+      5115.929999999999,
+      5167.33,
+      5136.87,
+      5133.876666666667,
+      5163.446666666667
     ]
   },
   "rule_report": {
-    "rule_hits": 793,
+    "rule_hits": 877,
     "transitions": [
+      {
+        "from": "Uncategorized",
+        "to": "Rent",
+        "count": 12,
+        "dollars": 22200.0
+      },
       {
         "from": "Merchandise",
         "to": "Groceries",
@@ -11454,34 +11622,58 @@
         "dollars": 2089.03
       },
       {
+        "from": "Uncategorized",
+        "to": "Utilities",
+        "count": 24,
+        "dollars": 1730.3999999999999
+      },
+      {
+        "from": "Uncategorized",
+        "to": "Groceries",
+        "count": 12,
+        "dollars": 1122.3
+      },
+      {
         "from": "Merchandise",
         "to": "Amazon",
         "count": 34,
         "dollars": 1015.6600000000002
+      },
+      {
+        "from": "Uncategorized",
+        "to": "Venmo & Zelle",
+        "count": 12,
+        "dollars": 870.0
+      },
+      {
+        "from": "Uncategorized",
+        "to": "Gas",
+        "count": 12,
+        "dollars": 701.1
       }
     ],
     "bank_totals": {
       "Restaurant": 4027.4000000000005,
       "Gas": 3503.3900000000012,
+      "Uncategorized": 26843.39999999999,
       "Entertainment": 1025.4,
       "Merchandise": 12094.250000000002,
       "Services": 2348.129999999999,
       "Groceries": 10153.199999999992,
-      "Other": -8760.0,
-      "Payments": -6000.0,
       "Travel": 1747.2
     },
     "refined_totals": {
-      "Restaurant": 4027.4000000000005,
-      "Gas": 3503.3900000000012,
+      "Restaurant": 4247.000000000001,
+      "Gas": 4204.490000000002,
+      "Rent": 22200.0,
       "Entertainment": 1025.4,
       "Home improvement": 2089.03,
       "Subscriptions": 2348.129999999999,
-      "Groceries": 14933.90999999999,
+      "Groceries": 16056.209999999994,
       "Amazon": 1015.6600000000002,
       "Outdoor": 4208.849999999999,
-      "Other": -8760.0,
-      "Payments": -6000.0,
+      "Utilities": 1730.3999999999999,
+      "Venmo & Zelle": 870.0,
       "Travel": 1747.2
     }
   },

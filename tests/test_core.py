@@ -8,6 +8,7 @@ from pathlib import Path
 
 from combine_statements import format_amount, parse_date, parse_money
 from date_ranges import resolve_preset
+from flow import build_flow_model
 from import_mapping import (
     FileMapping,
     account_name_for_file,
@@ -129,18 +130,22 @@ class SampleImportTests(unittest.TestCase):
         )
 
     def test_category_and_card_aggregations(self):
+        # The flow model decides which rows are spending, so the aggregations
+        # are asked with it: a card payment is a transfer and is left out.
+        flows = build_flow_model(self.rows)
         loaded = load_transactions(
             rows=self.rows,
             normalize=True,
             use_merchant_rules=True,
             drop_venmo_paybacks=False,
+            flows=flows,
         )
         categories, totals, months, monthly = aggregate(loaded)
         self.assertTrue(months)
         self.assertIn("Groceries", totals)
         self.assertGreater(sum(totals.values()), 0)
         card_months, card_names, data = load_monthly_by_card(
-            rows=self.rows, drop_venmo_paybacks=False
+            rows=self.rows, drop_venmo_paybacks=False, flows=flows
         )
         self.assertEqual(card_months, sorted(card_months))
         self.assertTrue(card_names)

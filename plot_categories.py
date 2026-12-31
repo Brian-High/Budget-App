@@ -26,7 +26,7 @@ from matplotlib.figure import Figure
 from chart_layout import horizontal_bar_range, matplotlib_category_label, money_label
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
 from merchant_rules import match_merchant_rule, refine_category
-from bank_accounts import is_bank_row
+from flow import INCOME, REFUND, TRANSFER
 
 DEFAULT_INPUT = Path(__file__).resolve().parent / "data" / "combined_transactions.csv"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "data" / "spending_by_category.png"
@@ -61,6 +61,23 @@ CATEGORY_EXACT: dict[str, str] = {
     "Interest": "Fees & interest",
     "Payments and Credits": "Other",
     "Awards and Rebate Credits": "Other",
+    # Bank statements file their own way. These are the labels the common banks
+    # write, mapped onto the display categories the app already has.
+    "Rent/Mortgage": "Rent",
+    "Rent or Mortgage": "Rent",
+    "Mortgage": "Rent",
+    "Housing": "Rent",
+    "Utilities": "Utilities",
+    "Bills/Utilities": "Utilities",
+    "Electric Utilities": "Utilities",
+    "Water/Sewer": "Utilities",
+    "Telephone/Cable": "Utilities",
+    "Telecom": "Utilities",
+    "Venmo/Zelle": "Venmo & Zelle",
+    "P2P": "Venmo & Zelle",
+    "Check": "Checks",
+    "Checks Paid": "Checks",
+    "Paper Check": "Checks",
 }
 
 # Substring / prefix rules for rich Amex-style labels (checked after exact)
@@ -97,10 +114,26 @@ CATEGORY_RULES: list[tuple[str, str]] = [
     ("fees", "Fees & interest"),
     ("education", "Other"),
     ("miscellaneous", "Other"),
+    # A bank's own wording for the things a checking account pays for.
+    ("rent", "Rent"),
+    ("mortgage", "Rent"),
+    ("utilit", "Utilities"),
+    ("electric", "Utilities"),
+    ("water/sewer", "Utilities"),
+    ("venmo", "Venmo & Zelle"),
+    ("zelle", "Venmo & Zelle"),
+    ("cash app", "Venmo & Zelle"),
+    ("paypal", "Venmo & Zelle"),
+    ("check", "Checks"),
+    ("cheque", "Checks"),
 ]
 
 # Preferred legend / stack order (remaining groups sort by total spend)
 GROUP_ORDER = [
+    # Housing and utilities first: they are the bills a checking account pays,
+    # and the two largest fixed costs in most months.
+    "Rent",
+    "Utilities",
     "Groceries",
     "Restaurant",
     "Gas",
@@ -116,6 +149,8 @@ GROUP_ORDER = [
     "Health",
     "Insurance",
     "Education",
+    "Venmo & Zelle",
+    "Checks",
     "Fees & interest",
     "Other",
     "Uncategorized",
@@ -176,6 +211,8 @@ def load_transactions(
     date_range: DateRange | None = None,
     rows: list[dict] | None = None,
     drop_venmo_paybacks: bool = True,
+    flows=None,
+    include_non_spending: bool = False,
 ) -> list[dict[str, str | float]]:
     if rows is None:
         if path is None or not Path(path).is_file():
@@ -195,10 +232,6 @@ def load_transactions(
     loaded: list[dict[str, str | float]] = []
     rule_hits = 0
     for row in source_rows:
-        # A bank account's rows are imported, listed and covered, but until bank
-        # spending arrives they are not part of any total.
-        if is_bank_row(row):
-            continue
         card = (row.get("card") or "").strip()
         if cards and card not in cards:
             continue
@@ -241,6 +274,20 @@ def load_transactions(
                 rule_hits += 1
         else:
             category = bank_to_group(raw_cat)
+
+        # The flow decides whether this row is spending at all. A transfer
+        # between the owner's own accounts, income and a merchant refund are not
+        # new spending, so they are left out of the category totals unless the
+        # caller wants every row (the transaction lists do).
+        flow = flows.flow_for(row) if flows is not None else None
+        if flow is not None and not include_non_spending:
+            if flow["kind"] in (INCOME, REFUND, TRANSFER):
+                continue
+            if flow.get("unmatched_payment"):
+                from flow import UNMATCHED_PAYMENT_CATEGORY
+
+                category = UNMATCHED_PAYMENT_CATEGORY
+
         loaded.append(
             {
                 "card": card,
@@ -250,6 +297,8 @@ def load_transactions(
                 "category": category,
                 "raw_category": raw_cat,
                 "description": description,
+                "flow": flow["kind"] if flow else "",
+                "flow_hint": (flow or {}).get("hint", ""),
             }
         )
 
@@ -621,6 +670,7 @@ def build_rule_report(
     *,
     rows: list[dict] | None = None,
     drop_venmo_paybacks: bool = True,
+    flows=None,
 ) -> dict:
     """Compare bank-only vs merchant-rules categorization.
 
@@ -637,6 +687,7 @@ def build_rule_report(
         date_range=date_range,
         rows=rows,
         drop_venmo_paybacks=drop_venmo_paybacks,
+        flows=flows,
     )
     refined_rows = load_transactions(
         path,
@@ -646,6 +697,7 @@ def build_rule_report(
         date_range=date_range,
         rows=rows,
         drop_venmo_paybacks=drop_venmo_paybacks,
+        flows=flows,
     )
 
     bank_totals: dict[str, float] = defaultdict(float)

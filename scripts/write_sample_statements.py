@@ -126,10 +126,13 @@ def bank_rows() -> str:
         add(f"2026-{mm}-15", "ACME CORP DIRECT DEP", "Credit", 2875.44)
         # Rent on the 2nd.
         add(f"2026-{mm}-02", "RENT PAYMENT PARK AVENUE APTS", "Debit", 1850.00)
-        # Card payments, each a different issuer and a different day.
-        add(f"2026-{mm}-08", "CAPITAL ONE CARD PAYMENT", "Debit", 612.40 + month * 4.15)
-        add(f"2026-{mm}-12", "DISCOVER PAYMENT", "Debit", 318.75 + month * 3.05)
-        add(f"2026-{mm}-20", "AMEX EPAYMENT", "Debit", 742.10 + month * 5.20)
+        # Card payments. These pay the exact credits the three card samples
+        # show, a day or two before the card side posts them, so each payment
+        # matches the statement it belongs to. The card samples are left alone;
+        # the account is what bends to them.
+        add(f"2026-{mm}-25", "CAPITAL ONE CARD PAYMENT", "Debit", 420.00)
+        add(f"2026-{mm}-26", "DISCOVER PAYMENT", "Debit", 310.00)
+        add(f"2026-{mm}-27", "AMEX EPAYMENT", "Debit", 500.00)
         # Everyday spending from the account.
         add(f"2026-{mm}-05", "KROGER #118", "Debit", 84.30 + (month % 4) * 6.15)
         add(f"2026-{mm}-09", "CITY WATER UTILITY", "Debit", 46.80 + (month % 3) * 2.40)

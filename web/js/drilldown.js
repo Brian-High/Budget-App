@@ -1,7 +1,7 @@
 /** Transaction filters that match chart bar values for click-to-expand drill-down. */
 
 import { VENMO_SOURCE_CARDS } from "./plot_spending.js";
-import { isBankRow } from "./bank_accounts.js";
+import { INCOME, REFUND, TRANSFER, flowForRow } from "./flow.js";
 import { decisionFor, displayedCategory } from "./decisions.js";
 import { isCategoryOff } from "./category_toggles.js";
 import { normalizeCategory } from "./plot_categories.js";
@@ -47,14 +47,17 @@ export function transactionsForMonthCard(rows, month, card) {
 
 export function cardSpendTransactions(
   rows,
-  { cards = null, dateRange = null, decisions = null, disabled = null } = {},
+  { cards = null, dateRange = null, decisions = null, disabled = null, flows = null } = {},
 ) {
   const loaded = [];
   for (const row of rows) {
-    // A bank account's rows are not in the card totals, so they are not in the
-    // card drill-down either.
-    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
+    // The drill-down shows what the chart counts, so a transfer or income is
+    // left out of it for the same reason it is left out of the chart.
+    if (flows) {
+      const flow = flowForRow(flows, row);
+      if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) continue;
+    }
     if (!card) continue;
     const amount = Number(row.amount);
     const txDate = row.transaction_date;

@@ -28,8 +28,6 @@ IN = "in"
 
 ACCOUNT_KIND_LABELS = {CARD: "Card", BANK: "Bank account"}
 
-BANK_SPENDING_NOTE = "Bank accounts are imported; spending from them is coming next."
-
 _CARD_HEADER_SIGNALS = (
     "appears on your statement",
     "card member",

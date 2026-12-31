@@ -8,12 +8,17 @@ import {
 } from "./js/chart_filters.js";
 import {
   BANK,
-  BANK_SPENDING_NOTE,
   CARD,
   accountKindLabel,
   bankAccountName,
-  spendingRows,
 } from "./js/bank_accounts.js";
+import {
+  INCOME,
+  REFUND,
+  TRANSFER,
+  buildFlowModel,
+  flowForRow,
+} from "./js/flow.js";
 import { decodeCsvBytes } from "./js/csv.js";
 import { resolveDateRange, resolvePreset } from "./js/date_ranges.js";
 import { resolveYearToDate } from "./js/date_defaults.js";
@@ -76,12 +81,12 @@ import { loadDecisions, saveDecisions, forgetDecisions } from "./js/decisions_st
 import {
   changesListHtml,
   editSheetHtml,
+  flowNoticeHtml,
+  flowReviewHtml,
   hiddenListHtml,
-  paymentsPromptHtml,
   sheetCategories,
   toastHtml,
 } from "./js/decisions_view.js";
-import { paymentCandidates, unhandledPayments } from "./js/payments.js";
 import {
   allCategoriesOn,
   defaultOffCategories,
@@ -198,10 +203,9 @@ const state = {
   undo: null,
   hiddenOpen: false,
   changesOpen: false,
-  paymentsDismissed: false,
-  // Card payments count only once the visitor has answered the prompt with
-  // "leave as they are"; until then they are treated as not spending.
-  paymentsCounted: false,
+  // The flow review: which side of the matched/unmatched notice is open.
+  flowReviewOpen: false,
+  flows: null,
   categorySwitches: { off: [], on: [] },
   categoryFilterOpen: false,
 };
@@ -259,6 +263,7 @@ async function filesFromList(fileList) {
 function parseRows() {
   if (!state.files.length) {
     state.importResult = null;
+    state.flows = null;
     return [];
   }
   const files = state.files.map((item) => [item.name, decodeCsvBytes(item.data)]);
@@ -266,7 +271,16 @@ function parseRows() {
   state.importResult = result;
   // Number the charges once, after dedupe, so a decision saved on one visit is
   // found again on the next.
-  return assignTransactionIds(result.transactions);
+  const rows = assignTransactionIds(result.transactions);
+  // What each row is, and which rows are two halves of one transfer. Built here
+  // so every view reads the same answer, and so a decision on one row can take
+  // that row out of the matching for everything else.
+  state.flows = buildFlowModel({
+    rows,
+    decisions: state.decisions,
+    flowFor: (row) => decisionFor(state.decisions, row).flow,
+  });
+  return rows;
 }
 
 function currentRange() {
@@ -297,12 +311,21 @@ function cardsFromRows(rows) {
 /**
  * The accounts the spending views can show.
  *
- * A bank account's rows are not in any total yet, so its name is not offered as
- * a card filter: a switch that changes nothing is worse than no switch. The
- * Statements page still lists it, and the coverage timeline still has its row.
+ * Every account that has at least one spending row: a card, and now a bank
+ * account too. An account whose rows are all transfers or income (a savings
+ * account that only ever receives a move) would be a switch that changes
+ * nothing, so it is left out of the filter — the Statements page still lists it
+ * and the coverage timeline still has its row.
  */
 function spendCardsFromRows(rows) {
-  return cardsFromRows(spendingRows(rows));
+  const spending = new Set();
+  for (const row of rows) {
+    const flow = flowForRow(state.flows, row);
+    if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) continue;
+    const card = String(row.card || "").trim();
+    if (card) spending.add(card);
+  }
+  return [...spending].sort();
 }
 
 function selectedCardSet(cards) {
@@ -334,7 +357,11 @@ function trimsEdgeMonths(filters) {
 }
 
 function visibleSpendRows(rows, filters) {
-  let matched = matchingSpendRows(rows, { cards: filters.cardSet, dateRange: filters.dateRange });
+  let matched = matchingSpendRows(rows, {
+    cards: filters.cardSet,
+    dateRange: filters.dateRange,
+    flows: state.flows,
+  });
   if (trimsEdgeMonths(filters)) {
     matched = dropEdgeCats(
       matched.map((row) => ({
@@ -353,10 +380,14 @@ function transactionCaption(rows, filters) {
   const selected = [...(filters.cardSet || [])];
   const noun = visible.length === 1 ? "transaction" : "transactions";
   const cardLabel = selected.length ? selected.join(", ") : "none";
-  // The denominator is the spending rows, not every imported row: a bank
-  // account's rows are listed on Statements but are not part of these charts,
-  // so counting them here would promise transactions the page never shows.
-  const countable = spendingRows(rows).length;
+  // The denominator is the rows the charts could count, not every imported row:
+  // a transfer between the owner's own accounts and money arriving are listed on
+  // Statements but are not spending, so counting them here would promise
+  // transactions the page never shows.
+  const countable = rows.filter((row) => {
+    const flow = flowForRow(state.flows, row);
+    return !flow || (flow.kind !== TRANSFER && flow.kind !== INCOME && flow.kind !== REFUND);
+  }).length;
   const count =
     visible.length === countable
       ? visible.length.toLocaleString("en-US")
@@ -967,12 +998,11 @@ function renderStatements() {
     colorFor: (card, index) => cardColor(card, index),
     onlyCards: coveredCards.length ? coveredCards : [],
   });
-  const hasBank = recognizedReports.some((r) => r.account_kind === BANK);
   let body = `
     <h1>Statements</h1>
     ${sampleBannerHtml()}
     ${uploadNoticeHtml()}
-    ${hasBank ? `<p class="caption bank-note">${escapeHtml(BANK_SPENDING_NOTE)}</p>` : ""}
+    ${flowNoticeHtml({ model: state.flows, open: state.flowReviewOpen })}
     ${coverageSectionHtml()}
     ${uploadControls("add-statements")}
     <p class="quiet-link">${PRIVACY_LINK}</p>
@@ -1518,10 +1548,12 @@ function openSheet(txId, { scopeToMerchant = false } = {}) {
   const row = rowById(txId);
   if (!row) return;
   const decision = decisionFor(state.decisions, row);
-  // Opening a charge from a list that is itself a sheet — the hidden list — has
-  // to close that sheet, or the render would show the list again.
+  // Opening a charge from a list that is itself a sheet — the hidden list, the
+  // card-payment review — has to close that sheet, or the render would show the
+  // list again.
   state.hiddenOpen = false;
   state.changesOpen = false;
+  state.flowReviewOpen = false;
   state.sheet = txId;
   state.sheetDraft = {
     // Start from the category the charge is shown under, so the list opens with
@@ -1532,6 +1564,10 @@ function openSheet(txId, { scopeToMerchant = false } = {}) {
     ),
     hidden: decision.hidden,
     note: decision.note || "",
+    // The visitor's own flow answer, if any. It is the draft's starting point,
+    // so saving without touching the flow keeps the answer rather than clearing
+    // it.
+    flow: decision.flow || "",
     // A merchant row's action opens the sheet already scoped to the merchant.
     scopeToMerchant: scopeToMerchant || decision.fromMerchant,
     newCategory: "",
@@ -1544,6 +1580,7 @@ function closeSheet() {
   state.sheetDraft = null;
   state.hiddenOpen = false;
   state.changesOpen = false;
+  state.flowReviewOpen = false;
   render();
 }
 
@@ -1568,16 +1605,23 @@ async function applySheet() {
   } else {
     next = setTransactionDecision(next, row, { category: picked, hidden: draft.hidden });
   }
+  // A flow is per charge, so it is never part of the merchant-wide answer.
+  next = setTransactionDecision(next, row, { flow: draft.flow || "" });
   next = setTransactionDecision(next, row, { note: draft.note });
 
+  const flow = String(draft.flow || "");
   const scope = draft.scopeToMerchant ? `every charge from ${merchantName(row.description)}` : "1 charge";
   const what = draft.hidden
     ? `Hid ${row.description} from totals`
-    : picked
-      ? `Set ${scope} to ${picked}`
-      : draft.note
-        ? "Saved a note"
-        : `Updated ${row.description}`;
+    : flow === TRANSFER
+      ? `Marked ${row.description} a transfer`
+      : flow === INCOME
+        ? `Marked ${row.description} income`
+        : picked
+          ? `Set ${scope} to ${picked}`
+          : draft.note
+            ? "Saved a note"
+            : `Updated ${row.description}`;
   state.sheet = null;
   state.sheetDraft = null;
   await commitDecisions(next, what, before);
@@ -1603,28 +1647,6 @@ async function renameCategoryTo(from, to) {
   const before = state.decisions;
   const next = setCategoryRename(state.decisions, from, to);
   await commitDecisions(next, to ? `${from} is now called ${to}` : `${from} is back to its own name`, before);
-}
-
-async function hidePayments(keys) {
-  const before = state.decisions;
-  let next = state.decisions;
-  const candidates = paymentCandidates(state.parsedRows);
-  for (const entry of candidates) {
-    if (!keys.includes(entry.key)) continue;
-    next = setMerchantDecision(next, entry.description, { hidden: true });
-  }
-  state.paymentsDismissed = true;
-  await commitDecisions(next, "Payments kept out of your totals", before);
-}
-
-function dismissPayments() {
-  // Remember the answer for this visit so the offer does not reappear on every
-  // re-render. It is not a decision, so nothing is written to storage.
-  state.paymentsDismissed = true;
-  // "Leave as they are" means count them, so the breakdown and the totals show
-  // the payments the visitor chose to keep.
-  state.paymentsCounted = true;
-  render();
 }
 
 function downloadDecisions() {
@@ -1673,7 +1695,6 @@ function analyzerSection(loaded, filters) {
     tab: state.analyzerTab,
     year: state.analyzerYear,
     today: isoToday(),
-    paymentsCounted: state.paymentsCounted,
   });
   if (!model.selected) {
     return { html: `<div class="warn">No transactions match these filters.</div>`, bind() {} };
@@ -1811,6 +1832,7 @@ function categoryPage(rows, filters) {
       dropVenmoPaybacks: false,
       decisions: state.decisions,
       disabled: categoriesOff(),
+      flows: state.flows,
     });
     if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
@@ -1878,6 +1900,7 @@ function averagesPage(rows, filters) {
       dropVenmoPaybacks: false,
       decisions: state.decisions,
       disabled: categoriesOff(),
+      flows: state.flows,
     });
     if (trimsEdgeMonths(filters)) loaded = dropEdgeCats(loaded);
   } catch (err) {
@@ -1942,6 +1965,7 @@ function cardPage(rows, filters) {
       dropVenmoPaybacks: false,
       decisions: state.decisions,
       disabled: categoriesOff(),
+      flows: state.flows,
     });
     if (trimsEdgeMonths(filters)) {
       [months, data] = dropEdgeCards(months, data, { rows, cards: filters.cardSet });
@@ -1961,6 +1985,7 @@ function cardPage(rows, filters) {
         dateRange: filters.dateRange,
         decisions: state.decisions,
         disabled: categoriesOff(),
+        flows: state.flows,
       }),
       months,
     );
@@ -2047,7 +2072,7 @@ function renderApp() {
           <button class="secondary compact" id="add-statements-btn" type="button" aria-expanded="${state.addOpen ? "true" : "false"}"><span class="label-full">Add statements</span><span class="label-short">Add</span></button>
         </div>
       </div>
-      ${paymentsPromptFor(rows)}
+      ${flowNoticeHtml({ model: state.flows, open: state.flowReviewOpen })}
       ${decisionChipsHtml()}
       <div class="add-drawer ${state.addOpen ? "" : "hidden"}" id="add-drawer">
         ${uploadControls("add-more")}
@@ -2061,6 +2086,7 @@ function renderApp() {
 
   app.innerHTML = `<div class="layout">${topbarHtml(rows, filters)}${sidebarHtml()}<main class="main">${main}<p class="quiet-link app-foot">${PRIVACY_LINK}</p></main></div><div id="overlay-root"></div>`;
   bindSidebar(rows);
+  bindFlowNotice();
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
     mountCoverage(document.getElementById("coverage-chart"), state.coverage);
@@ -2169,16 +2195,7 @@ function renderApp() {
   mountOverlays(rows);
 }
 
-/* ---------- overlays: sheet, lists, toast, payments ---------- */
-
-/** Payments that look like card payments, offered rather than dropped.
- *
- * Kept near the top of the page, where a first-time visitor will see it, and
- * never while a sheet is open. */
-function paymentsPromptFor(rows) {
-  if (state.paymentsDismissed || state.sheet || state.hiddenOpen || state.changesOpen) return "";
-  return paymentsPromptHtml({ entries: unhandledPayments(rows, state.decisions) });
-}
+/* ---------- overlays: sheet, lists, toast ---------- */
 
 /** The two counters under the heading: what is hidden, and what was changed. */
 function decisionChipsHtml() {
@@ -2209,6 +2226,9 @@ function decisionChipsHtml() {
 }
 
 function sheetHtml() {
+  if (state.flowReviewOpen) {
+    return flowReviewHtml({ model: state.flows });
+  }
   if (state.hiddenOpen) {
     const { entries, hiddenCategories } = hiddenEntries();
     return hiddenListHtml({ entries, hiddenCategories, decisions: state.decisions });
@@ -2232,6 +2252,7 @@ function sheetHtml() {
       state.decisions,
       decision.category || normalizeCategory(row.category) || "No category",
     );
+    const importedFlow = flowForRow(state.flows, row);
     return editSheetHtml({
       row: { ...row, picked: draft.picked || "" },
       categories: categoriesForSheet(assigned),
@@ -2241,6 +2262,8 @@ function sheetHtml() {
       note: draft.note,
       merchantCount: merchantRowCount(row.description),
       scopeToMerchant: Boolean(draft.scopeToMerchant),
+      flow: importedFlow ? importedFlow.kind : "",
+      decidedFlow: decision.flow || "",
     });
   }
   return "";
@@ -2251,10 +2274,21 @@ function mountOverlays(rows) {
   if (!host) return;
   // A toast belongs to the page, not to a sheet: showing it over an open sheet
   // would cover the sheet's own buttons.
-  const sheetOpen = Boolean(state.sheet || state.hiddenOpen || state.changesOpen);
+  const sheetOpen = Boolean(state.sheet || state.hiddenOpen || state.changesOpen || state.flowReviewOpen);
   const toast = sheetOpen ? "" : toastHtml(state.toast);
   host.innerHTML = `${sheetHtml()}${toast}`;
   bindOverlays(rows);
+}
+
+/** The notice opens the review list; it is on every page that shows totals. */
+function bindFlowNotice() {
+  document.querySelectorAll("[data-flow-review]").forEach((btn) => {
+    btn.onclick = () => {
+      state.flowReviewOpen = true;
+      state.toast = "";
+      render();
+    };
+  });
 }
 
 function bindOverlays(rows) {
@@ -2322,6 +2356,18 @@ function bindOverlays(rows) {
       render();
     };
   }
+  // "This is a transfer" / "This is income": the draft's flow, applied with the
+  // rest of the sheet so one Done saves the whole answer.
+  host.querySelectorAll("[data-pick-flow]").forEach((el) => {
+    el.onclick = () => {
+      if (!state.sheetDraft) return;
+      const picked = el.dataset.pickFlow;
+      // Tapping the one already chosen turns it off, back to what the
+      // statements say, so the answer is never a one-way door.
+      state.sheetDraft.flow = state.sheetDraft.flow === picked ? "" : picked;
+      render();
+    };
+  });
   const done = host.querySelector("[data-sheet-done]");
   if (done) done.onclick = () => applySheet();
 
@@ -2388,24 +2434,6 @@ function bindOverlays(rows) {
     restore.onclick = () => restoreInput.click();
     restoreInput.onchange = () => loadDecisionsFile(restoreInput.files?.[0]);
   }
-
-  // Payments prompt. It lives in the page head, not the overlay root, so it is
-  // looked up on the document.
-  const prompt = document.querySelector(".pay-prompt");
-  if (prompt) {
-    const hide = prompt.querySelector("[data-pay-hide]");
-    if (hide) {
-      hide.onclick = () => {
-        const picks = [...prompt.querySelectorAll("[data-pay-pick]:checked")].map(
-          (box) => box.dataset.payPick,
-        );
-        if (picks.length) hidePayments(picks);
-        else dismissPayments();
-      };
-    }
-    const dismiss = prompt.querySelector("[data-pay-dismiss]");
-    if (dismiss) dismiss.onclick = () => dismissPayments();
-  }
 }
 
 
@@ -2428,7 +2456,7 @@ function render() {
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
-  if (state.sheet || state.hiddenOpen || state.changesOpen) {
+  if (state.sheet || state.hiddenOpen || state.changesOpen || state.flowReviewOpen) {
     closeSheet();
     return;
   }

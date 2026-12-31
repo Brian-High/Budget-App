@@ -1,19 +1,22 @@
-/** Credits reduce their month, and payments are offered rather than dropped. */
+/** Credits reduce their month, and a payment is a transfer rather than spending.
+ *
+ * This file used to test the "keep card payments out of your totals?" prompt.
+ * That prompt is gone: a payment is now a transfer when the account statement
+ * shows the money leaving, and a single lump when it does not, so there is
+ * nothing left for the visitor to answer. What replaces it here is the flow
+ * model, and the decision store it still defers to.
+ */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { assignTransactionIds } from "../js/dedupe.js";
-import { emptyDecisions, setMerchantDecision, setTransactionDecision } from "../js/decisions.js";
+import { emptyDecisions, setTransactionDecision } from "../js/decisions.js";
+import { buildFlowModel, flowForRow } from "../js/flow.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
-import {
-  looksLikePayment,
-  paymentCandidates,
-  paymentSummary,
-  unhandledPayments,
-} from "../js/payments.js";
+import { looksLikePayment } from "../js/payments.js";
 import { aggregate, loadTransactions } from "../js/plot_categories.js";
 import { loadMonthlyByCard } from "../js/plot_spending.js";
 import { buildSpendAnalyzerModel } from "../js/spend_analyzer.js";
@@ -35,14 +38,18 @@ function parse(rows) {
   );
 }
 
+function withFlows(rows) {
+  return { rows, flows: buildFlowModel({ rows }) };
+}
+
 test("a refund reduces the month it landed in", () => {
   const rows = parse([
     { date: "03/02/2026", description: "AMAZON MARKETPLACE", amount: "42.00", category: "Merchandise" },
     { date: "03/09/2026", description: "AMAZON RETURN", amount: "-42.00", category: "Merchandise" },
     { date: "03/10/2026", description: "STARBUCKS", amount: "5.00", category: "Restaurant" },
   ]);
-  assert.equal(rows.length, 3);
   const loaded = loadTransactions({ rows, useMerchantRules: true });
+  assert.equal(loaded.length, 3);
   assert.equal(loaded.reduce((sum, row) => sum + row.amount, 0), 5);
 });
 
@@ -98,80 +105,84 @@ test("a payment row is found, and a bill paid by card is not", () => {
   assert.equal(looksLikePayment("SPOTIFY USA"), false);
 });
 
-test("payments are grouped by merchant with a count and a total", () => {
-  const rows = parse([
-    { date: "01/27/2026", description: "PAYMENT RECEIVED", amount: "-500.00" },
-    { date: "02/27/2026", description: "PAYMENT RECEIVED", amount: "-500.00" },
-    { date: "01/25/2026", description: "AUTOPAY PAYMENT", amount: "-420.00" },
-    { date: "01/24/2026", description: "WHOLEFDS MKT 102", amount: "58.40" },
-  ]);
-  const candidates = paymentCandidates(rows);
-  assert.equal(candidates.length, 2);
-  const received = candidates.find((entry) => entry.description === "PAYMENT RECEIVED");
-  assert.equal(received.count, 2);
-  assert.equal(received.total, 1000);
-  assert.equal(paymentSummary(received), "2 charges · $1,000.00 · Amex");
-});
-
-test("a payment that already has a decision is not offered again", () => {
-  const rows = parse([
-    { date: "01/27/2026", description: "PAYMENT RECEIVED", amount: "-500.00" },
-    { date: "01/25/2026", description: "AUTOPAY PAYMENT", amount: "-420.00" },
-  ]);
-  const fresh = unhandledPayments(rows, emptyDecisions());
-  assert.equal(fresh.length, 2);
-  const answered = setMerchantDecision(emptyDecisions(), "PAYMENT RECEIVED", { hidden: true });
-  const after = unhandledPayments(rows, answered);
-  assert.equal(after.length, 1);
-  assert.equal(after[0].description, "AUTOPAY PAYMENT");
-});
-
-test("hiding a payment takes it out of the totals and can be undone", () => {
+test("a card-side payment credit is a transfer, not spending and not a refund", () => {
   const rows = parse([
     { date: "01/27/2026", description: "PAYMENT RECEIVED", amount: "-500.00" },
     { date: "01/24/2026", description: "WHOLEFDS MKT 102", amount: "58.40" },
   ]);
-  const before = loadTransactions({ rows, useMerchantRules: true });
-  assert.equal(before.length, 2);
+  const { flows } = withFlows(rows);
+  const payment = rows.find((row) => row.description === "PAYMENT RECEIVED");
+  assert.equal(flowForRow(flows, payment).kind, "transfer");
+  // Unmatched, because the account that paid it was not uploaded. The card side
+  // stays not-spending either way: the card already shows what the money bought.
+  assert.equal(flowForRow(flows, payment).matched, false);
+  const loaded = loadTransactions({ rows, useMerchantRules: true, flows });
+  assert.equal(loaded.length, 1);
+  assert.equal(loaded[0].description, "WHOLEFDS MKT 102");
+});
 
-  const decisions = setMerchantDecision(emptyDecisions(), "PAYMENT RECEIVED", { hidden: true });
-  const after = loadTransactions({ rows, decisions, useMerchantRules: true });
-  assert.equal(after.length, 1);
-  assert.equal(after[0].description, "WHOLEFDS MKT 102");
+test("a charge marked income by hand leaves the totals and can be undone", () => {
+  const rows = parse([
+    { date: "01/27/2026", description: "SOME TRANSFER", amount: "-500.00" },
+    { date: "01/24/2026", description: "WHOLEFDS MKT 102", amount: "58.40" },
+    { date: "01/26/2026", description: "CORNER STORE", amount: "12.00" },
+  ]);
+  const plain = rows.find((row) => row.description === "WHOLEFDS MKT 102");
+  const decisions = setTransactionDecision(emptyDecisions(), plain, { flow: "income" });
+  const flowFor = (row) => (row.tx_id === plain.tx_id ? "income" : "");
+  const after = loadTransactions({
+    rows,
+    decisions,
+    useMerchantRules: true,
+    flows: buildFlowModel({ rows, decisions, flowFor }),
+  });
+  assert.equal(after.length, 1, "the charge marked income is out of the totals");
+  assert.equal(after[0].description, "CORNER STORE");
 
   // Undo is dropping the decision.
   const undone = loadTransactions({ rows, decisions: emptyDecisions(), useMerchantRules: true });
-  assert.equal(undone.length, 2);
+  assert.equal(undone.length, 3, "and both charges come back");
 });
 
-test("a hidden payment stays out of the card chart too", () => {
+test("a transfer stays out of the card chart too", () => {
   const rows = parse([
     { date: "01/27/2026", description: "PAYMENT RECEIVED", amount: "-500.00" },
     { date: "01/24/2026", description: "WHOLEFDS MKT 102", amount: "58.40" },
   ]);
-  const decisions = setMerchantDecision(emptyDecisions(), "PAYMENT RECEIVED", { hidden: true });
-  const [, , data] = loadMonthlyByCard({ rows, decisions });
+  const { flows } = withFlows(rows);
+  const [, , data] = loadMonthlyByCard({ rows, flows });
   assert.equal(data["2026-01"].Amex, 58.4);
 });
 
-test("the sample statements offer their payments, and hide cleanly", () => {
-  const names = ["2026 Journey.csv", "2026 Discover.csv", "2026 Amex.csv"];
+test("the sample statements match every card payment on both sides", () => {
+  const names = ["2026 Amex.csv", "2026 Discover.csv", "2026 Journey.csv", "2026 Checking.csv"];
   const files = names.map((name) => [
     name,
     readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8"),
   ]);
   const rows = assignTransactionIds(importStatementFiles(files).transactions);
-  const candidates = paymentCandidates(rows);
-  // Twelve payment rows per file in the bundled samples.
-  assert.equal(candidates.reduce((sum, entry) => sum + entry.count, 0), 36);
+  const model = buildFlowModel({ rows });
 
-  let decisions = emptyDecisions();
-  for (const entry of candidates) {
-    decisions = setMerchantDecision(decisions, entry.description, { hidden: true });
-  }
-  const visible = loadTransactions({ rows, decisions, useMerchantRules: true });
-  assert.equal(visible.length, rows.length - 36);
-  assert.equal(visible.every((row) => !looksLikePayment(row.description)), true);
+  // One payment per card per month, each shown twice.
+  assert.equal(model.pairs.filter((pair) => pair.kind === "card").length, 36);
+  assert.equal(model.counts.unmatched, 0);
+  assert.equal(model.counts.matched, 72);
+
+  // Every matched row is a transfer, so neither side is spending.
+  const loaded = loadTransactions({ rows, useMerchantRules: true, flows: model });
+  const paymentDescriptions = new Set([
+    "AUTOPAY PAYMENT",
+    "INTERNET PAYMENT",
+    "PAYMENT RECEIVED",
+    "CAPITAL ONE CARD PAYMENT",
+    "DISCOVER PAYMENT",
+    "AMEX EPAYMENT",
+  ]);
+  assert.equal(
+    loaded.some((row) => paymentDescriptions.has(row.description)),
+    false,
+    "no payment survived into the spending rows",
+  );
 });
 
 test("marking one payment not spending leaves the other payments alone", () => {

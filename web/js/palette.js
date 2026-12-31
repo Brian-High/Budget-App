@@ -41,6 +41,15 @@ export const CATEGORY_COLORS = {
   // A distinct violet, clear of Entertainment (#a088c3) and Uncategorized by
   // ΔE 18.9 and 19.1, and of every fallback ramp colour by 40.
   "One-offs": "#a675cd",
+  // The categories a bank account brings that a card statement rarely does:
+  // rent, a utility, money sent through Venmo or Zelle, a paper cheque, and a
+  // card payment whose statement has not been uploaded. Each sits clear of the
+  // colours above by at least ΔE 16, and of the fallback ramp by as much.
+  Rent: "#cd6568",
+  Utilities: "#4d8f7d",
+  "Venmo & Zelle": "#d892d8",
+  Checks: "#acd2c1",
+  "Card payment (no statement)": "#75d178",
 };
 
 export const CARD_COLORS = {

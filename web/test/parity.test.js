@@ -17,6 +17,7 @@ import {
   mappingIsComplete,
   suggestColumns,
 } from "../js/import_mapping.js";
+import { buildFlowModel, flowFromRow, issuerHints, looksLikeCardPayment } from "../js/flow.js";
 import { loadRules, matchMerchantRule, normalizeDescription, setRules } from "../js/merchant_rules.js";
 import {
   CORE_CATEGORIES,
@@ -173,11 +174,15 @@ test("sample import matches Python transactions", () => {
 
 test("category aggregation matches Python", () => {
   const rows = fixture.import.transactions;
+  // The flow model decides which rows are spending, so both apps are asked with
+  // it: a card payment is a transfer on both sides and is left out.
+  const flows = buildFlowModel({ rows });
   const loaded = loadTransactions({
     rows,
     normalize: true,
     useMerchantRules: true,
     dropVenmoPaybacks: false,
+    flows,
   });
   assert.equal(loaded.length, fixture.categories.loaded_count);
   assert.equal(getLastRuleHits(), fixture.categories.rule_hits);
@@ -207,6 +212,7 @@ test("date-range filtering matches Python", () => {
     useMerchantRules: true,
     dateRange: ytd,
     dropVenmoPaybacks: false,
+    flows: buildFlowModel({ rows: fixture.import.transactions }),
   });
   assert.equal(rows.length, fixture.ytd.count);
 });
@@ -215,6 +221,7 @@ test("card monthly aggregation matches Python", () => {
   const [months, cardNames, data] = loadMonthlyByCard({
     rows: fixture.import.transactions,
     dropVenmoPaybacks: false,
+    flows: buildFlowModel({ rows: fixture.import.transactions }),
   });
   const [trimmedMonths, trimmedData] = dropEdgeCards(months, data, {
     rows: fixture.import.transactions,
@@ -234,6 +241,7 @@ test("rule report matches Python", () => {
   const report = buildRuleReport({
     rows: fixture.import.transactions,
     dropVenmoPaybacks: false,
+    flows: buildFlowModel({ rows: fixture.import.transactions }),
   });
   assert.equal(report.rule_hits, fixture.rule_report.rule_hits);
   closeMap(report.bank_totals, fixture.rule_report.bank_totals);
@@ -274,4 +282,48 @@ test("manual override import stays complete", () => {
   assert.equal(mappingIsComplete(mapping), fixture.override_import.complete);
   const result = importStatementFiles([["2026 Discover.csv", text]], { "2026 Discover.csv": mapping });
   assert.equal(result.stats.final, fixture.override_import.final);
+});
+
+test("the flow model matches Python", () => {
+  const rows = fixture.import.transactions;
+  const model = buildFlowModel({ rows });
+  // A kind with no rows is absent from the Python fixture, so it reads as 0.
+  for (const kind of ["spending", "income", "refund", "transfer"]) {
+    assert.equal(model.counts[kind] || 0, fixture.flow.counts[kind] || 0, kind);
+  }
+  assert.equal(model.counts.matched, fixture.flow.matched);
+  assert.equal(model.counts.unmatched, fixture.flow.unmatched);
+  assert.equal(model.pairs.length, fixture.flow.pairs);
+  assert.equal(model.unmatchedPayments.length, fixture.flow.unmatched);
+
+  assert.equal(model.flows.size, rows.length, "one flow per row");
+  for (const row of fixture.flow.cases) {
+    const { kind } = flowFromRow({
+      description: row.description,
+      account_kind: row.account_kind,
+      amount: row.amount,
+      direction: "",
+    });
+    assert.equal(kind, row.kind, `${row.description} (${row.account_kind || "card"})`);
+  }
+  for (const [description, hints] of Object.entries(fixture.flow.issuer_hints)) {
+    assert.deepEqual(issuerHints(description), hints, description);
+  }
+  for (const [description, expected] of Object.entries(fixture.flow.card_payment_readings)) {
+    assert.equal(looksLikeCardPayment(description), expected, description);
+  }
+});
+
+test("the flow model keys every row, even without a tx_id", () => {
+  // The bug the reconciliation found: the Python fallback key was date plus
+  // description, which merged a bank and a card charge at the same shop on the
+  // same day. Four rows collapsed and the two apps disagreed by four.
+  const rows = fixture.import.transactions;
+  const model = buildFlowModel({ rows });
+  assert.equal(model.flows.size, rows.length, "one flow per row");
+  const kinds = { spending: 0, income: 0, refund: 0, transfer: 0 };
+  for (const flow of model.flows.values()) kinds[flow.kind] += 1;
+  assert.equal(kinds.spending, fixture.flow.counts.spending);
+  assert.equal(kinds.income, fixture.flow.counts.income);
+  assert.equal(kinds.transfer, fixture.flow.counts.transfer);
 });

@@ -1,5 +1,7 @@
 /** Shared chart-filter helpers for the static dashboard. */
 
+import { INCOME, REFUND, TRANSFER, flowForRow } from "./flow.js";
+
 export function resolveSelectedCards(selectedCards, cards) {
   if (selectedCards == null) return [...cards];
   const available = new Set(cards);
@@ -25,11 +27,8 @@ export function filtersAreActive({ preset, selectedCards, cards, categoriesOff =
   return preset !== "ytd" || cardsNarrowed || Boolean(categoriesOff);
 }
 
-export function matchingSpendRows(rows, { cards = null, dateRange = null } = {}) {
+export function matchingSpendRows(rows, { cards = null, dateRange = null, flows = null } = {}) {
   return rows.filter((row) => {
-    // A bank account's rows are imported and listed, but they are not spending
-    // yet, so they are not in this count either.
-    if (String(row.account_kind ?? "") === "bank") return false;
     const card = String(row.card || "").trim();
     if (!card) return false;
     if (cards && (!cards.size || !cards.has(card))) return false;
@@ -40,6 +39,12 @@ export function matchingSpendRows(rows, { cards = null, dateRange = null } = {})
     // too; otherwise the caption would promise more than the charts show.
     if (row.categoryOff) return false;
     if (dateRange && !dateRange.containsIso(row.transaction_date)) return false;
+    // The count beside the charts has to agree with the charts: a transfer,
+    // income or refund is not in the totals, so it is not in this count.
+    if (flows) {
+      const flow = flowForRow(flows, row);
+      if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) return false;
+    }
     return true;
   });
 }

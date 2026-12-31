@@ -23,7 +23,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
-from bank_accounts import is_bank_row
+from flow import INCOME, TRANSFER
 
 DEFAULT_INPUT = Path(__file__).resolve().parent / "data" / "combined_transactions.csv"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "data" / "monthly_spending.png"
@@ -56,6 +56,7 @@ def load_monthly_by_card(
     venmo_paybacks: bool = False,
     rows: list[dict] | None = None,
     drop_venmo_paybacks: bool = True,
+    flows=None,
 ) -> tuple[list[str], list[str], dict[str, dict[str, float]]]:
     """Return (months, card_names, data[month][card] = amount).
 
@@ -86,13 +87,17 @@ def load_monthly_by_card(
         want_venmo = True
 
     for row in rows:
-        # A bank account's rows are not part of the card totals until bank
-        # spending arrives; they are imported, listed and covered meanwhile.
-        if is_bank_row(row):
-            continue
         card = (row.get("card") or "").strip()
         if not card:
             continue
+        # A transfer between the owner's own accounts is not spending on either
+        # side, so a card payment and the bank's debit for it both stay out.
+        # Income stays out too; a refund does not, because it nets against the
+        # month it landed in through the card's own sign.
+        if flows is not None:
+            flow = flows.flow_for(row)
+            if flow is not None and flow["kind"] in (TRANSFER, INCOME):
+                continue
         amount = float(row["amount"])
         tx_date = row["transaction_date"]
         if date_range is not None and not date_range.contains_iso(tx_date):
@@ -210,8 +215,6 @@ def drop_edge_partial_months(
 
     days_in_month: dict[str, set[str]] = defaultdict(set)
     for row in rows:
-        if is_bank_row(row):
-            continue
         card = (row.get("card") or "").strip()
         if cards and card not in cards:
             continue

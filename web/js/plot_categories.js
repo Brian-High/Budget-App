@@ -2,7 +2,8 @@
 
 import { matchMerchantRule, refineCategory } from "./merchant_rules.js";
 import { shouldDropVenmoPayback } from "./import_mapping.js";
-import { isBankRow } from "./bank_accounts.js";
+import { BANK, isBankRow } from "./bank_accounts.js";
+import { INCOME, REFUND, SPENDING, TRANSFER, UNMATCHED_PAYMENT_CATEGORY, flowForRow } from "./flow.js";
 import { decisionFor, renameCategory } from "./decisions.js";
 import { isCategoryOff } from "./category_toggles.js";
 import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
@@ -50,6 +51,24 @@ export const CATEGORY_EXACT = {
   Interest: "Fees & interest",
   "Payments and Credits": "Other",
   "Awards and Rebate Credits": "Other",
+  // Bank statements file their own way. These are the labels the common banks
+  // write, mapped onto the display categories the app already has, so a
+  // checking account's rent and utilities land beside a card's.
+  "Rent/Mortgage": "Rent",
+  "Rent or Mortgage": "Rent",
+  Mortgage: "Rent",
+  Housing: "Rent",
+  "Utilities": "Utilities",
+  "Bills/Utilities": "Utilities",
+  "Electric Utilities": "Utilities",
+  "Water/Sewer": "Utilities",
+  "Telephone/Cable": "Utilities",
+  "Telecom": "Utilities",
+  "Venmo/Zelle": "Venmo & Zelle",
+  "P2P": "Venmo & Zelle",
+  "Check": "Checks",
+  "Checks Paid": "Checks",
+  "Paper Check": "Checks",
 };
 
 export const CATEGORY_RULES = [
@@ -85,9 +104,25 @@ export const CATEGORY_RULES = [
   ["fees", "Fees & interest"],
   ["education", "Other"],
   ["miscellaneous", "Other"],
+  // A bank's own wording for the things a checking account pays for.
+  ["rent", "Rent"],
+  ["mortgage", "Rent"],
+  ["utilit", "Utilities"],
+  ["electric", "Utilities"],
+  ["water/sewer", "Utilities"],
+  ["venmo", "Venmo & Zelle"],
+  ["zelle", "Venmo & Zelle"],
+  ["cash app", "Venmo & Zelle"],
+  ["paypal", "Venmo & Zelle"],
+  ["check", "Checks"],
+  ["cheque", "Checks"],
 ];
 
 export const GROUP_ORDER = [
+  // Housing and utilities first: they are the bills a checking account pays,
+  // and the two largest fixed costs in most months.
+  "Rent",
+  "Utilities",
   "Groceries",
   "Restaurant",
   "Gas",
@@ -103,6 +138,8 @@ export const GROUP_ORDER = [
   "Health",
   "Insurance",
   "Education",
+  "Venmo & Zelle",
+  "Checks",
   "Fees & interest",
   "Other",
   "Uncategorized",
@@ -173,6 +210,8 @@ export function loadTransactions({
   dropVenmoPaybacks = false,
   decisions = null,
   disabled = null,
+  flows = null,
+  includeNonSpending = false,
 } = {}) {
   const bankToGroup = (raw) => {
     if (normalize) return normalizeCategory(raw);
@@ -182,9 +221,6 @@ export function loadTransactions({
   const loaded = [];
   let ruleHits = 0;
   for (const row of rows) {
-    // A bank account's rows are imported, listed and covered, but until bank
-    // spending arrives they are not part of any total.
-    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
     if (cards && cards.size && !cards.has(card)) continue;
     const amount = Number(row.amount);
@@ -231,7 +267,23 @@ export function loadTransactions({
     const decision = decisionFor(decisions, row);
     if (decision.hidden) continue;
     const decided = decision.category ? renameCategory(decisions, decision.category) : "";
-    const shown = decided || renameCategory(decisions, category);
+    let shown = decided || renameCategory(decisions, category);
+
+    // The flow decides whether this row is spending at all. A transfer between
+    // the owner's own accounts, income, and a refund are not new spending, so
+    // they are left out of the category totals unless the caller wants every
+    // row (the transaction lists do, so nothing disappears from them).
+    const flow = flows ? flowForRow(flows, row) : null;
+    if (flow && !includeNonSpending) {
+      if (flow.kind === INCOME || flow.kind === REFUND) continue;
+      if (flow.kind === TRANSFER) continue;
+      // An unmatched card payment is spending, but it is one lump: what the
+      // money bought is not in these statements, so it gets its own bucket and
+      // never a guessed category.
+      if (flow.unmatchedPayment) {
+        shown = decided || UNMATCHED_PAYMENT_CATEGORY;
+      }
+    }
 
     loaded.push({
       card,
@@ -244,6 +296,8 @@ export function loadTransactions({
       tx_id: row.tx_id || "",
       note: decision.note,
       decided: Boolean(decision.category),
+      flow: flow ? flow.kind : "",
+      flowHint: flow?.hint || "",
       // A switched-off category keeps its charges: they are marked here and
       // left out of the arithmetic further down, so the lists can still show
       // them, dimmed, and still let the visitor edit them.
@@ -391,6 +445,7 @@ export function buildRuleReport({
   dateRange = null,
   rows = [],
   dropVenmoPaybacks = false,
+  flows = null,
 } = {}) {
   const bankRows = loadTransactions({
     cards,
@@ -399,6 +454,7 @@ export function buildRuleReport({
     dateRange,
     rows,
     dropVenmoPaybacks,
+    flows,
   });
   const refinedRows = loadTransactions({
     cards,
@@ -407,6 +463,7 @@ export function buildRuleReport({
     dateRange,
     rows,
     dropVenmoPaybacks,
+    flows,
   });
 
   const bankTotals = {};

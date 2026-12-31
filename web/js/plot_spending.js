@@ -1,7 +1,7 @@
 /** Monthly spending by card. Mirrors plot_spending.py. */
 
 import { shouldDropVenmoPayback } from "./import_mapping.js";
-import { isBankRow } from "./bank_accounts.js";
+import { INCOME, TRANSFER, flowForRow } from "./flow.js";
 import { decisionFor, displayedCategory } from "./decisions.js";
 import { isCategoryOff } from "./category_toggles.js";
 import { normalizeCategory } from "./plot_categories.js";
@@ -31,6 +31,7 @@ export function loadMonthlyByCard({
   dropVenmoPaybacks = false,
   decisions = null,
   disabled = null,
+  flows = null,
 } = {}) {
   const data = {};
   const seenCards = new Set();
@@ -38,11 +39,17 @@ export function loadMonthlyByCard({
   if (cards && cards.has(VENMO_PAYBACKS_CARD)) wantVenmo = true;
 
   for (const row of rows) {
-    // A bank account's rows are not part of the card totals until bank
-    // spending arrives; they are imported, listed and covered meanwhile.
-    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
     if (!card) continue;
+    // A transfer between the owner's own accounts is not spending on either
+    // side, so a card payment and the bank's debit for it both stay out. Income
+    // stays out too. A merchant refund does not: it is negative on the card and
+    // nets against the month it landed in, which is what "what did I spend in
+    // March" means once the return arrived.
+    if (flows) {
+      const flow = flowForRow(flows, row);
+      if (flow && (flow.kind === TRANSFER || flow.kind === INCOME)) continue;
+    }
     const amount = Number(row.amount);
     const txDate = row.transaction_date;
     if (dateRange && !dateRange.containsIso(txDate)) continue;
@@ -123,7 +130,6 @@ export function dropEdgePartialMonths(months, data, { rows = [], cards = null, m
   if (!months.length) return [months, data];
   const daysInMonth = {};
   for (const row of rows) {
-    if (isBankRow(row)) continue;
     const card = String(row.card || "").trim();
     if (cards && !cards.has(card)) continue;
     if (Number(row.amount) === 0) continue;

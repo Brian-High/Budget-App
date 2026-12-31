@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { buildFlowModel } from "../js/flow.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import {
@@ -24,12 +25,15 @@ function categoryRows() {
     name,
     readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8"),
   ]);
+  const rows = importStatementFiles(files).transactions;
   return dropEdgeCats(
     loadTransactions({
-      rows: importStatementFiles(files).transactions,
+      rows,
       normalize: true,
       useMerchantRules: true,
       dropVenmoPaybacks: false,
+      // The flow decides what is spending, so a card payment stays out.
+      flows: buildFlowModel({ rows }),
     }),
   );
 }

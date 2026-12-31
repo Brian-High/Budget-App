@@ -11,8 +11,8 @@ import test from "node:test";
 
 import { importStatementFiles } from "../js/import_mapping.js";
 import { assignTransactionIds } from "../js/dedupe.js";
+import { buildFlowModel } from "../js/flow.js";
 import { emptyDecisions, setMerchantDecision } from "../js/decisions.js";
-import { paymentCandidates } from "../js/payments.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import {
   CORE_CATEGORIES,
@@ -36,20 +36,16 @@ function categoryRows() {
     readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8"),
   ]);
   const rows = assignTransactionIds(importStatementFiles(files).transactions);
-  // Card payments are kept now and offered as "not spending"; take the offer,
-  // which is what a visitor does, so these tests see the same rows the charts
-  // show after the prompt.
-  let decisions = emptyDecisions();
-  for (const entry of paymentCandidates(rows)) {
-    decisions = setMerchantDecision(decisions, entry.description, { hidden: true });
-  }
+  // The flow model decides which rows are spending; a card payment is a
+  // transfer and is left out here the way the charts leave it out.
   return dropEdgeCats(
     loadTransactions({
       rows,
       normalize: true,
       useMerchantRules: true,
       dropVenmoPaybacks: false,
-      decisions,
+      decisions: emptyDecisions(),
+      flows: buildFlowModel({ rows }),
     }),
   );
 }
