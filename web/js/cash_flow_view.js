@@ -59,21 +59,19 @@ export function summaryHtml(model) {
         <div class="value">${escapeHtml(rateLabel(rate))}</div>
       </div>
     </div>
-    <p class="caption cf-rate-note">${escapeHtml(rateNote(model))}</p>`;
+    ${rate ? "" : `<p class="caption cf-rate-note">${escapeHtml(rateNote(model))}</p>`}`;
 }
 
-/** One plain sentence explaining the rate, and why it might be a dash. */
+/**
+ * Why the rate is a dash, and nothing else.
+ *
+ * The tiles already carry the three totals and the rate, so a sentence repeating
+ * them says the same thing twice. A dash is the one value that cannot explain
+ * itself, so it is the only case that gets a line.
+ */
 export function rateNote(model) {
-  if (model.savingsRate == null) {
-    return "Nothing came in over this range, so there is no savings rate to show.";
-  }
-  const share = rateLabel(model.savingsRate);
-  const kept = model.net >= 0 ? "kept" : "went out more than came in by";
-  const amount = moneyWhole(Math.abs(model.net));
-  if (model.net >= 0) {
-    return `You ${kept} ${amount} of the ${moneyWhole(model.totalIn)} that came in, ${share} of it.`;
-  }
-  return `You ${kept} ${amount}, so the rate is ${share}.`;
+  if (model.savingsRate != null) return "";
+  return "Nothing came in over this range, so there is no savings rate to show.";
 }
 
 /**
@@ -139,8 +137,12 @@ export function chartLabel(model) {
 export function netChartHtml(model) {
   if (model.months.length < 2) return "";
   const peak = Math.max(model.netPeak, 1);
+  // The bars are the picture; the label is what a screen reader gets. The
+  // sentence underneath is only for the exception, so the label carries the
+  // shape on its own.
+  const label = netNote(model) || `What each of ${monthCountLabel(model.monthCount)} kept.`;
   return `
-    <div class="cf-net" role="img" aria-label="${escapeHtml(netLabel(model))}">
+    <div class="cf-net" role="img" aria-label="${escapeHtml(label)}">
       <div class="cf-net-bars">
         ${model.bars
           .map((bar) => {
@@ -154,18 +156,24 @@ export function netChartHtml(model) {
           })
           .join("")}
       </div>
-      <p class="caption cf-net-caption">${escapeHtml(netLabel(model))}</p>
+      ${netNote(model) ? `<p class="caption cf-net-caption">${escapeHtml(netNote(model))}</p>` : ""}
     </div>`;
 }
 
-function netLabel(model) {
-  const thin = [...model.bars].sort((a, b) => a.net - b.net)[0];
-  if (!thin) return "";
-  const months = monthCountLabel(model.monthCount);
-  if (thin.net < 0) {
-    return `Over ${months} you kept money in most of them; ${thin.label} is the one that went backwards.`;
-  }
-  return `Over ${months} every month kept something; ${thin.label} kept the least.`;
+/**
+ * The one case worth a sentence: a month that went backwards.
+ *
+ * Every month keeping something is the normal shape and the bars already show
+ * it, so saying it is noise. A month that spent more than it took in is the
+ * exception a person wants named.
+ */
+export function netNote(model) {
+  const behind = (model.bars || []).filter((bar) => bar.net < 0);
+  if (!behind.length) return "";
+  if (behind.length === 1) return `${behind[0].label} went backwards: more out than in.`;
+  const names = behind.map((bar) => bar.label);
+  const last = names.pop();
+  return `${names.join(", ")} and ${last} went backwards: more out than in.`;
 }
 
 /** The one-line summary of a selected month. */
