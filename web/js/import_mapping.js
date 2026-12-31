@@ -606,18 +606,11 @@ export function importStatementFiles(files, overrides = {}) {
       });
       const account = String(override.card || "").trim() || "Account";
       parsed = parsed.map((row) => ({ ...row, card: account }));
+      // No report here: parsedFiles below reports every recognised file once,
+      // manual or guessed. Pushing one here too listed the file twice, which
+      // showed up as a duplicate row after renaming a card and as a duplicate
+      // bar on the coverage timeline.
       manualFiles.push({ name, rows: parsed, label: account, explicit: true, headers, mapping: override });
-      reports.push({
-        name,
-        status: "recognized",
-        accounts: [account],
-        rows_kept: parsed.length,
-        headers,
-        message: "",
-        manual: true,
-        columns_used: describeColumns(override),
-        mapping: override,
-      });
       continue;
     }
 
@@ -720,6 +713,14 @@ export function importStatementFiles(files, overrides = {}) {
     report.redundant = info.redundant;
     const source = parsedFiles.find((file) => file.name === report.name);
     report.rows_signature = rowsSignature(source?.rows || []);
+    // Every date the file mentions, so the Statements coverage timeline can
+    // show what this file actually spans. Includes rows another file won the
+    // dedupe for: the point is the dates the statement covers, not the rows
+    // that survived.
+    report.dates = (source?.rows || [])
+      .map((row) => String(row.transaction_date || "").slice(0, 10))
+      .filter(Boolean)
+      .sort();
   }
 
   const allRows = parsedFiles.reduce((sum, file) => sum + file.rows.length, 0);
