@@ -636,17 +636,23 @@ test("the legend names all three stretch kinds", async () => {
 
 test("the legend swatches are styled for each kind, and red comes from the palette", () => {
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
-  assert.match(css, /\.coverage-swatch\.missing\s*\{\s*background:\s*var\(--chart-missing\)/);
-  // The hatch is a real diagonal pattern, not a flat fill.
-  assert.match(css, /\.coverage-swatch\.quiet\s*\{[^}]*repeating-linear-gradient\(\s*45deg/);
+  // Blank: no fill, just a faint outline, matching the bar.
+  const quiet = /\.coverage-swatch\.quiet\s*\{([^}]*)\}/.exec(css);
+  assert.ok(quiet, "the quiet swatch has a rule");
+  assert.ok(!/background(-image)?:/.test(quiet[1]), "a blank stretch must have no fill");
+  assert.match(quiet[1], /border:/, "but it keeps the faint outline");
+  // Red hatch: the warning, drawn as dense stripes with a red edge.
+  const missing = /\.coverage-swatch\.missing\s*\{([^}]*)\}/.exec(css);
+  assert.ok(missing, "the missing swatch has a rule");
+  assert.match(missing[1], /repeating-linear-gradient\(\s*45deg/);
+  assert.match(missing[1], /var\(--chart-missing\)/);
   assert.match(css, /--chart-missing:\s*#e0605f/);
 });
 
-/* ---------- red hatch for quiet, solid red for missing ---------- */
+/* ---------- blank for quiet, red hatch for missing ---------- */
 
-test("a quiet stretch is drawn in the missing red, not the card colour", async () => {
+test("a quiet stretch is blank, so the bar visibly carries on through it", async () => {
   const { coverageGeometry } = await viewModule();
-  const { MISSING_COLOR } = await import("../js/palette.js");
   const dates = [];
   for (const month of ["2026-01", "2026-02", "2026-03", "2026-06"]) dates.push(`${month}-05`, `${month}-20`);
   const model = buildCoverageModel({
@@ -657,35 +663,42 @@ test("a quiet stretch is drawn in the missing red, not the card colour", async (
   const quiet = row.segments.filter((segment) => segment.kind === "quiet");
   const spending = row.segments.filter((segment) => segment.kind === "spending");
   assert.ok(quiet.length >= 1);
-  for (const segment of quiet) assert.equal(segment.color, MISSING_COLOR, "quiet uses the red, not the card hue");
   for (const segment of spending) assert.equal(segment.color, "#628ccb");
+
+  // The fill itself is decided at draw time: quiet is transparent, not an ink.
+  const source = readFileSync(new URL("../js/coverage_view.js", import.meta.url), "utf8");
+  assert.match(source, /fill:\s*quiet \? "transparent"/, "a quiet stretch must have no fill");
+  // It keeps a low-contrast outline so the row still reads as one bar.
+  assert.match(source, /stroke:\s*quiet \? QUIET_OUTLINE/);
+  assert.match(source, /"stroke-opacity":\s*quiet \? 0\.35/, "the outline stays faint");
 });
 
-test("solid red and red hatch are told apart by fill, not by hue", async () => {
-  // Both kinds are the same red; what separates them is the pattern fill, so a
-  // missing run is a flat block and a quiet run is stripes with dark between.
+test("only the missing kind is hatched, and the hatch is dense enough to warn", async () => {
+  const { HATCH_TILE, HATCH_STROKE } = await viewModule();
   const source = readFileSync(new URL("../js/coverage_view.js", import.meta.url), "utf8");
-  assert.match(source, /MISSING_COLOR/);
-  // The hatch pattern is built from the same red, over a transparent base.
+
+  // The pattern is the missing red over a transparent base.
   assert.match(source, /stroke:\s*MISSING_COLOR/);
   assert.match(source, /fill:\s*"transparent"/);
-  // Only the quiet kind gets the pattern; missing stays a solid fill.
-  assert.match(source, /segment\.kind === "quiet" \? `url\(#\$\{patternId\(\)\}\)` : segment\.color/);
+  // The hatch is applied to missing only — quiet is transparent, spending solid.
+  assert.match(source, /segment\.kind === "missing" \? `url\(#\$\{patternId\(\)\}\)`/);
 
-  // The stripes must leave a clear majority of the bar dark, or a hatched run
-  // would read as solid at phone size.
-  const tile = /width:\s*7,\s*height:\s*7/.test(source);
-  assert.ok(tile, "the pattern tile is 7px");
-  const stripe = /"stroke-width":\s*([\d.]+),\s*"stroke-opacity":\s*([\d.]+)/.exec(source);
-  assert.ok(stripe, "the stripe has an explicit width and opacity");
-  assert.ok(Number(stripe[1]) / 7 <= 0.45, "stripes must cover less than half the tile");
-  assert.ok(Number(stripe[2]) >= 0.85, "but the stripes themselves must be strong, not washed out");
+  // Dense enough to read as a warning at 12px bar height on a phone: the
+  // stripes cover a bit over half the tile.
+  const ink = HATCH_STROKE / HATCH_TILE;
+  assert.ok(ink >= 0.45, `the hatch covers only ${(ink * 100).toFixed(0)}% of the tile, too sparse to warn`);
+  assert.ok(ink <= 0.7, `the hatch covers ${(ink * 100).toFixed(0)}% of the tile, too dense to read as a hatch`);
+  const opacity = /"stroke-opacity":\s*([\d.]+)/.exec(source);
+  assert.ok(opacity, "the stripe has an explicit opacity");
+  assert.ok(Number(opacity[1]) >= 0.9, "the stripes must be strong, not washed out");
+  // And it keeps a thin red edge, so the segment still reads as a block.
+  assert.match(source, /stroke:\s*[^;]*segment\.kind === "missing" \? MISSING_COLOR/);
 });
 
-test("a quiet card's status row reads as a warning, not a plain note", async () => {
+test("a quiet card's status row stays calm, because it is information not a problem", async () => {
   const { statusTone } = await viewModule();
-  assert.equal(statusTone({ kind: "quiet" }), "quiet");
-  // The other problem kinds keep their own tones.
+  assert.equal(statusTone({ kind: "quiet" }), "calm");
+  // Only the actionable kinds keep a warning tone.
   assert.equal(statusTone({ kind: "gap" }), "gap");
   assert.equal(statusTone({ kind: "ends-early" }), "warn");
   assert.equal(statusTone({ kind: "starts-late" }), "warn");
@@ -699,9 +712,15 @@ test("a quiet card's status row reads as a warning, not a plain note", async () 
     const open = css.indexOf("{", match.index);
     return css.slice(open, css.indexOf("}", open));
   };
-  // It is tinted, and its verdict is red like the chart's quiet stretches.
-  assert.match(rule(".coverage-status-row.quiet"), /background:/);
-  assert.match(rule(".coverage-status-row.quiet .coverage-verdict"), /var\(--chart-missing\)/);
+  // No tint, and a muted verdict rather than the warning or the missing red.
+  const calm = rule(".coverage-status-row.calm");
+  assert.match(calm, /background:\s*transparent/);
+  assert.match(calm, /border-color:\s*transparent/);
+  const verdict = rule(".coverage-status-row.calm .coverage-verdict");
+  assert.match(verdict, /var\(--muted\)/);
+  assert.ok(!/chart-missing/.test(verdict), "a quiet stretch must not borrow the warning red");
+  // Nothing in the stylesheet tints a quiet row any more.
+  assert.ok(!/\.coverage-status-row\.quiet\b/.test(css), "the old quiet tint must be gone");
 });
 
 /* ---------- the visible window: at most two years, then scroll ---------- */
