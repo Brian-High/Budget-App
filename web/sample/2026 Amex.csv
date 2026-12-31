@@ -21,7 +21,7 @@ Date,Description,Amount,Category
 01/22/2026,REI #88,81.00,Merchandise-Sporting Goods
 01/23/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
 01/24/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
-01/29/2026,PAYMENT RECEIVED,-734.80,Payments
+01/27/2026,PAYMENT RECEIVED,-500.00,Payments
 02/03/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
 02/04/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 02/05/2026,OPENAI *CHATGPT,22.10,Business Services
@@ -44,7 +44,7 @@ Date,Description,Amount,Category
 02/22/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
 02/23/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
 02/24/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
-02/28/2026,PAYMENT RECEIVED,-739.60,Payments
+02/27/2026,PAYMENT RECEIVED,-500.00,Payments
 03/03/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 03/04/2026,OPENAI *CHATGPT,21.05,Business Services
 03/05/2026,REI #88,82.05,Merchandise-Sporting Goods
@@ -67,7 +67,7 @@ Date,Description,Amount,Category
 03/22/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
 03/23/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 03/24/2026,OPENAI *CHATGPT,20.00,Business Services
-03/29/2026,PAYMENT RECEIVED,-744.40,Payments
+03/27/2026,PAYMENT RECEIVED,-500.00,Payments
 04/03/2026,OPENAI *CHATGPT,20.00,Business Services
 04/04/2026,REI #88,81.00,Merchandise-Sporting Goods
 04/05/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
@@ -90,7 +90,7 @@ Date,Description,Amount,Category
 04/22/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 04/23/2026,OPENAI *CHATGPT,22.10,Business Services
 04/24/2026,REI #88,79.95,Merchandise-Sporting Goods
-04/29/2026,PAYMENT RECEIVED,-749.20,Payments
+04/27/2026,PAYMENT RECEIVED,-500.00,Payments
 05/03/2026,REI #88,79.95,Merchandise-Sporting Goods
 05/04/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
 05/05/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
@@ -113,7 +113,7 @@ Date,Description,Amount,Category
 05/22/2026,OPENAI *CHATGPT,21.05,Business Services
 05/23/2026,REI #88,82.05,Merchandise-Sporting Goods
 05/24/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
-05/29/2026,PAYMENT RECEIVED,-754.00,Payments
+05/27/2026,PAYMENT RECEIVED,-500.00,Payments
 06/03/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
 06/04/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
 06/05/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
@@ -136,7 +136,7 @@ Date,Description,Amount,Category
 06/22/2026,REI #88,81.00,Merchandise-Sporting Goods
 06/23/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
 06/24/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
-06/29/2026,PAYMENT RECEIVED,-758.80,Payments
+06/27/2026,PAYMENT RECEIVED,-500.00,Payments
 07/03/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
 07/04/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 07/05/2026,OPENAI *CHATGPT,22.10,Business Services
@@ -159,7 +159,7 @@ Date,Description,Amount,Category
 07/22/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
 07/23/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
 07/24/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
-07/29/2026,PAYMENT RECEIVED,-763.60,Payments
+07/27/2026,PAYMENT RECEIVED,-500.00,Payments
 08/03/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 08/04/2026,OPENAI *CHATGPT,21.05,Business Services
 08/05/2026,REI #88,82.05,Merchandise-Sporting Goods
@@ -182,7 +182,7 @@ Date,Description,Amount,Category
 08/22/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
 08/23/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 08/24/2026,OPENAI *CHATGPT,20.00,Business Services
-08/29/2026,PAYMENT RECEIVED,-768.40,Payments
+08/27/2026,PAYMENT RECEIVED,-500.00,Payments
 09/03/2026,OPENAI *CHATGPT,20.00,Business Services
 09/04/2026,REI #88,81.00,Merchandise-Sporting Goods
 09/05/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
@@ -205,7 +205,7 @@ Date,Description,Amount,Category
 09/22/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 09/23/2026,OPENAI *CHATGPT,22.10,Business Services
 09/24/2026,REI #88,79.95,Merchandise-Sporting Goods
-09/29/2026,PAYMENT RECEIVED,-773.20,Payments
+09/27/2026,PAYMENT RECEIVED,-500.00,Payments
 10/03/2026,REI #88,79.95,Merchandise-Sporting Goods
 10/04/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
 10/05/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
@@ -228,7 +228,7 @@ Date,Description,Amount,Category
 10/22/2026,OPENAI *CHATGPT,21.05,Business Services
 10/23/2026,REI #88,82.05,Merchandise-Sporting Goods
 10/24/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
-10/29/2026,PAYMENT RECEIVED,-778.00,Payments
+10/27/2026,PAYMENT RECEIVED,-500.00,Payments
 11/03/2026,TST* TWO FOOLS,46.20,Restaurant-Bar & Café
 11/04/2026,WHOLEFDS MKT 102,65.15,Merchandise-Groceries
 11/05/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
@@ -251,7 +251,7 @@ Date,Description,Amount,Category
 11/22/2026,REI #88,81.00,Merchandise-Sporting Goods
 11/23/2026,TST* TWO FOOLS,48.30,Restaurant-Bar & Café
 11/24/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
-11/29/2026,PAYMENT RECEIVED,-782.80,Payments
+11/27/2026,PAYMENT RECEIVED,-500.00,Payments
 12/03/2026,WHOLEFDS MKT 102,64.10,Merchandise-Groceries
 12/04/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
 12/05/2026,OPENAI *CHATGPT,22.10,Business Services
@@ -274,4 +274,4 @@ Date,Description,Amount,Category
 12/22/2026,TST* TWO FOOLS,47.25,Restaurant-Bar & Café
 12/23/2026,WHOLEFDS MKT 102,66.20,Merchandise-Groceries
 12/24/2026,WHOLEFDS MKT 102,58.40,Merchandise-Groceries
-12/29/2026,PAYMENT RECEIVED,-787.60,Payments
+12/27/2026,PAYMENT RECEIVED,-500.00,Payments

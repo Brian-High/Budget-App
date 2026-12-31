@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import calendar
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +20,7 @@ AMEX = """Date,Description,Amount,Category
 """
 
 
-def journey_rows(payments) -> str:
+def journey_rows() -> str:
     lines = []
     merchants = [
         ("COSTCO WHSE #441", "Merchandise", 86.42),
@@ -40,18 +39,14 @@ def journey_rows(payments) -> str:
             lines.append(
                 f"2026-{month:02d}-{day:02d},2026-{month:02d}-{min(day + 1, 28):02d},4412,{desc},{cat},{amount:.2f},"
             )
-        # The payment this card received, the same amount the checking account
-        # sent a day earlier.
-        pay_day, pay_amount = payments["journey"][month - 1]
-        lines.append(
-            f"{pay_day},{pay_day},4412,AUTOPAY PAYMENT,Payments and Credits,,{pay_amount:.2f}"
-        )
+        # payment / credit
+        lines.append(f"2026-{month:02d}-25,2026-{month:02d}-25,4412,AUTOPAY PAYMENT,Payments and Credits,,420.00")
     # overlapping duplicate of the first January row
     lines.append("2026-01-01,2026-01-02,4412,SHELL OIL 12991,Gas/Automotive,42.33,")
     return "\n".join(lines)
 
 
-def discover_rows(payments) -> str:
+def discover_rows() -> str:
     lines = []
     merchants = [
         ("KROGER #118", "Supermarkets", 73.20),
@@ -65,15 +60,11 @@ def discover_rows(payments) -> str:
             desc, cat, base = merchants[(month + day) % len(merchants)]
             amount = round(base + (day % 4) * 0.85, 2)
             lines.append(f"{month:02d}/{day:02d}/2026,{month:02d}/{min(day + 1, 28):02d}/2026,{desc},{amount:.2f},{cat}")
-        pay_day, pay_amount = payments["discover"][month - 1]
-        day = int(pay_day[-2:])
-        lines.append(
-            f"{month:02d}/{day:02d}/2026,{month:02d}/{day:02d}/2026,INTERNET PAYMENT,-{pay_amount:.2f},Payments and Credits"
-        )
+        lines.append(f"{month:02d}/26/2026,{month:02d}/26/2026,INTERNET PAYMENT,-310.00,Payments and Credits")
     return "\n".join(lines)
 
 
-def amex_rows(payments) -> str:
+def amex_rows() -> str:
     lines = []
     merchants = [
         ("WHOLEFDS MKT 102", "Merchandise-Groceries", 64.10),
@@ -90,53 +81,17 @@ def amex_rows(payments) -> str:
             if "DELTA" in desc and day % 7:
                 desc, cat, amount = "WHOLEFDS MKT 102", "Merchandise-Groceries", 58.40
             lines.append(f"{month:02d}/{day:02d}/2026,{desc},{amount:.2f},{cat}")
-        pay_day, pay_amount = payments["amex"][month - 1]
-        day = int(pay_day[-2:])
-        lines.append(f"{month:02d}/{day:02d}/2026,PAYMENT RECEIVED,-{pay_amount:.2f},Payments")
+        lines.append(f"{month:02d}/27/2026,PAYMENT RECEIVED,-500.00,Payments")
     return "\n".join(lines)
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    # The card payments and the checking account's payments to those cards are
-    # one list, so the two sides of each payment carry the same amount and land
-    # within a day of each other — which is what makes them match.
-    payments = card_payments()
-    (OUT / "2026 Journey.csv").write_text(JOURNEY.format(rows=journey_rows(payments)), encoding="utf-8")
-    (OUT / "2026 Discover.csv").write_text(DISCOVER.format(rows=discover_rows(payments)), encoding="utf-8")
-    (OUT / "2026 Amex.csv").write_text(AMEX.format(rows=amex_rows(payments)), encoding="utf-8")
-    (OUT / "2026 Checking.csv").write_text(bank_rows(payments), encoding="utf-8")
+    (OUT / "2026 Journey.csv").write_text(JOURNEY.format(rows=journey_rows()), encoding="utf-8")
+    (OUT / "2026 Discover.csv").write_text(DISCOVER.format(rows=discover_rows()), encoding="utf-8")
+    (OUT / "2026 Amex.csv").write_text(AMEX.format(rows=amex_rows()), encoding="utf-8")
+    (OUT / "2026 Checking.csv").write_text(bank_rows(), encoding="utf-8")
     print(OUT)
-
-
-# One card payment per card per month, as the card statement's credit and the
-# checking account's debit. The card side posts a day after the bank side, which
-# is how a payment actually lands.
-PAYMENT_DAY = 25
-
-
-def _day_in(month: int, day: int) -> str:
-    """A real day in 2026, clamped so a February payment is never the 29th."""
-    last = calendar.monthrange(2026, month)[1]
-    return f"2026-{month:02d}-{min(day, last):02d}"
-
-
-def card_payments() -> dict[str, list[tuple[str, float]]]:
-    """The month-by-month payments to each card, shared by both sides.
-
-    Amounts drift a little each month, the way a real balance does, and are the
-    same on both sides so a match is a real match rather than a coincidence.
-    The card side posts a few days after the account side, which is how a
-    payment actually lands.
-    """
-    out: dict[str, list[tuple[str, float]]] = {}
-    for card in ("journey", "discover", "amex"):
-        out[card] = []
-    for month in range(1, 13):
-        out["journey"].append((_day_in(month, PAYMENT_DAY), round(420.00 + month * 3.10, 2)))
-        out["discover"].append((_day_in(month, PAYMENT_DAY + 2), round(310.00 + month * 2.45, 2)))
-        out["amex"].append((_day_in(month, PAYMENT_DAY + 4), round(730.00 + month * 4.80, 2)))
-    return out
 
 
 # A checking account in the owner's export format, comma-separated. The real
@@ -150,7 +105,7 @@ ACCOUNT = "62913756"
 OPENING_BALANCE = 3412.55
 
 
-def bank_rows(payments) -> str:
+def bank_rows() -> str:
     """A year of checking activity, with a running balance after every row.
 
     Deliberately the shapes the later steps have to handle: card payments to
@@ -171,15 +126,13 @@ def bank_rows(payments) -> str:
         add(f"2026-{mm}-15", "ACME CORP DIRECT DEP", "Credit", 2875.44)
         # Rent on the 2nd.
         add(f"2026-{mm}-02", "RENT PAYMENT PARK AVENUE APTS", "Debit", 1850.00)
-        # Card payments. Each one leaves a day before the card statement shows
-        # it arriving, and for the same amount, so the two sides match.
-        for card, description in (
-            ("journey", "CAPITAL ONE CARD PAYMENT"),
-            ("discover", "DISCOVER PAYMENT"),
-            ("amex", "AMEX EPAYMENT"),
-        ):
-            day, amount = payments[card][month - 1]
-            add(day, description, "Debit", amount)
+        # Card payments. These pay the exact credits the three card samples
+        # show, a day or two before the card side posts them, so each payment
+        # matches the statement it belongs to. The card samples are left alone;
+        # the account is what bends to them.
+        add(f"2026-{mm}-25", "CAPITAL ONE CARD PAYMENT", "Debit", 420.00)
+        add(f"2026-{mm}-26", "DISCOVER PAYMENT", "Debit", 310.00)
+        add(f"2026-{mm}-27", "AMEX EPAYMENT", "Debit", 500.00)
         # Everyday spending from the account.
         add(f"2026-{mm}-05", "KROGER #118", "Debit", 84.30 + (month % 4) * 6.15)
         add(f"2026-{mm}-09", "CITY WATER UTILITY", "Debit", 46.80 + (month % 3) * 2.40)

@@ -29,7 +29,9 @@ import {
   looksLikeOwnAccountMove,
   matchAccountTransfers,
   matchCardPayments,
+  rowFlowKey,
 } from "../js/flow.js";
+import { flowNoticeHtml } from "../js/decisions_view.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import { loadTransactions } from "../js/plot_categories.js";
@@ -446,4 +448,45 @@ test("the flow model is stable across a re-upload", () => {
     assert.equal(flowForRow(a, row).kind, flowForRow(b, row).kind);
   }
   void pyFlowModel;
+});
+
+/* ---------- the fixes the reconciliation asked for ---------- */
+
+test("a flow key is unique even when the rows carry no tx_id", () => {
+  // The bug: the fallback key was date plus description, so a CHIPOTLE charge on
+  // the checking account and another on the Journey card the same day collapsed
+  // into one flow and the count came out four rows short.
+  const rows = [
+    { transaction_date: "2026-04-22", amount: "18.30", description: "CHIPOTLE 2210", card: "Checking ••3756", account_kind: "bank" },
+    { transaction_date: "2026-04-22", amount: "17.05", description: "CHIPOTLE 2210", card: "Journey", account_kind: "" },
+  ];
+  const keys = rows.map((row) => rowFlowKey(row));
+  assert.equal(new Set(keys).size, 2, "two rows, two keys");
+  const model = buildFlowModel({ rows });
+  assert.equal(model.flows.size, 2, "and two flows");
+});
+
+test("the same row with and without a tx_id keys the same way", () => {
+  const base = { transaction_date: "2026-04-22", amount: "18.30", description: "CHIPOTLE 2210", card: "Journey" };
+  assert.equal(rowFlowKey({ ...base, tx_id: "abc" }), "abc");
+  assert.equal(rowFlowKey(base), rowFlowKey({ ...base }));
+});
+
+test("the notice counts payments, not the two rows behind each one", () => {
+  // 36 payments is 72 rows. Saying "Matched 72 card payments" doubles every one.
+  const { model } = sampleFlows();
+  const html = flowNoticeHtml({ model, open: false });
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  assert.match(text, /^Matched 36 card payments/, text);
+  assert.ok(!/Matched 72/.test(text), "a payment is one pair, not two rows");
+});
+
+test("the notice says how many payments need a look", () => {
+  const checking = bankCsv([["62913756", "CAPITAL ONE CARD PAYMENT", "2026-01-25", "Debit", "420.00", "1000.00"]]);
+  const rows = assignTransactionIds(importStatementFiles([["Checking.csv", checking]]).transactions);
+  const model = buildFlowModel({ rows });
+  const html = flowNoticeHtml({ model, open: false });
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  assert.match(text, /1 needs a look/, text);
+  assert.ok(!/Matched/.test(text), "nothing matched, so nothing is claimed");
 });

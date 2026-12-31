@@ -232,6 +232,39 @@ class MatchingTests(unittest.TestCase):
         self.assertTrue(model.flow_for(rows[0])["unmatched_payment"])
 
 
+class KeyTests(unittest.TestCase):
+    def test_one_flow_per_row_without_a_tx_id(self):
+        """A date and a description are not unique.
+
+        The sample has a CHIPOTLE charge on the checking account and another on
+        the Journey card the same day; a key without the amount and the card
+        merged them and the count came out four rows short.
+        """
+        rows = [
+            {
+                "transaction_date": "2026-04-22",
+                "amount": "18.30",
+                "description": "CHIPOTLE 2210",
+                "card": "Checking \u2022\u20223756",
+                "account_kind": "bank",
+            },
+            {
+                "transaction_date": "2026-04-22",
+                "amount": "17.05",
+                "description": "CHIPOTLE 2210",
+                "card": "Journey",
+                "account_kind": "",
+            },
+        ]
+        model = build_flow_model(rows)
+        self.assertEqual(len(model.flows), 2, "two rows, two flows")
+
+    def test_the_sample_has_one_flow_per_row(self):
+        rows = sample_rows()
+        model = build_flow_model(rows)
+        self.assertEqual(len(model.flows), len(rows))
+
+
 class TotalsTests(unittest.TestCase):
     def test_the_sample_matches_every_card_payment(self):
         rows = sample_rows()

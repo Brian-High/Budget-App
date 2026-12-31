@@ -194,6 +194,26 @@ function money(value) {
 }
 
 /**
+ * The identity of one row, for the flow map and for linking pairs.
+ *
+ * ``tx_id`` when the app has assigned one. The fallback is the row's whole
+ * identity — date, amount, description, account — because a description and a
+ * date alone are not unique: the sample has a CHIPOTLE charge on the checking
+ * account and another on the Journey card the same day, and a key without the
+ * amount and the card would merge them into one flow.
+ */
+export function rowFlowKey(row) {
+  if (row?.tx_id) return row.tx_id;
+  return [
+    String(row?.transaction_date ?? "").slice(0, 10),
+    Number(row?.amount ?? 0).toFixed(2),
+    String(row?.description ?? ""),
+    String(row?.card ?? ""),
+    String(row?.account_kind ?? ""),
+  ].join("\u0001");
+}
+
+/**
  * A key for one row that is unique even without a ``tx_id``.
  *
  * A description alone is not unique — twelve "DISCOVER PAYMENT" rows in a year —
@@ -360,7 +380,7 @@ export function buildFlowModel({ rows = [], decisions = null, flowFor = null } =
   for (const row of rows) {
     const override = decided(row);
     if (override) {
-      flows.set(row.tx_id || `${row.description}\u0001${row.transaction_date}`, {
+      flows.set(rowFlowKey(row), {
         kind: override,
         reason: "your choice",
         decided: true,
@@ -371,40 +391,28 @@ export function buildFlowModel({ rows = [], decisions = null, flowFor = null } =
   }
 
   const cardPairs = matchCardPayments(open);
-  const cardLinked = new Set();
-  for (const pair of cardPairs) {
-    for (const row of [pair.bank, pair.card]) {
-      const key = row.tx_id || `${row.description}\u0001${row.transaction_date}`;
-      cardLinked.add(key);
-    }
-  }
-
+  // A bank row that already paid a card is not offered to the account-to-account
+  // matcher, so one payment cannot be linked twice.
   const accountPairs = matchAccountTransfers(open, {
     exclude: cardPairs.map((pair) => pair.bank),
   });
-  const accountLinked = new Set();
-  for (const pair of accountPairs) {
-    for (const row of [pair.out, pair.into]) {
-      accountLinked.add(row.tx_id || `${row.description}\u0001${row.transaction_date}`);
-    }
-  }
 
   const pairFor = new Map();
   for (const pair of cardPairs) {
-    const bankKey = pair.bank.tx_id || `${pair.bank.description}\u0001${pair.bank.transaction_date}`;
-    const cardKey = pair.card.tx_id || `${pair.card.description}\u0001${pair.card.transaction_date}`;
+    const bankKey = rowFlowKey(pair.bank);
+    const cardKey = rowFlowKey(pair.card);
     pairFor.set(bankKey, { with: pair.card, kind: "card", days: pair.days });
     pairFor.set(cardKey, { with: pair.bank, kind: "card", days: pair.days });
   }
   for (const pair of accountPairs) {
-    const outKey = pair.out.tx_id || `${pair.out.description}\u0001${pair.out.transaction_date}`;
-    const inKey = pair.into.tx_id || `${pair.into.description}\u0001${pair.into.transaction_date}`;
+    const outKey = rowFlowKey(pair.out);
+    const inKey = rowFlowKey(pair.into);
     pairFor.set(outKey, { with: pair.into, kind: "account", days: pair.days });
     pairFor.set(inKey, { with: pair.out, kind: "account", days: pair.days });
   }
 
   for (const row of open) {
-    const key = row.tx_id || `${row.description}\u0001${row.transaction_date}`;
+    const key = rowFlowKey(row);
     const own = flowFromRow(row);
     const paired = pairFor.get(key);
     if (paired) {
@@ -421,7 +429,7 @@ export function buildFlowModel({ rows = [], decisions = null, flowFor = null } =
   // card already shows what the money bought.
   const unmatchedPayments = [];
   for (const row of open) {
-    const key = row.tx_id || `${row.description}\u0001${row.transaction_date}`;
+    const key = rowFlowKey(row);
     const flow = flows.get(key);
     if (!flow || flow.matched) continue;
     if (!isBankRow(row)) continue;
@@ -463,5 +471,5 @@ export function buildFlowModel({ rows = [], decisions = null, flowFor = null } =
 /** The flow of one row, from a model, by its ``tx_id``. */
 export function flowForRow(model, row) {
   if (!model || !row) return null;
-  return model.flows.get(row.tx_id || `${row.description}\u0001${row.transaction_date}`) || null;
+  return model.flows.get(rowFlowKey(row)) || null;
 }

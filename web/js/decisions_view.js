@@ -301,16 +301,20 @@ export function toastHtml(message) {
  */
 export function flowNoticeHtml({ model, open }) {
   if (!model) return "";
-  const { counts } = model;
-  if (!counts.matched && !counts.unmatched) return "";
+  // A payment is one pair, not two rows: the matched count is the number of
+  // payments the statements agree on, and the unmatched count is already per
+  // payment. Saying "72 card payments" would double every one of them.
+  const payments = (model.pairs || []).filter((pair) => pair.kind === "card").length;
+  const unmatched = (model.unmatchedPayments || []).length;
+  if (!payments && !unmatched) return "";
   const parts = [];
-  if (counts.matched) {
-    parts.push(`Matched ${counts.matched} card payment${counts.matched === 1 ? "" : "s"}`);
+  if (payments) {
+    parts.push(`Matched ${payments} card payment${payments === 1 ? "" : "s"}`);
   }
-  if (counts.unmatched) {
-    parts.push(`${counts.unmatched} need${counts.unmatched === 1 ? "s" : ""} a look`);
+  if (unmatched) {
+    parts.push(`${unmatched} need${unmatched === 1 ? "s" : ""} a look`);
   }
-  const tone = counts.unmatched ? " flow-note-attention" : "";
+  const tone = unmatched ? " flow-note-attention" : "";
   return `<button type="button" class="flow-note${tone}" data-flow-review aria-expanded="${open ? "true" : "false"}">
     <span class="flow-note-text">${escapeHtml(parts.join(" · "))}</span>
     <span class="flow-note-more" aria-hidden="true">${open ? "Hide" : "See them"} ›</span>

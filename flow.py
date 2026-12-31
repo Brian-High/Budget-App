@@ -248,7 +248,25 @@ def _issuer_agrees(bank_row, card_row) -> bool:
 
 
 def _tx_key(row) -> str:
-    return str(row.get("tx_id") or "") or f"{row.get('description')}\u0001{row.get('transaction_date')}"
+    """A key for one row that is unique even without a ``tx_id``.
+
+    The fallback is the row's whole identity — date, amount, description and
+    account — because a description and a date alone are not unique: the sample
+    has a CHIPOTLE charge on the checking account and another on the Journey card
+    the same day, and a key without the amount and the card would merge them.
+    """
+    tx_id = str(row.get("tx_id") or "")
+    if tx_id:
+        return tx_id
+    return "\u0001".join(
+        (
+            str(row.get("transaction_date") or "")[:10],
+            f"{_amount_of(row):.2f}",
+            str(row.get("description") or ""),
+            str(row.get("card") or ""),
+            str(row.get("account_kind") or ""),
+        )
+    )
 
 
 def _row_key(row, index: int) -> str:

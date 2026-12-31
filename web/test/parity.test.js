@@ -296,6 +296,7 @@ test("the flow model matches Python", () => {
   assert.equal(model.pairs.length, fixture.flow.pairs);
   assert.equal(model.unmatchedPayments.length, fixture.flow.unmatched);
 
+  assert.equal(model.flows.size, rows.length, "one flow per row");
   for (const row of fixture.flow.cases) {
     const { kind } = flowFromRow({
       description: row.description,
@@ -311,4 +312,18 @@ test("the flow model matches Python", () => {
   for (const [description, expected] of Object.entries(fixture.flow.card_payment_readings)) {
     assert.equal(looksLikeCardPayment(description), expected, description);
   }
+});
+
+test("the flow model keys every row, even without a tx_id", () => {
+  // The bug the reconciliation found: the Python fallback key was date plus
+  // description, which merged a bank and a card charge at the same shop on the
+  // same day. Four rows collapsed and the two apps disagreed by four.
+  const rows = fixture.import.transactions;
+  const model = buildFlowModel({ rows });
+  assert.equal(model.flows.size, rows.length, "one flow per row");
+  const kinds = { spending: 0, income: 0, refund: 0, transfer: 0 };
+  for (const flow of model.flows.values()) kinds[flow.kind] += 1;
+  assert.equal(kinds.spending, fixture.flow.counts.spending);
+  assert.equal(kinds.income, fixture.flow.counts.income);
+  assert.equal(kinds.transfer, fixture.flow.counts.transfer);
 });

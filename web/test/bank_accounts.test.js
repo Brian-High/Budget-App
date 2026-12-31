@@ -771,3 +771,37 @@ test("the bundled samples include the bank file and still import as a set", () =
     "exactly one sample is a bank account",
   );
 });
+
+/* ---------- the bundled samples stay honest ---------- */
+
+test("the card samples are the ones the app has always shipped", () => {
+  // Regression: step 2 briefly rewrote each card's payment credit so it would
+  // match the checking account, which quietly changed what the sample cards say.
+  // The account bends to the cards, never the other way round.
+  //
+  // Pinned by content, not by a checksum of the whole file, so an unrelated
+  // sample change is still visible in a diff rather than failing here.
+  const expected = {
+    "2026 Journey.csv": { description: "AUTOPAY PAYMENT", amount: "420.00", day: "2026-01-25" },
+    "2026 Discover.csv": { description: "INTERNET PAYMENT", amount: "-310.00", day: "01/26/2026" },
+    "2026 Amex.csv": { description: "PAYMENT RECEIVED", amount: "-500.00", day: "01/27/2026" },
+  };
+  for (const [name, want] of Object.entries(expected)) {
+    const text = readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8");
+    const line = text.split(/\r?\n/).find((row) => row.includes(want.description));
+    assert.ok(line, `${name} has no ${want.description}`);
+    assert.ok(line.includes(want.amount), `${name}: ${want.description} is not ${want.amount}`);
+    assert.ok(line.startsWith(want.day), `${name}: ${want.description} is not on ${want.day}`);
+  }
+});
+
+test("the checking account pays the exact amounts the card samples show", () => {
+  // This is what makes all 36 payments match without touching a card sample.
+  const result = importStatementFiles([
+    ["2026 Checking.csv", readFileSync(new URL("../sample/2026 Checking.csv", import.meta.url), "utf8")],
+  ]);
+  const payments = result.transactions.filter((row) => /CARD PAYMENT|DISCOVER PAYMENT|AMEX EPAYMENT/.test(row.description));
+  assert.equal(payments.length, 36);
+  const amounts = new Set(payments.map((row) => Number(row.amount).toFixed(2)));
+  assert.deepEqual([...amounts].sort(), ["310.00", "420.00", "500.00"]);
+});
