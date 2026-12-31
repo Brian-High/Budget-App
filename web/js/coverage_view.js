@@ -1,10 +1,11 @@
 /** Gantt-style statement coverage timeline for the Statements page.
  *
  * One row per card, and one continuous bar per row: solid where a file covers
- * the dates and the card was used, hatched where a file covers them but the
- * card was quiet, and red where no file covers them — a hole between statements
- * or a tail after the last one. That makes the actionable thing, a missing
- * statement, the only thing on the chart that is red.
+ * the dates and the card was used, red-hatched where a file covers them but the
+ * card was quiet, and solid red where no file covers them — a hole between
+ * statements or a tail after the last one. Both kinds of trouble are red; the
+ * hatch says the statements are there and the card was quiet, the solid fill
+ * says a statement is probably missing.
  *
  * The geometry is a pure function (`coverageGeometry`) so it can be tested
  * without a DOM; `mountCoverage` only draws it.
@@ -23,10 +24,26 @@ const CHROME = {
   label: "var(--chart-label)",
 };
 
+/**
+ * The widest stretch of time the chart ever shows at once, in months.
+ *
+ * Beyond this the timeline scrolls inside its container instead of squeezing
+ * three years into a phone. Two years is the point where a month is still wide
+ * enough to see a gap in, and it matches how far back a statement folder
+ * usually goes.
+ */
+export const MAX_VISIBLE_MONTHS = 24;
+
+/** At or below this container width the names sit above their bars. */
+export const NARROW_WIDTH = 600;
+
 const ROW_H = 34;
-const BAR_H = 12;
 const TOP = 26;
 const BOTTOM = 26;
+/** Row metrics when the name sits above the bar instead of beside it. */
+const STACK_ROW_H = 46;
+const STACK_TOP = 10;
+const STACK_BAR_H = 12;
 /** Room for the card name, plus the gutter that keeps it off the left edge. */
 export const LABEL_W = 92;
 export const LABEL_PAD = 8;
@@ -58,6 +75,40 @@ export function fitLabel(name, maxWidth, { charWidth = LABEL_CHAR_W } = {}) {
 }
 
 /**
+ * How wide the timeline is drawn, and how far it can scroll.
+ *
+ * The cap is on *time*, not pixels: at most `MAX_VISIBLE_MONTHS` months are on
+ * screen at once. Under that the chart fits its container exactly. Past it the
+ * plot grows in proportion — so the visible window is always two years wide —
+ * and the container scrolls to reveal the rest.
+ *
+ * Doing it this way means a three-year range on a desktop fills the container
+ * (24 months across it, the rest scrolled off) instead of being squeezed into a
+ * narrow strip with dead space beside it.
+ *
+ * @param {object} options
+ * @param {number} options.width        container width in px
+ * @param {number} options.monthCount   months in the model
+ * @param {number} options.labelWidth   left label column (0 when names sit above)
+ * @returns {{contentWidth:number, plotW:number, scrolls:boolean, maxScroll:number, visibleMonths:number}}
+ */
+export function timelineWidth({ width, monthCount, labelWidth = LABEL_W }) {
+  const usable = Math.max(40, width - labelWidth - 8);
+  const months = Math.max(1, monthCount);
+  const scrolls = months > MAX_VISIBLE_MONTHS;
+  const plotW = scrolls ? Math.round((usable * months) / MAX_VISIBLE_MONTHS) : usable;
+  const contentWidth = plotW + labelWidth + 8;
+  return {
+    contentWidth,
+    plotW,
+    scrolls,
+    maxScroll: scrolls ? contentWidth - width : 0,
+    // How much time is on screen at once, which is the cap when scrolling.
+    visibleMonths: Math.min(months, MAX_VISIBLE_MONTHS),
+  };
+}
+
+/**
  * Pure layout maths for the timeline.
  *
  * @param {object} model  buildCoverageModel() output
@@ -65,21 +116,37 @@ export function fitLabel(name, maxWidth, { charWidth = LABEL_CHAR_W } = {}) {
  * @param {number} options.width  drawing width in px
  * @returns {{width:number,height:number,rows:Array,ticks:Array,labelW:number}}
  */
-export function coverageGeometry(model, { width = 640, labelWidth = LABEL_W } = {}) {
+export function coverageGeometry(model, { width = 640, labelWidth = null } = {}) {
   const cards = model?.cards || [];
   const range = model?.range || {};
+  const months = model?.months || [];
   const startDay = range.startDay;
   const endDay = range.endDay;
   const span = startDay == null || endDay == null ? 0 : Math.max(1, endDay - startDay + 1);
-  const plotLeft = labelWidth;
-  const plotW = Math.max(40, width - plotLeft - 8);
+
+  // A phone puts the name above the bar so the timeline gets the whole width.
+  const stacked = labelWidth == null ? width < NARROW_WIDTH : labelWidth === 0;
+  const labelCol = stacked ? 0 : labelWidth ?? LABEL_W;
+  const timing = timelineWidth({ width, monthCount: months.length, labelWidth: labelCol });
+  // With no label column the plot starts at the very edge, so the first and
+  // last tick labels need a gutter of their own or they are cut in half.
+  const pad = stacked ? 16 : 0;
+  const plotLeft = labelCol + pad;
+  const plotW = Math.max(40, timing.plotW - pad * 2);
+
+  const rowH = stacked ? STACK_ROW_H : ROW_H;
+  const rowTop = stacked ? STACK_TOP : TOP;
+  const barH = stacked ? STACK_BAR_H : 12;
 
   const x = (day) => plotLeft + ((day - startDay) / span) * plotW;
 
   const rows = cards.map((card, index) => {
-    const top = TOP + index * ROW_H;
-    const barTop = top + (ROW_H - 10 - BAR_H) / 2;
-    const label = fitLabel(card.name, plotLeft - LABEL_PAD - 6);
+    const top = rowTop + index * rowH;
+    const barTop = stacked ? top + 18 : top + (rowH - 10 - barH) / 2;
+    // Above the bar the name has the whole plot width to run in; beside it, only
+    // the label column.
+    const labelRoom = stacked ? plotW : plotLeft - LABEL_PAD - 6;
+    const label = fitLabel(card.name, labelRoom);
     const color = card.color || cardColor(card.name, index);
     const segments = (card.segments || []).map((segment) => ({
       kind: segment.kind,
@@ -88,17 +155,19 @@ export function coverageGeometry(model, { width = 640, labelWidth = LABEL_W } = 
       w: Math.max(2, x(segment.endDay + 1) - x(segment.startDay)),
       startDay: segment.startDay,
       endDay: segment.endDay,
-      color: segment.kind === "missing" ? MISSING_COLOR : color,
+      color: segment.kind === "spending" ? color : MISSING_COLOR,
     }));
     return {
       name: card.name,
       label: label.text,
       labelTruncated: label.truncated,
       labelX: LABEL_PAD,
+      labelY: stacked ? top + 11 : barTop + barH / 2 + 4,
       color,
       top,
       barTop,
-      midY: barTop + BAR_H / 2,
+      barH,
+      midY: barTop + barH / 2,
       status: card.status,
       segments,
       /** The files behind this row, for the tooltip on solid stretches. */
@@ -111,7 +180,6 @@ export function coverageGeometry(model, { width = 640, labelWidth = LABEL_W } = 
     };
   });
 
-  const months = model?.months || [];
   const ticks = monthTickBudget(plotW, months.length).map((index) => {
     const ym = months[index];
     const day = toDayNumber(`${ym}-01`);
@@ -122,8 +190,20 @@ export function coverageGeometry(model, { width = 640, labelWidth = LABEL_W } = 
     };
   });
 
-  const height = TOP + Math.max(1, cards.length) * ROW_H + BOTTOM;
-  return { width, height, plotLeft, plotW, rows, ticks, labelW: plotLeft, span };
+  const height = rowTop + Math.max(1, cards.length) * rowH + BOTTOM;
+  return {
+    width: timing.contentWidth,
+    height,
+    plotLeft,
+    plotW,
+    rows,
+    ticks,
+    labelW: plotLeft,
+    span,
+    stacked,
+    scrolls: timing.scrolls,
+    maxScroll: timing.maxScroll,
+  };
 }
 
 /**
@@ -227,13 +307,16 @@ function dayIso(day) {
 }
 
 /**
- * A short caption for a card row, shown beside the bars on wide screens and
- * under the name on narrow ones.
+ * Which status-row tone a card's status maps to.
+ *
+ * `quiet` gets its own tone because the chart draws a quiet stretch in red, so
+ * its row should read as a warning rather than as an ordinary note.
  */
 export function statusTone(status) {
   if (!status) return "ok";
   if (status.kind === "gap") return "gap";
-  if (status.kind === "quiet" || status.kind === "ends-early" || status.kind === "starts-late") return "warn";
+  if (status.kind === "quiet") return "quiet";
+  if (status.kind === "ends-early" || status.kind === "starts-late") return "warn";
   return "ok";
 }
 
@@ -247,10 +330,10 @@ function ensureTooltip(host) {
   return tip;
 }
 
-/** Unique per row, and per mount so two charts on a page never share a hatch. */
+/** Unique per mount, so two charts on a page never share a hatch. */
 let patternSeq = 0;
-function patternId(index) {
-  return `coverage-hatch-${patternSeq}-${index}`;
+function patternId() {
+  return `coverage-hatch-${patternSeq}`;
 }
 
 function legendHtml() {
@@ -281,45 +364,55 @@ function hideTooltip(host) {
 /**
  * Draw the timeline into `host`.
  *
+ * The chart owns a scroll container inside `host` so that a range wider than
+ * the cap scrolls horizontally without taking the legend or the status list
+ * with it. `host` stays the positioning context for the tooltip.
+ *
  * @param {HTMLElement} host
  * @param {object} model  buildCoverageModel() output
  */
 export function mountCoverage(host, model) {
   if (!host) return;
   host.classList.add("svg-chart", "coverage-chart");
+  const tooltip = ensureTooltip(host);
   host.innerHTML = "";
+  host.appendChild(tooltip);
   if (!model?.cards?.length) return;
   patternSeq += 1;
 
-  // The SVG is drawn at the width it will actually occupy, so a phone gets
-  // fewer month labels instead of 12 squeezed into 280px.
-  const width = Math.max(300, Math.round(host.clientWidth || host.parentElement?.clientWidth || 320));
+  const width = Math.max(280, Math.round(host.clientWidth || host.parentElement?.clientWidth || 320));
   const geo = coverageGeometry(model, { width });
   const multiYear = Boolean(model.range?.multiYear);
 
+  // A scrolling chart gets a gutter so its last tick label is not cut off.
+  const gutter = geo.scrolls ? 14 : 0;
+  const svgW = geo.width + gutter;
+
   const svg = el("svg", {
-    viewBox: `0 0 ${geo.width} ${geo.height}`,
-    width: "100%",
+    viewBox: `0 0 ${svgW} ${geo.height}`,
+    width: geo.scrolls ? svgW : "100%",
     height: geo.height,
     role: "img",
     "aria-label": `Statement coverage for ${model.cards.length} card${model.cards.length === 1 ? "" : "s"}`,
   });
 
-  // The hatch for "no spending": diagonal stripes in the card's own colour at
-  // low opacity, so a quiet stretch still reads as that card's row.
+  // The hatch for "no spending": diagonal stripes in the same red as a missing
+  // statement, over a transparent base. Solid red and red hatch are told apart
+  // by fill, not by hue — the stripes leave two thirds of the bar dark, so a
+  // hatched run reads much lighter than a solid one even at phone size.
   const defs = el("defs", {});
-  geo.rows.forEach((row, index) => {
-    const pattern = el("pattern", {
-      id: patternId(index),
-      width: 6,
-      height: 6,
-      patternUnits: "userSpaceOnUse",
-      patternTransform: "rotate(45)",
-    });
-    pattern.appendChild(el("rect", { width: 6, height: 6, fill: "transparent" }));
-    pattern.appendChild(el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: row.color, "stroke-width": 2.5, "stroke-opacity": 0.55 }));
-    defs.appendChild(pattern);
+  const pattern = el("pattern", {
+    id: patternId(),
+    width: 7,
+    height: 7,
+    patternUnits: "userSpaceOnUse",
+    patternTransform: "rotate(45)",
   });
+  pattern.appendChild(el("rect", { width: 7, height: 7, fill: "transparent" }));
+  pattern.appendChild(
+    el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: MISSING_COLOR, "stroke-width": 2.6, "stroke-opacity": 0.9 }),
+  );
+  defs.appendChild(pattern);
   svg.appendChild(defs);
 
   // Month grid: a faint line per tick, behind everything else.
@@ -328,7 +421,7 @@ export function mountCoverage(host, model) {
       el("line", {
         x1: tick.x,
         x2: tick.x,
-        y1: TOP - 6,
+        y1: geo.stacked ? 0 : TOP - 6,
         y2: geo.height - BOTTOM + 4,
         stroke: CHROME.grid,
         "stroke-width": 1,
@@ -345,24 +438,28 @@ export function mountCoverage(host, model) {
     svg.appendChild(label);
   }
 
-  geo.rows.forEach((row, rowIndex) => {
-    // Card name on the left, inside the padded label column so it can never
-    // run off the edge. A name too long for the column ends in an ellipsis.
-    const name = el("text", {
-      x: row.labelX,
-      y: row.midY + 4,
-      fill: CHROME.label,
-      "font-size": 11,
-      "font-weight": 600,
-    });
-    name.textContent = row.label;
-    if (row.labelTruncated) {
-      const title = el("title", {});
-      title.textContent = row.name;
-      name.appendChild(title);
-      name.setAttribute("aria-label", row.name);
+  geo.rows.forEach((row) => {
+    // The card name: above the bar on a phone so the timeline gets the whole
+    // width, or in the left column when there is room for one. A scrolling
+    // chart draws its names in the sticky overlay instead, so they stay put.
+    if (!geo.scrolls) {
+      const name = el("text", {
+        x: row.labelX,
+        y: row.labelY,
+        fill: CHROME.label,
+        "font-size": geo.stacked ? 10.5 : 11,
+        "font-weight": 600,
+        class: "coverage-row-label",
+      });
+      name.textContent = row.label;
+      if (row.labelTruncated) {
+        const title = el("title", {});
+        title.textContent = row.name;
+        name.appendChild(title);
+        name.setAttribute("aria-label", row.name);
+      }
+      svg.appendChild(name);
     }
-    svg.appendChild(name);
 
     // A hairline through the row keeps the timeline readable between bars.
     svg.appendChild(
@@ -377,9 +474,9 @@ export function mountCoverage(host, model) {
       }),
     );
 
-    // One continuous bar per card: solid where there is spending, hatched where
-    // the statements cover the dates but the card was quiet, red where we think
-    // a statement is missing.
+    // One continuous bar per card: solid in the card's colour where there is
+    // spending, red-hatched where the statements cover the dates but the card
+    // was quiet, solid red where we think a statement is missing.
     row.segments.forEach((segment, index) => {
       const first = index === 0;
       const last = index === row.segments.length - 1;
@@ -389,12 +486,10 @@ export function mountCoverage(host, model) {
         x: segment.x,
         y: row.barTop,
         width: Math.max(1, segment.w),
-        height: BAR_H,
+        height: row.barH,
         rx: first || last ? 4 : 0,
         ry: first || last ? 4 : 0,
-        fill: segment.kind === "quiet" ? `url(#${patternId(rowIndex)})` : segment.color,
-        stroke: segment.kind === "quiet" ? segment.color : null,
-        "stroke-width": segment.kind === "quiet" ? 1 : null,
+        fill: segment.kind === "quiet" ? `url(#${patternId()})` : segment.color,
         "data-kind": segment.kind,
         "data-card": row.name,
         "data-start-day": segment.startDay,
@@ -408,8 +503,48 @@ export function mountCoverage(host, model) {
     });
   });
 
-  host.appendChild(svg);
+  const scroller = document.createElement("div");
+  scroller.className = "coverage-scroll";
+  scroller.tabIndex = 0;
+  scroller.setAttribute("role", "group");
+  scroller.setAttribute("aria-label", "Coverage timeline, scrolls to see earlier months");
+  scroller.appendChild(svg);
+  host.appendChild(scroller);
+
+  // When the timeline scrolls, the card names are lifted out of it and pinned
+  // to the left edge of the visible window. A name that scrolls away with the
+  // bars would leave a row of anonymous coloured strips.
+  if (geo.scrolls) {
+    const sticky = document.createElement("div");
+    sticky.className = `coverage-sticky-labels${geo.stacked ? " stacked" : ""}`;
+    sticky.setAttribute("aria-hidden", "true");
+    // On a phone the names sit above their bars, so the overlay only needs a
+    // chip behind each name; on a wide chart it is exactly the label column.
+    const overlayW = geo.stacked ? 104 : geo.labelW;
+    sticky.style.width = `${overlayW}px`;
+    // Stop at the end of the plot, so the legend below is never faded out.
+    sticky.style.height = `${geo.height}px`;
+    for (const row of geo.rows) {
+      const item = document.createElement("span");
+      item.className = "coverage-sticky-label";
+      item.textContent = row.label;
+      item.style.top = `${row.labelY - 11}px`;
+      item.style.maxWidth = `${overlayW - 12}px`;
+      item.title = row.name;
+      sticky.appendChild(item);
+    }
+    host.appendChild(sticky);
+  }
   host.insertAdjacentHTML("beforeend", legendHtml());
+
+  // Open on the most recent months: the end of the data is what the visitor is
+  // usually looking for, and it is where a missing statement shows up.
+  if (geo.scrolls) {
+    scroller.scrollLeft = scroller.scrollWidth - scroller.clientWidth;
+    host.classList.add("is-scrollable");
+  } else {
+    host.classList.remove("is-scrollable");
+  }
 
   // Hover and tap both show the same tooltip; tapping is what a phone can do.
   const rowByName = new Map(geo.rows.map((row) => [row.name, row]));

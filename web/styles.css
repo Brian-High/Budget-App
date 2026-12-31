@@ -1337,9 +1337,64 @@ button.sa-year { color: var(--accent); }
 }
 .coverage-chart { width: 100%; min-width: 0; }
 .coverage-chart svg { display: block; width: 100%; height: auto; }
+/* A range wider than the cap scrolls here, so the legend and status list below
+   stay put while the timeline moves. */
+.coverage-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.coverage-scroll::-webkit-scrollbar { height: 6px; }
+.coverage-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+.coverage-scroll::-webkit-scrollbar-track { background: transparent; }
+/* A scrolled chart's SVG is drawn at its own width, not the container's. */
+.coverage-scroll > svg { width: auto; max-width: none; flex: 0 0 auto; }
+.coverage-chart.is-scrollable .coverage-scroll {
+  padding-bottom: 0.2rem;
+  /* Fades the cut edge so it is obvious there is more timeline to the left. */
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 100%);
+}
 .coverage-seg { cursor: pointer; }
 .coverage-seg:hover { filter: brightness(1.3); }
 .coverage-seg.missing:hover { filter: brightness(1.15); }
+
+/* Card names pinned to the left of a scrolling timeline, so a row is never an
+   anonymous strip once the bars have moved. The fade behind them keeps the
+   bars from running straight into the text; the overlay's width and height are
+   set in JS to the label column and the plot, so it never covers the legend. */
+.coverage-sticky-labels {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(to right, var(--panel) 72%, transparent 100%);
+}
+.coverage-sticky-label {
+  position: absolute;
+  left: 0.4rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--chart-label);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+/* On a phone the names sit above their bars rather than beside them, so the
+   fade would dim the bars it covers. Each name gets its own chip instead. */
+.coverage-sticky-labels.stacked { background: none; }
+.coverage-sticky-labels.stacked .coverage-sticky-label {
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: var(--panel);
+}
 
 /* The key under the chart: one swatch per stretch kind. */
 .coverage-legend {
@@ -1363,13 +1418,13 @@ button.sa-year { color: var(--accent); }
 /* Solid is "there is spending": a neutral ink, since the swatch cannot know
    which card's colour it is standing in for. */
 .coverage-swatch.spending { background: var(--chart-label); }
-/* Hatched stands for "covered, but quiet". */
+/* Red hatch stands for "covered, but the card was quiet" — the same red as a
+   missing statement, at a lighter density so the two never blur together. */
 .coverage-swatch.quiet {
-  border: 1px solid var(--muted);
   background-image: repeating-linear-gradient(
     45deg,
-    var(--muted) 0 1.5px,
-    transparent 1.5px 4px
+    var(--chart-missing) 0 1.5px,
+    transparent 1.5px 4.5px
   );
 }
 .coverage-swatch.missing { background: var(--chart-missing); }
@@ -1419,6 +1474,13 @@ button.sa-year { color: var(--accent); }
 }
 .coverage-status-row.gap .coverage-verdict,
 .coverage-status-row.warn .coverage-verdict { color: var(--warn); }
+/* A quiet stretch is a warning too, since the chart draws it red: the verdict
+   keeps the warning ink rather than dropping back to grey. */
+.coverage-status-row.quiet {
+  background: rgba(224, 96, 95, 0.08);
+  border-color: rgba(224, 96, 95, 0.22);
+}
+.coverage-status-row.quiet .coverage-verdict { color: var(--chart-missing); }
 .coverage-hint { margin: 0.4rem 0 0; font-size: 0.74rem; }
 
 @media (max-width: 860px) {

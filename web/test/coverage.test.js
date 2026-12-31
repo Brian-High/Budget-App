@@ -417,23 +417,71 @@ test("card labels are padded off the edge and shortened with an ellipsis", async
   const { coverageGeometry, fitLabel, LABEL_CHAR_W } = await import("../js/coverage_view.js");
   const files = [steadyFile("Journey", "2026-01"), steadyFile("A very long card name", "2026-01")];
   const model = buildCoverageModel({ files });
-  const geo = coverageGeometry(model, { width: 350 });
-  for (const row of geo.rows) {
+
+  // Wide: the name sits in the left column and must stay inside it.
+  const wide = coverageGeometry(model, { width: 900 });
+  for (const row of wide.rows) {
     // Regression: the label used to be drawn at x=0 and "Journey" lost its J.
     assert.ok(row.labelX >= 8, `${row.name} must be padded off the edge`);
-    assert.ok(row.labelX + row.label.length * LABEL_CHAR_W <= geo.plotLeft, `${row.label} must fit its column`);
+    assert.ok(
+      row.labelX + row.label.length * LABEL_CHAR_W <= wide.plotLeft,
+      `${row.label} must fit its column`,
+    );
     if (row.labelTruncated) assert.ok(row.label.endsWith("…"), `${row.label} must end in an ellipsis`);
     else assert.equal(row.label, row.name);
   }
-  const long = geo.rows.find((row) => row.name === "A very long card name");
-  assert.equal(long.labelTruncated, true);
-  assert.ok(long.label.endsWith("…"));
-  // The full name survives for the tooltip and screen readers.
-  assert.equal(long.name, "A very long card name");
+
+  // Narrow: the name sits above the bar and gets the whole plot width, so it
+  // has far more room than the column did.
+  const narrow = coverageGeometry(model, { width: 390 });
+  assert.equal(narrow.stacked, true);
+  const roomInColumn = wide.plotLeft - 8 - 6;
+  const roomAboveBar = narrow.plotW;
+  assert.ok(roomAboveBar > roomInColumn, "above the bar there is more room than in the column");
+
+  // A name that had to be cut in the column now fits above the bar.
+  const long = narrow.rows.find((row) => row.name === "A very long card name");
+  assert.equal(long.label, "A very long card name", "the extra room should fit this name whole");
+
+  // Something genuinely too long is still cut, and keeps its full name.
+  const tooLong = "A card name so long that no phone could ever hope to show the whole thing at once in one line";
+  const huge = coverageGeometry(
+    buildCoverageModel({ files: [steadyFile(tooLong, "2026-01")] }),
+    { width: 390 },
+  );
+  assert.equal(huge.rows[0].labelTruncated, true);
+  assert.ok(huge.rows[0].label.endsWith("…"));
+  assert.equal(huge.rows[0].name, tooLong);
 
   assert.deepEqual(fitLabel("Amex", 60), { text: "Amex", truncated: false });
   assert.equal(fitLabel("Extraordinarily long", 60).truncated, true);
   assert.ok(fitLabel("Extraordinarily long", 60).text.endsWith("…"));
+});
+
+test("a narrow chart puts the name above the bar and gives the bar the full width", async () => {
+  const { coverageGeometry, NARROW_WIDTH } = await import("../js/coverage_view.js");
+  const model = buildCoverageModel({ files: [steadyFile("Journey", "2026-01")] });
+
+  const narrow = coverageGeometry(model, { width: 390 });
+  assert.equal(narrow.stacked, true);
+  assert.equal(narrow.labelW, 16, "no label column on a phone, just a tick gutter");
+  assert.equal(narrow.rows[0].labelX, 8, "the name still keeps a gutter");
+  // The bar uses nearly all the width the label column used to take.
+  assert.ok(narrow.plotW > 390 - 92 - 8, "the bar should use the width the column used to take");
+  // The name sits above the bar, not beside it.
+  assert.ok(narrow.rows[0].labelY < narrow.rows[0].barTop, "the name must sit above its bar");
+  // Every tick label fits inside the drawing, so none is cut in half.
+  for (const tick of narrow.ticks) {
+    assert.ok(tick.x - 12 >= 0, `${tick.label} would be clipped at the left edge`);
+    assert.ok(tick.x + 12 <= narrow.width, `${tick.label} would be clipped at the right edge`);
+  }
+
+  // The breakpoint itself, both sides.
+  assert.equal(coverageGeometry(model, { width: NARROW_WIDTH }).stacked, false);
+  assert.equal(coverageGeometry(model, { width: NARROW_WIDTH - 1 }).stacked, true);
+  // An explicit labelWidth still wins, which is what a caller or a test wants.
+  assert.equal(coverageGeometry(model, { width: 390, labelWidth: 0 }).stacked, true);
+  assert.equal(coverageGeometry(model, { width: 390, labelWidth: 92 }).stacked, false);
 });
 
 test("a month tick is dropped rather than crowd the one before it", async () => {
@@ -592,4 +640,175 @@ test("the legend swatches are styled for each kind, and red comes from the palet
   // The hatch is a real diagonal pattern, not a flat fill.
   assert.match(css, /\.coverage-swatch\.quiet\s*\{[^}]*repeating-linear-gradient\(\s*45deg/);
   assert.match(css, /--chart-missing:\s*#e0605f/);
+});
+
+/* ---------- red hatch for quiet, solid red for missing ---------- */
+
+test("a quiet stretch is drawn in the missing red, not the card colour", async () => {
+  const { coverageGeometry } = await viewModule();
+  const { MISSING_COLOR } = await import("../js/palette.js");
+  const dates = [];
+  for (const month of ["2026-01", "2026-02", "2026-03", "2026-06"]) dates.push(`${month}-05`, `${month}-20`);
+  const model = buildCoverageModel({
+    files: [{ name: "lull.csv", card: "Lull", dates, count: dates.length }],
+    colorFor: () => "#628ccb",
+  });
+  const [row] = coverageGeometry(model, { width: 640 }).rows;
+  const quiet = row.segments.filter((segment) => segment.kind === "quiet");
+  const spending = row.segments.filter((segment) => segment.kind === "spending");
+  assert.ok(quiet.length >= 1);
+  for (const segment of quiet) assert.equal(segment.color, MISSING_COLOR, "quiet uses the red, not the card hue");
+  for (const segment of spending) assert.equal(segment.color, "#628ccb");
+});
+
+test("solid red and red hatch are told apart by fill, not by hue", async () => {
+  // Both kinds are the same red; what separates them is the pattern fill, so a
+  // missing run is a flat block and a quiet run is stripes with dark between.
+  const source = readFileSync(new URL("../js/coverage_view.js", import.meta.url), "utf8");
+  assert.match(source, /MISSING_COLOR/);
+  // The hatch pattern is built from the same red, over a transparent base.
+  assert.match(source, /stroke:\s*MISSING_COLOR/);
+  assert.match(source, /fill:\s*"transparent"/);
+  // Only the quiet kind gets the pattern; missing stays a solid fill.
+  assert.match(source, /segment\.kind === "quiet" \? `url\(#\$\{patternId\(\)\}\)` : segment\.color/);
+
+  // The stripes must leave a clear majority of the bar dark, or a hatched run
+  // would read as solid at phone size.
+  const tile = /width:\s*7,\s*height:\s*7/.test(source);
+  assert.ok(tile, "the pattern tile is 7px");
+  const stripe = /"stroke-width":\s*([\d.]+),\s*"stroke-opacity":\s*([\d.]+)/.exec(source);
+  assert.ok(stripe, "the stripe has an explicit width and opacity");
+  assert.ok(Number(stripe[1]) / 7 <= 0.45, "stripes must cover less than half the tile");
+  assert.ok(Number(stripe[2]) >= 0.85, "but the stripes themselves must be strong, not washed out");
+});
+
+test("a quiet card's status row reads as a warning, not a plain note", async () => {
+  const { statusTone } = await viewModule();
+  assert.equal(statusTone({ kind: "quiet" }), "quiet");
+  // The other problem kinds keep their own tones.
+  assert.equal(statusTone({ kind: "gap" }), "gap");
+  assert.equal(statusTone({ kind: "ends-early" }), "warn");
+  assert.equal(statusTone({ kind: "starts-late" }), "warn");
+  assert.equal(statusTone({ kind: "complete" }), "ok");
+
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const rule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = css.match(new RegExp(`${escaped}\\s*[,{]`));
+    assert.ok(match, `missing rule ${selector}`);
+    const open = css.indexOf("{", match.index);
+    return css.slice(open, css.indexOf("}", open));
+  };
+  // It is tinted, and its verdict is red like the chart's quiet stretches.
+  assert.match(rule(".coverage-status-row.quiet"), /background:/);
+  assert.match(rule(".coverage-status-row.quiet .coverage-verdict"), /var\(--chart-missing\)/);
+});
+
+/* ---------- the visible window: at most two years, then scroll ---------- */
+
+/** Three full years, one file per month, so the span is unambiguous. */
+function threeYears(card = "Amex") {
+  const files = [];
+  for (const year of [2024, 2025, 2026]) {
+    for (let month = 1; month <= 12; month += 1) {
+      files.push(steadyFile(card, `${year}-${String(month).padStart(2, "0")}`));
+    }
+  }
+  return files;
+}
+
+test("a range under two years fits the width instead of scrolling", async () => {
+  const { timelineWidth, MAX_VISIBLE_MONTHS } = await viewModule();
+  const fit = timelineWidth({ width: 1105, monthCount: MAX_VISIBLE_MONTHS, labelWidth: 92 });
+  assert.equal(fit.scrolls, false);
+  assert.equal(fit.maxScroll, 0);
+  // The plot takes whatever the container gives it.
+  assert.equal(fit.plotW, 1105 - 92 - 8);
+  assert.equal(fit.visibleMonths, MAX_VISIBLE_MONTHS);
+});
+
+test("a range wider than two years scrolls, with exactly two years on screen", async () => {
+  const { timelineWidth, MAX_VISIBLE_MONTHS } = await viewModule();
+  const width = 1105;
+  const labelWidth = 92;
+  const wide = timelineWidth({ width, monthCount: 36, labelWidth });
+  assert.equal(wide.scrolls, true);
+  assert.ok(wide.maxScroll > 0, "there must be something to scroll to");
+  assert.equal(wide.visibleMonths, MAX_VISIBLE_MONTHS);
+  // 36 months across a plot that is 24 months wide: the window is exactly two
+  // years of time, and a third of the drawing is scrolled off.
+  const usable = width - labelWidth - 8;
+  assert.equal(wide.plotW, Math.round((usable * 36) / MAX_VISIBLE_MONTHS));
+  assert.equal(wide.maxScroll, wide.plotW + labelWidth + 8 - width);
+  // A month keeps the same width it would have had on a two-year chart.
+  const twoYear = timelineWidth({ width, monthCount: MAX_VISIBLE_MONTHS, labelWidth });
+  assert.ok(Math.abs(wide.plotW / 36 - twoYear.plotW / MAX_VISIBLE_MONTHS) < 0.6);
+});
+
+test("a three-year model reports that it scrolls, and keeps the whole span", async () => {
+  const { coverageGeometry } = await viewModule();
+  const model = buildCoverageModel({ files: threeYears() });
+  assert.ok(model.months.length >= 36, `only ${model.months.length} months`);
+
+  const geo = coverageGeometry(model, { width: 1105 });
+  assert.equal(geo.scrolls, true);
+  assert.ok(geo.maxScroll > 0);
+  assert.ok(geo.width > 1105, "the drawing is wider than the container, so it scrolls");
+
+  // Under the cap nothing scrolls, at either size.
+  const year = buildCoverageModel({ files: ["2026-01", "2026-02", "2026-03"].map((m) => steadyFile("Amex", m)) });
+  for (const width of [390, 1440]) {
+    assert.equal(coverageGeometry(year, { width }).scrolls, false);
+  }
+});
+
+test("scrolling never costs the bars their width, and ticks still thin out", async () => {
+  const { coverageGeometry } = await viewModule();
+  const model = buildCoverageModel({ files: threeYears() });
+  for (const width of [390, 1440]) {
+    const geo = coverageGeometry(model, { width });
+    assert.equal(geo.scrolls, true);
+    // Every tick stays inside the drawn plot, so the axis scrolls with the bars.
+    for (const tick of geo.ticks) {
+      assert.ok(tick.x >= geo.plotLeft - 0.5, `tick ${tick.label} starts before the plot`);
+      assert.ok(tick.x <= geo.plotLeft + geo.plotW + 0.5, `tick ${tick.label} runs past the plot`);
+    }
+    // Ticks are thinned rather than doubled up, as on a short range.
+    for (let i = 1; i < geo.ticks.length; i += 1) {
+      assert.ok(geo.ticks[i].x - geo.ticks[i - 1].x > 8, "ticks must not collide when scrolled");
+    }
+    // The cap means a month is never a sliver, on a phone or a desktop.
+    const perMonth = geo.plotW / model.months.length;
+    assert.ok(perMonth >= 10, `a month is only ${perMonth.toFixed(1)}px wide`);
+  }
+});
+
+test("a scrolled chart keeps its month labels legible by adding the year", async () => {
+  const { coverageGeometry } = await viewModule();
+  const model = buildCoverageModel({ files: threeYears() });
+  const geo = coverageGeometry(model, { width: 1105 });
+  assert.equal(model.range.multiYear, true);
+  // Across three years "Jan" alone is ambiguous, so the tick carries the year.
+  assert.ok(geo.ticks.some((tick) => / \d{2}$/.test(tick.label)), "ticks should carry the year");
+});
+
+test("a scrolling chart pins its card names so no row is anonymous", () => {
+  const source = readFileSync(new URL("../js/coverage_view.js", import.meta.url), "utf8");
+  // Names move out of the scrolling SVG and into a fixed overlay, or they
+  // would scroll away with the bars and leave coloured strips.
+  assert.match(source, /if \(!geo\.scrolls\) \{[\s\S]{0,900}svg\.appendChild\(name\)/, "in-SVG names must be skipped when scrolling");
+  assert.match(source, /coverage-sticky-labels/);
+  assert.match(source, /if \(geo\.scrolls\) \{[\s\S]{0,300}coverage-sticky-label/);
+
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.coverage-sticky-labels\s*\{[^}]*position:\s*absolute/);
+  assert.match(css, /\.coverage-sticky-labels\s*\{[^}]*pointer-events:\s*none/, "the overlay must not eat taps on the bars");
+  // The scroll container is the only thing that scrolls; the legend stays put.
+  assert.match(css, /\.coverage-scroll\s*\{[^}]*overflow-x:\s*auto/);
+});
+
+test("the chart opens on the most recent months, not the oldest", () => {
+  const source = readFileSync(new URL("../js/coverage_view.js", import.meta.url), "utf8");
+  // The end of the data is what a visitor is usually looking for.
+  assert.match(source, /scroller\.scrollLeft = scroller\.scrollWidth - scroller\.clientWidth/);
 });
