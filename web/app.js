@@ -829,14 +829,14 @@ function coverageSectionHtml() {
         ${model.cards
           .map(
             (card) => `<li class="coverage-status-row ${statusTone(card.status)}">
-              <span class="coverage-dot" style="background:${escapeHtml(card.color || "#888")}"></span>
+              <span class="coverage-dot" style="background:${escapeHtml(card.color)}"></span>
               <span class="coverage-card">${escapeHtml(card.name)}</span>
               <span class="coverage-verdict">${escapeHtml(card.status.label)}</span>
             </li>`,
           )
           .join("")}
       </ul>
-      <p class="caption coverage-hint">Each bar is one uploaded file. Shaded bands are dates no file covers.</p>
+      <p class="caption coverage-hint">Tap or hover a stretch to see its dates, and which files cover it.</p>
     </section>`;
 }
 

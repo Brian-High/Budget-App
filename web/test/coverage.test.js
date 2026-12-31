@@ -6,8 +6,8 @@ import test from "node:test";
 
 import {
   MIN_GAP_DAYS,
-  assignLanes,
   buildCoverageModel,
+  coverageSegments,
   fileGaps,
   fromDayNumber,
   gapThresholdDays,
@@ -103,13 +103,114 @@ test("merging gaps lets a missing statement outrank a lull", () => {
   assert.deepEqual(merged, [{ startDay: 10, endDay: 30, reason: "missing" }]);
 });
 
-test("overlapping bars on one card land on separate lanes", () => {
-  const bars = assignLanes([
-    { file: "a", startDay: 1, endDay: 40 },
-    { file: "b", startDay: 20, endDay: 60 },
-    { file: "c", startDay: 45, endDay: 70 },
-  ]);
-  assert.deepEqual(bars.map((bar) => bar.lane), [0, 1, 0]);
+test("a card's bar is one continuous run of segments, in order and gap-free", () => {
+  const files = [
+    ...["2026-01", "2026-02"].map((m) => steadyFile("Amex", m)),
+    ...["2026-05"].map((m) => steadyFile("Amex", m)),
+  ];
+  const model = buildCoverageModel({ files });
+  const card = model.cards[0];
+  const kinds = card.segments.map((segment) => segment.kind);
+  assert.deepEqual(kinds, ["spending", "missing", "spending"]);
+  // Contiguous: each segment starts the day after the previous one ends.
+  for (let i = 1; i < card.segments.length; i += 1) {
+    assert.equal(card.segments[i].startDay, card.segments[i - 1].endDay + 1, "segments must not overlap or leave holes");
+  }
+  const missing = card.segments.find((segment) => segment.kind === "missing");
+  assert.equal(fromDayNumber(missing.startDay), "2026-03-01");
+  assert.equal(fromDayNumber(missing.endDay), "2026-04-30");
+});
+
+test("a quiet stretch is hatched rather than red, because the statements cover it", () => {
+  const dates = [];
+  for (const month of ["2026-01", "2026-02", "2026-03", "2026-06"]) dates.push(`${month}-05`, `${month}-20`);
+  const model = buildCoverageModel({ files: [{ name: "lull.csv", card: "Lull", dates, count: dates.length }] });
+  const card = model.cards[0];
+  const quiet = card.segments.filter((segment) => segment.kind === "quiet");
+  assert.equal(quiet.length, 1, "the long silence is one quiet run");
+  assert.equal(card.segments.some((segment) => segment.kind === "missing"), false, "nothing is missing here");
+  // The quiet run is bounded by the transactions either side of it.
+  assert.equal(fromDayNumber(quiet[0].startDay), "2026-03-21");
+  assert.equal(fromDayNumber(quiet[0].endDay), "2026-06-04");
+});
+
+test("a card that stops early runs red to the end of the overall range", () => {
+  const files = [
+    ...["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"].map((m) => steadyFile("Amex", m)),
+    ...["2026-01", "2026-02"].map((m) => steadyFile("Discover", m)),
+  ];
+  const model = buildCoverageModel({ files });
+  const discover = model.cards.find((card) => card.name === "Discover");
+  assert.equal(discover.endsEarly, true);
+  const tail = discover.segments[discover.segments.length - 1];
+  assert.equal(tail.kind, "missing");
+  // The red tail reaches the overall end, not just this card's last statement.
+  assert.equal(fromDayNumber(tail.endDay), model.range.end);
+  assert.equal(fromDayNumber(tail.startDay), "2026-03-01");
+});
+
+test("a card that starts late runs red back to the start of the overall range", () => {
+  const files = [
+    ...["2026-01", "2026-02", "2026-03", "2026-04"].map((m) => steadyFile("Amex", m)),
+    ...["2026-04"].map((m) => steadyFile("Late", m)),
+  ];
+  const model = buildCoverageModel({ files });
+  const late = model.cards.find((card) => card.name === "Late");
+  assert.equal(late.startsLate, true);
+  const head = late.segments[0];
+  assert.equal(head.kind, "missing");
+  assert.equal(fromDayNumber(head.startDay), model.range.start);
+});
+
+test("a card that is only a few days behind is not painted red", () => {
+  // Cards rarely line up on the same day; that alone must not look like a
+  // missing statement.
+  const files = [
+    { name: "a.csv", card: "Amex", dates: ["2026-01-01", "2026-03-01"], count: 2 },
+    { name: "b.csv", card: "Discover", dates: ["2026-01-04", "2026-02-27"], count: 2 },
+  ];
+  const model = buildCoverageModel({ files });
+  for (const card of model.cards) {
+    assert.equal(card.startsLate, false);
+    assert.equal(card.endsEarly, false);
+    assert.equal(card.segments.some((segment) => segment.kind === "missing"), false, `${card.name} must not be red`);
+  }
+});
+
+test("coverageSegments leaves no gaps and covers exactly the card's span", () => {
+  const card = {
+    intervals: [iso("2026-01-01", "2026-02-28"), iso("2026-04-01", "2026-05-31")],
+    gapDays: [{ startDay: toDayNumber("2026-01-10"), endDay: toDayNumber("2026-01-20"), reason: "quiet" }],
+    startsLate: false,
+    endsEarly: false,
+  };
+  const segments = coverageSegments(card);
+  assert.equal(fromDayNumber(segments[0].startDay), "2026-01-01");
+  assert.equal(fromDayNumber(segments[segments.length - 1].endDay), "2026-05-31");
+  for (let i = 1; i < segments.length; i += 1) {
+    assert.equal(segments[i].startDay, segments[i - 1].endDay + 1);
+  }
+  // Adjacent runs of the same kind are joined, not repeated.
+  assert.equal(new Set(segments.map((s) => s.kind)).size, 3);
+});
+
+test("the ordinary seam between monthly statements is not painted red", () => {
+  // One statement closes Jan 28 and the next opens Feb 1: three uncovered days
+  // that are not a missing statement, so the bar must stay continuous.
+  const files = [
+    { name: "jan.csv", card: "Amex", dates: ["2026-01-05", "2026-01-28"], count: 2 },
+    { name: "feb.csv", card: "Amex", dates: ["2026-02-01", "2026-02-26"], count: 2 },
+  ];
+  const model = buildCoverageModel({ files });
+  const card = model.cards[0];
+  assert.equal(card.segments.some((segment) => segment.kind === "missing"), false);
+  assert.equal(card.segments.length, 1, "the seam joins onto the spending either side");
+  assert.equal(fromDayNumber(card.segments[0].startDay), "2026-01-05");
+  assert.equal(fromDayNumber(card.segments[0].endDay), "2026-02-26");
+});
+
+test("coverageSegments is empty for a card with no statements", () => {
+  assert.deepEqual(coverageSegments({ intervals: [] }), []);
 });
 
 test("monthsBetween walks every calendar month including both ends", () => {
@@ -188,17 +289,21 @@ test("a card that goes silent for far longer than usual is a quiet stretch", () 
   assert.equal(model.gapCount, 0, "a lull is not a missing statement");
 });
 
-test("two overlapping files on one card stack onto two lanes", () => {
+test("two overlapping files on one card are one continuous solid run", () => {
   const files = [
     { name: "jan-jun.csv", card: "Amex", dates: ["2026-01-05", "2026-06-20"], count: 2 },
     { name: "mar-aug.csv", card: "Amex", dates: ["2026-03-02", "2026-08-30"], count: 2 },
   ];
   const model = buildCoverageModel({ files });
   const card = model.cards[0];
-  assert.equal(card.lanes, 2);
-  assert.deepEqual(card.bars.map((bar) => bar.lane).sort(), [0, 1]);
   assert.deepEqual(card.gaps, [], "overlap is not a gap");
   assert.deepEqual(card.intervals, [{ start: "2026-01-05", end: "2026-08-30" }]);
+  // One bar, not a lane per file: the overlap is spending, not a second row.
+  assert.deepEqual(card.segments, [
+    { kind: "spending", startDay: toDayNumber("2026-01-05"), endDay: toDayNumber("2026-08-30") },
+  ]);
+  // The files are still there for the tooltip.
+  assert.equal(card.bars.length, 2);
 });
 
 test("a statement period wins over the transaction dates", () => {
@@ -265,6 +370,17 @@ test("the summary counts cards, gaps and short endings in plain words", () => {
   assert.equal(model.cards.length, 3);
   assert.equal(model.gapCount, 1);
   assert.match(model.summary, /^3 cards, 1 gap, 1 ending short$/);
+});
+
+test("every card carries a colour, so its bar and its status dot always agree", () => {
+  const files = [steadyFile("Amex", "2026-01"), steadyFile("Some Unknown Card", "2026-01")];
+  const model = buildCoverageModel({ files });
+  for (const card of model.cards) {
+    assert.match(card.color, /^#[0-9a-f]{6}$/i, `${card.name} has no colour`);
+  }
+  // An explicit palette still wins.
+  const themed = buildCoverageModel({ files, colorFor: () => "#628ccb" });
+  assert.deepEqual(themed.cards.map((card) => card.color), ["#628ccb", "#628ccb"]);
 });
 
 test("colors come from the shared card palette", () => {
@@ -359,4 +475,121 @@ test("status rows use the card dot, bold name, and one shared warning tint", () 
   assert.equal(gap, rule(".coverage-status-row.warn"));
   assert.match(gap, /background:/);
   assert.ok(!/\.coverage-status-row\.ok\b/.test(css), "complete rows must have no tint of their own");
+});
+
+/* ---------- the chart the visitor actually reads ---------- */
+
+async function viewModule() {
+  return import("../js/coverage_view.js");
+}
+
+test("each card's row is one bar of contiguous segments, in chart order", async () => {
+  const { coverageGeometry } = await viewModule();
+  const files = [
+    ...["2026-01", "2026-02", "2026-05"].map((m) => steadyFile("Amex", m)),
+    ...["2026-01"].map((m) => steadyFile("Journey", m)),
+  ];
+  const model = buildCoverageModel({ files });
+  const geo = coverageGeometry(model, { width: 640 });
+  for (const row of geo.rows) {
+    assert.ok(row.segments.length >= 1);
+    // Segments butt up against each other: no gaps, no overlaps, one bar.
+    for (let i = 1; i < row.segments.length; i += 1) {
+      const previous = row.segments[i - 1];
+      const segment = row.segments[i];
+      assert.ok(
+        Math.abs(segment.x - (previous.x + previous.w)) < 0.01,
+        `${row.name} has a break between segments ${i - 1} and ${i}`,
+      );
+    }
+    for (const segment of row.segments) {
+      assert.ok(segment.w >= 2, "a segment is always wide enough to see and tap");
+    }
+  }
+});
+
+test("missing stretches are drawn in the palette's red, not the card colour", async () => {
+  const { coverageGeometry } = await viewModule();
+  const { MISSING_COLOR } = await import("../js/palette.js");
+  const files = [steadyFile("Amex", "2026-01"), steadyFile("Amex", "2026-05")];
+  const model = buildCoverageModel({ files, colorFor: () => "#628ccb" });
+  const [row] = coverageGeometry(model, { width: 640 }).rows;
+  const missing = row.segments.filter((segment) => segment.kind === "missing");
+  assert.ok(missing.length >= 1);
+  for (const segment of missing) assert.equal(segment.color, MISSING_COLOR);
+  const spending = row.segments.find((segment) => segment.kind === "spending");
+  assert.equal(spending.color, "#628ccb", "spending keeps the card's own colour");
+});
+
+test("the missing red clears contrast on the panel and the page", async () => {
+  const { MISSING_COLOR } = await import("../js/palette.js");
+  const rgb = MISSING_COLOR.replace("#", "").match(/../g).map((pair) => parseInt(pair, 16));
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+  const contrast = (hex) => {
+    const other = hex.replace("#", "").match(/../g).map((pair) => parseInt(pair, 16));
+    const l = 0.2126 * channel(other[0]) + 0.7152 * channel(other[1]) + 0.0722 * channel(other[2]);
+    const [hi, lo] = luminance > l ? [luminance, l] : [l, luminance];
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  assert.ok(contrast("#161b22") >= 4.5, `red on the panel is only ${contrast("#161b22").toFixed(2)}:1`);
+  assert.ok(contrast("#0c0f14") >= 4.5, `red on the page is only ${contrast("#0c0f14").toFixed(2)}:1`);
+});
+
+test("a red stretch says what is missing and what to do about it", async () => {
+  const { segmentTooltip } = await viewModule();
+  const html = segmentTooltip(
+    { kind: "missing", startDay: toDayNumber("2026-03-01"), endDay: toDayNumber("2026-04-30") },
+    { card: { name: "Discover" } },
+  );
+  assert.match(html, /Mar 1 – Apr 30/);
+  assert.match(html, /likely missing/i);
+  assert.match(html, /Upload that period's statement/);
+});
+
+test("a hatched stretch says the statements cover it and the card was quiet", async () => {
+  const { segmentTooltip } = await viewModule();
+  const html = segmentTooltip(
+    { kind: "quiet", startDay: toDayNumber("2026-03-21"), endDay: toDayNumber("2026-06-04") },
+    { card: { name: "Lull" } },
+  );
+  assert.match(html, /Mar 21 – Jun 4/);
+  assert.match(html, /no spending/i);
+  assert.match(html, /statements cover/i);
+});
+
+test("a solid stretch names the files that cover it", async () => {
+  const { segmentTooltip } = await viewModule();
+  const files = [
+    { file: "2026 Amex.csv", startDay: toDayNumber("2026-01-01"), endDay: toDayNumber("2026-06-30"), count: 120 },
+    { file: "2026 Amex 2.csv", startDay: toDayNumber("2026-05-01"), endDay: toDayNumber("2026-12-31"), count: 80 },
+  ];
+  const html = segmentTooltip(
+    { kind: "spending", startDay: toDayNumber("2026-01-01"), endDay: toDayNumber("2026-12-31") },
+    { card: { name: "Amex" }, files },
+  );
+  // File-level detail lives in the tooltip now that the bar is one run.
+  assert.match(html, /2026 Amex\.csv/);
+  assert.match(html, /2026 Amex 2\.csv/);
+  assert.match(html, /200 transactions/);
+});
+
+test("the legend names all three stretch kinds", async () => {
+  const { LEGEND } = await viewModule();
+  const { SEGMENT_KINDS } = await import("../js/coverage.js");
+  // One entry per kind, in the order the model declares them, so the key can
+  // never fall out of step with what the chart draws.
+  assert.deepEqual(LEGEND.map((entry) => entry.kind), SEGMENT_KINDS);
+  assert.deepEqual(LEGEND.map((entry) => entry.label), ["Spending", "No spending", "Likely missing"]);
+});
+
+test("the legend swatches are styled for each kind, and red comes from the palette", () => {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.coverage-swatch\.missing\s*\{\s*background:\s*var\(--chart-missing\)/);
+  // The hatch is a real diagonal pattern, not a flat fill.
+  assert.match(css, /\.coverage-swatch\.quiet\s*\{[^}]*repeating-linear-gradient\(\s*45deg/);
+  assert.match(css, /--chart-missing:\s*#e0605f/);
 });

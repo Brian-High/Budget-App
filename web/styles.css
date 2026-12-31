@@ -25,6 +25,7 @@
   --chart-axis: rgba(231, 236, 243, 0.14);
   --chart-tick: #9aa6b2;
   --chart-label: #e7ecf3;
+  --chart-missing: #e0605f;
   --chart-track: rgba(255, 255, 255, 0.06);
 
   background: var(--bg);
@@ -1321,11 +1322,42 @@ button.sa-year { color: var(--accent); }
 }
 .coverage-chart { width: 100%; min-width: 0; }
 .coverage-chart svg { display: block; width: 100%; height: auto; }
-.coverage-bar { cursor: pointer; }
-.coverage-bar:hover { filter: brightness(1.25); }
-.coverage-gap { cursor: pointer; }
-.coverage-gap.missing:hover { fill: rgba(231, 194, 122, 0.28); }
-.coverage-gap.quiet:hover { fill: rgba(231, 236, 243, 0.1); }
+.coverage-seg { cursor: pointer; }
+.coverage-seg:hover { filter: brightness(1.3); }
+.coverage-seg.missing:hover { filter: brightness(1.15); }
+
+/* The key under the chart: one swatch per stretch kind. */
+.coverage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.85rem;
+  list-style: none;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.coverage-legend-item { display: flex; align-items: center; gap: 0.35rem; }
+.coverage-swatch {
+  width: 1.05rem;
+  height: 0.5rem;
+  border-radius: 3px;
+  flex: 0 0 auto;
+}
+/* Solid is "there is spending": a neutral ink, since the swatch cannot know
+   which card's colour it is standing in for. */
+.coverage-swatch.spending { background: var(--chart-label); }
+/* Hatched stands for "covered, but quiet". */
+.coverage-swatch.quiet {
+  border: 1px solid var(--muted);
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--muted) 0 1.5px,
+    transparent 1.5px 4px
+  );
+}
+.coverage-swatch.missing { background: var(--chart-missing); }
 .coverage-status {
   list-style: none;
   margin: 0.5rem 0 0;
@@ -1372,7 +1404,7 @@ button.sa-year { color: var(--accent); }
 }
 .coverage-status-row.gap .coverage-verdict,
 .coverage-status-row.warn .coverage-verdict { color: var(--warn); }
-.coverage-hint { margin: 0.5rem 0 0; }
+.coverage-hint { margin: 0.4rem 0 0; font-size: 0.74rem; }
 
 @media (max-width: 860px) {
   .coverage { padding: 0.8rem 0.7rem 0.7rem; border-radius: 14px; }
