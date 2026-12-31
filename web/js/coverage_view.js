@@ -27,7 +27,11 @@ const BAR_H = 12;
 const BAR_GAP = 3;
 const TOP = 26;
 const BOTTOM = 26;
-const LABEL_W = 76;
+/** Room for the card name, plus the gutter that keeps it off the left edge. */
+export const LABEL_W = 92;
+export const LABEL_PAD = 8;
+/** Approximate width of one character at the 11px label size. */
+export const LABEL_CHAR_W = 6.2;
 
 function el(name, attrs = {}) {
   const node = document.createElementNS(SVG_NS, name);
@@ -36,6 +40,21 @@ function el(name, attrs = {}) {
     node.setAttribute(key, String(value));
   }
   return node;
+}
+
+/**
+ * Fit a card name into the label column.
+ *
+ * Names are cut with an ellipsis rather than allowed to run off the left edge,
+ * which is what happened when "Journey" was drawn at x=0 and lost its J.
+ * Returns the text to draw and whether it was shortened.
+ */
+export function fitLabel(name, maxWidth, { charWidth = LABEL_CHAR_W } = {}) {
+  const text = String(name ?? "");
+  const room = Math.max(1, Math.floor(maxWidth / charWidth));
+  if (text.length <= room) return { text, truncated: false };
+  if (room <= 1) return { text: "…", truncated: true };
+  return { text: `${text.slice(0, room - 1).trimEnd()}…`, truncated: true };
 }
 
 /**
@@ -62,8 +81,12 @@ export function coverageGeometry(model, { width = 640, labelWidth = LABEL_W } = 
     const lanes = Math.max(1, card.lanes || 1);
     const blockH = lanes * BAR_H + (lanes - 1) * BAR_GAP;
     const laneTop = top + Math.max(0, (ROW_H - 10 - blockH) / 2);
+    const label = fitLabel(card.name, plotLeft - LABEL_PAD - 6);
     return {
       name: card.name,
+      label: label.text,
+      labelTruncated: label.truncated,
+      labelX: LABEL_PAD,
       color: card.color || cardColor(card.name, index),
       top,
       midY: top + (ROW_H - 10) / 2,
@@ -104,17 +127,38 @@ export function coverageGeometry(model, { width = 640, labelWidth = LABEL_W } = 
   return { width, height, plotLeft, plotW, rows, ticks, labelW: plotLeft, span };
 }
 
-/** Which month labels fit: every one, or every Nth, always including the last. */
-export function monthTickBudget(plotW, count) {
+/**
+ * Which month labels fit: every one, or every Nth.
+ *
+ * Two rules, both needed. The step keeps the labels evenly spread, and the
+ * second pass drops any label that would still sit too close to the previous
+ * one — which is what "Nov" and "Dec" did when the data ended on Dec 28 and
+ * both ticks landed within a few pixels of each other.
+ *
+ * The final month is kept when it has room, because "where the data stops" is
+ * the most useful thing on the axis. If it has no room it is dropped rather
+ * than allowed to collide; the coverage bars already show the end date, and the
+ * per-card status spells it out.
+ */
+export function monthTickBudget(plotW, count, { charWidth = 5.6, gap = 8 } = {}) {
   if (!count) return [];
   const perLabel = plotW < 420 ? 34 : 46;
   const budget = Math.max(2, Math.floor(plotW / perLabel));
-  if (count <= budget) return [...Array(count).keys()];
-  const step = Math.ceil(count / budget);
-  const indexes = [];
-  for (let i = 0; i < count; i += step) indexes.push(i);
-  if (indexes[indexes.length - 1] !== count - 1) indexes.push(count - 1);
-  return indexes;
+  const step = count <= budget ? 1 : Math.ceil(count / budget);
+  const candidates = [];
+  for (let i = 0; i < count; i += step) candidates.push(i);
+  const last = count - 1;
+  if (candidates[candidates.length - 1] !== last) candidates.push(last);
+
+  const slot = plotW / Math.max(count, 1);
+  const minGap = Math.max(charWidth * 3 + gap, slot * 0.9);
+  const kept = [];
+  for (const index of candidates) {
+    const previous = kept[kept.length - 1];
+    if (previous != null && (index - previous) * slot < minGap) continue;
+    kept.push(index);
+  }
+  return kept;
 }
 
 /** Tooltip copy for one file bar. */
@@ -225,15 +269,22 @@ export function mountCoverage(host, model) {
   }
 
   for (const row of geo.rows) {
-    // Card name on the left.
+    // Card name on the left, inside the padded label column so it can never
+    // run off the edge. A name too long for the column ends in an ellipsis.
     const name = el("text", {
-      x: 0,
+      x: row.labelX,
       y: row.midY + 4,
       fill: CHROME.label,
       "font-size": 11,
       "font-weight": 600,
     });
-    name.textContent = row.name.length > 11 ? `${row.name.slice(0, 10)}…` : row.name;
+    name.textContent = row.label;
+    if (row.labelTruncated) {
+      const title = el("title", {});
+      title.textContent = row.name;
+      name.appendChild(title);
+      name.setAttribute("aria-label", row.name);
+    }
     svg.appendChild(name);
 
     // A hairline through the row keeps the timeline readable between bars.
