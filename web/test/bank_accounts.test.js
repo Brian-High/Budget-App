@@ -579,6 +579,83 @@ test("the coverage summary calls a bank account a bank account", () => {
   assert.equal(bankOnly.summary, "1 bank account, no gaps");
 });
 
+test("the bank coverage row survives the card selection that hides it from the filters", () => {
+  // Regression: the filter panel only offers accounts with spending in them, so
+  // syncing the selection from that shorter list dropped the bank account and
+  // its coverage row disappeared from Statements. The selection tracks every
+  // account; only the switches are narrowed.
+  const files = [
+    { name: "Amex.csv", card: "Amex", kind: "card", dates: ["2026-01-05", "2026-02-05"], count: 2 },
+    {
+      name: "Checking.csv",
+      card: "Checking ••3756",
+      kind: "bank",
+      dates: ["2026-01-06", "2026-02-06"],
+      count: 2,
+    },
+  ];
+  // A selection synced from the spending accounts only.
+  const spendOnlySelection = ["Amex"];
+  const hidden = buildCoverageModel({ files, onlyCards: new Set(spendOnlySelection) });
+  assert.deepEqual(hidden.cards.map((card) => card.name), ["Amex"]);
+
+  // A selection that tracks every account keeps the bank row.
+  const allSelection = ["Amex", "Checking ••3756"];
+  const shown = buildCoverageModel({ files, onlyCards: new Set(allSelection) });
+  assert.deepEqual(
+    shown.cards.map((card) => [card.name, card.kind]),
+    [
+      ["Amex", "card"],
+      ["Checking ••3756", "bank"],
+    ],
+  );
+  assert.equal(shown.summary, "1 card, 1 bank account, no gaps");
+});
+
+test("the app's filter list is the spending accounts, not every account", () => {
+  // A static check over the source: the switch list must come from the spending
+  // rows, and the selection must still be synced from every account.
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.match(app, /function spendCardsFromRows\(rows\) \{\s*return cardsFromRows\(spendingRows\(rows\)\);/);
+  const filters = app.slice(app.indexOf("function filtersHtml"), app.indexOf("function categoryTogglesHtml"));
+  assert.match(filters, /spendCardsFromRows\(rows\)/, "the switches list the spending accounts");
+  assert.match(
+    filters,
+    /syncSelectedCards\(cardsFromRows\(rows\)\)/,
+    "the selection tracks every account, so coverage keeps its bank row",
+  );
+  const renderApp = app.slice(app.indexOf("function renderApp()"), app.indexOf("/* ---------- overlays"));
+  assert.match(renderApp, /syncSelectedCards\(cardsFromRows\(rows\)\)/);
+  assert.match(renderApp, /selectedCardSet\(spendCards\)/, "the chart filter is the spending accounts");
+});
+
+test("a card filter never hides the bank account's coverage row", () => {
+  // Regression: unticking a card dropped the bank row too, so the timeline
+  // stopped showing a statement that is still in the folder. Coverage is about
+  // which statements are loaded, so the bank rows are added back whatever the
+  // card filter says.
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const statements = app.slice(app.indexOf("function renderStatements()"), app.indexOf("function navButtons"));
+  assert.match(statements, /bankCards/, "the bank accounts are collected separately");
+  assert.match(
+    statements,
+    /\.\.\.bankCards/,
+    "the coverage card set is the selection plus every bank account",
+  );
+  assert.match(statements, /onlyCards: coveredCards/);
+
+  // And the model itself keeps a bank row when it is in the card set.
+  const files = [
+    { name: "Discover.csv", card: "Discover", kind: "card", dates: ["2026-01-05"], count: 1 },
+    { name: "Checking.csv", card: "Checking ••3756", kind: "bank", dates: ["2026-01-06"], count: 1 },
+  ];
+  const model = buildCoverageModel({ files, onlyCards: ["Discover", "Checking ••3756"] });
+  assert.deepEqual(
+    model.cards.map((card) => card.name).sort(),
+    ["Checking ••3756", "Discover"],
+  );
+});
+
 /* ---------- the sample set ---------- */
 
 test("the bundled samples include the bank file and still import as a set", () => {

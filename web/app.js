@@ -952,11 +952,20 @@ function renderStatements() {
   const recognizedReports = (result?.reports || []).filter((r) => r.status === "recognized");
   const redundant = recognizedReports.filter((r) => r.redundant);
   const allCards = cardsFromRows(parseRows());
+  // The card filter narrows the chart's spending rows, but coverage is about
+  // which statements are in the folder: a bank account's row stays whatever the
+  // filter says, because its spending is not in the chart to be filtered.
+  const bankCards = new Set(
+    recognizedReports.filter((r) => r.account_kind === BANK).map((r) => (r.accounts || [])[0] || r.mapping?.card),
+  );
+  const coveredCards = [...new Set([...(selectedCardSet(allCards) || []), ...bankCards])].filter(
+    (card) => card && allCards.includes(card),
+  );
   state.coverage = buildCoverageModel({
     files: coverageFiles(result?.reports),
     cards: allCards,
     colorFor: (card, index) => cardColor(card, index),
-    onlyCards: selectedCardSet(allCards),
+    onlyCards: coveredCards.length ? coveredCards : [],
   });
   const hasBank = recognizedReports.some((r) => r.account_kind === BANK);
   let body = `
@@ -1036,7 +1045,9 @@ function navButtons() {
 
 function filtersHtml(rows, idPrefix, filters) {
   const cards = spendCardsFromRows(rows);
-  syncSelectedCards(cards);
+  // Only the spending accounts are offered as switches, but the selection keeps
+  // every account: dropping a bank name here would hide its coverage row.
+  syncSelectedCards(cardsFromRows(rows));
   const range = currentRange();
   const visible = filters ? visibleSpendRows(rows, filters) : [];
   const fallbackNote = ytdFallbackNote(state.preset === "ytd" ? range : null);
@@ -1998,13 +2009,15 @@ function renderApp() {
   if (!rows.length && state.page !== "Statements") state.page = "Statements";
   refreshDefaultRange(rows);
   // The spending views are filtered by the accounts that actually have spending
-  // in them; a bank account joins that list in a later step.
-  const cards = spendCardsFromRows(rows);
-  syncSelectedCards(cards);
+  // in them; a bank account joins that list in a later step. The selection
+  // itself still tracks every account, so the coverage timeline on Statements
+  // can draw the bank account's own row.
+  const spendCards = spendCardsFromRows(rows);
+  syncSelectedCards(cardsFromRows(rows));
   const dateRange = currentRange();
   const filters = {
     rows,
-    cardSet: selectedCardSet(cards),
+    cardSet: selectedCardSet(spendCards),
     dateRange,
     ranged: dateRange.start != null || dateRange.end != null,
   };
