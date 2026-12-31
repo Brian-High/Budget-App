@@ -32,6 +32,7 @@ import {
   emptyStateHtml,
   monthDetailHtml,
   netChartHtml,
+  netNote,
   rateLabel,
   rateNote,
   summaryHtml,
@@ -187,12 +188,25 @@ test("a rate reads to one decimal, and a negative one keeps its sign", () => {
   assert.equal(rateLabel(Number.NaN), "—");
 });
 
-test("the rate note says what was kept, in plain words", () => {
+test("the rate is said once, in the tiles, with no sentence repeating it", () => {
+  // The card used to state the same totals three times: a subtitle, the tiles,
+  // and a sentence under them. The tiles are the statement; the sentence went.
   const model = sampleModel();
-  const note = rateNote(model);
-  assert.match(note, /kept/);
-  assert.match(note, /10\.6% of it/);
-  assert.ok(!/net|ratio|savings rate of/i.test(note.replace(/savings rate/, "")), "no jargon");
+  assert.equal(rateNote(model), "", "a real rate needs no explaining");
+  const html = summaryHtml(model);
+  assert.ok(!/You kept/.test(html), "no sentence repeating the tiles");
+  // The rate itself is still there, in its tile.
+  assert.match(html, /Savings rate/);
+  assert.match(html, /10\.6%/);
+});
+
+test("a dash for the rate is the one case that gets a line", () => {
+  const noIncome = buildCashFlowModel({
+    rows: [bank("RENT", "1850.00", "out")],
+    flows: buildFlowModel({ rows: [bank("RENT", "1850.00", "out")] }),
+  });
+  assert.match(rateNote(noIncome), /no savings rate/i);
+  assert.match(summaryHtml(noIncome), /no savings rate/i);
 });
 
 /* ---------- filters ---------- */
@@ -393,10 +407,26 @@ test("the chart says the year in one sentence", () => {
   assert.match(label, /kept/);
 });
 
-test("the net line says which month kept the least", () => {
-  const html = netChartHtml(sampleModel());
-  assert.match(html, /kept the least/);
-  assert.equal((html.match(/cf-net-col/g) || []).length, 12);
+test("the net line is silent when every month kept something", () => {
+  // The bars already show that each month stayed ahead; saying it is noise.
+  const model = sampleModel();
+  assert.equal(netNote(model), "");
+  const html = netChartHtml(model);
+  assert.ok(!/kept the least/.test(html));
+  assert.ok(!/cf-net-caption/.test(html));
+  assert.equal((html.match(/cf-net-col/g) || []).length, 12, "the bars are still drawn");
+});
+
+test("a month that went backwards is named", () => {
+  const rows = [
+    bank("PAYROLL", "-1000.00", "in", { transaction_date: "2026-01-05" }),
+    bank("RENT", "400.00", "out", { transaction_date: "2026-01-06" }),
+    bank("PAYROLL", "-1000.00", "in", { transaction_date: "2026-02-05" }),
+    bank("ROOF", "2000.00", "out", { transaction_date: "2026-02-06" }),
+  ];
+  const model = buildCashFlowModel({ rows, flows: buildFlowModel({ rows }) });
+  assert.equal(netNote(model), "February 2026 went backwards: more out than in.");
+  assert.match(netChartHtml(model), /February 2026 went backwards/);
 });
 
 test("a single month gets no net line, because a shape needs two", () => {

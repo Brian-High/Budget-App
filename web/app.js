@@ -62,7 +62,6 @@ import {
 import {
   balanceChartHtml,
   chartHtml as cashChartHtml,
-  chartLabel as cashChartLabel,
   emptyStateHtml as cashEmptyStateHtml,
   monthDetailHtml,
   mountBalanceChart,
@@ -2047,15 +2046,18 @@ function cashFlowPage(rows, filters) {
     dateRange: filters.dateRange,
     accounts,
   });
+  // The four tiles carry the year's numbers, so the card says them once. No
+  // subtitle repeating them in a sentence, and one line under the chart rather
+  // than two.
   const html = `
     <div class="cf-summary-card">
       <div class="cf-head">
         <h2>Cash flow</h2>
-        <p class="caption">${escapeHtml(cashChartLabel(model))}</p>
+        ${cashRangeCaption(filters)}
       </div>
       ${cashSummaryHtml(model)}
       <div id="cf-chart-root">${""}</div>
-      <p class="caption cf-hint">Tap a month to see where its money came from and where it went.</p>
+      <p class="caption cf-hint">Tap a month to see where its money came from and went.</p>
     </div>
     ${detailHtml}
     ${balanceChartHtml(balances)}
@@ -2099,6 +2101,19 @@ function cashFlowPage(rows, filters) {
       });
     },
   };
+}
+
+/**
+ * The date range, and only when nothing else on the page says it.
+ *
+ * A spending page shows its range in the caption under the heading; cash flow
+ * has no such caption, so it names its own range — and says nothing when the
+ * range is "all time", because then there is nothing to narrow.
+ */
+function cashRangeCaption(filters) {
+  const range = rangeCaption(filters.dateRange);
+  if (!range || range === "all time") return "";
+  return `<p class="caption cf-range">${escapeHtml(range)}</p>`;
 }
 
 /** The empty state's one action: take me to the place I add a statement. */

@@ -1748,7 +1748,9 @@ button.sa-year { color: var(--accent); }
 .cf-out { color: var(--label); }
 .cf-net-up { color: var(--good); }
 .cf-net-down { color: var(--bad); }
-.cf-rate-note { margin: 0.35rem 0 0.9rem; font-size: 0.82rem; }
+.cf-rate-note { margin: 0.35rem 0 0.2rem; font-size: 0.82rem; }
+/* The range, under the card title. Only shown when it is not "all time". */
+.cf-range { margin: 0.15rem 0 0; font-size: 0.8rem; }
 
 /* In above the zero line, out below it, on one shared scale: a thin month reads
    as a short pair rather than two unrelated columns. */

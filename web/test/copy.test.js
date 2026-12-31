@@ -149,3 +149,28 @@ test("cash flow never uses accounting jargon where a plain word will do", () => 
   assert.match(view, /Where it came from/);
   assert.match(view, /Where it went/);
 });
+
+test("the cash flow card states its totals once, in the tiles", () => {
+  // The card used to say the same three numbers three times: a subtitle, the
+  // four tiles, and a sentence under them. The tiles are the statement.
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const card = app.slice(app.indexOf("function cashFlowPage"), app.indexOf("function cashRangeCaption"));
+  assert.ok(!/cashChartLabel/.test(card), "no subtitle repeating the tiles in a sentence");
+  assert.match(card, /cashSummaryHtml\(model\)/, "the tiles carry the numbers");
+  // One line under the chart, not two.
+  assert.match(card, /Tap a month to see where its money came from and went\./);
+  assert.ok(!/where its money came from and where it went/.test(card), "the longer line is gone");
+
+  const view = readFileSync(new URL("../js/cash_flow_view.js", import.meta.url), "utf8");
+  const summary = view.slice(view.indexOf("export function summaryHtml"), view.indexOf("export function rateNote"));
+  assert.ok(!/You kept/.test(summary), "no sentence restating the tiles");
+});
+
+test("the cash flow range is named only when nothing else names it", () => {
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  const fn = app.slice(app.indexOf("function cashRangeCaption"), app.indexOf("function bindCashFlowEmpty"));
+  // Cash flow has no caption under a page heading, so it names its own range —
+  // and says nothing when the range is all time.
+  assert.match(fn, /rangeCaption\(filters\.dateRange\)/);
+  assert.match(fn, /range === "all time"/);
+});
