@@ -6,8 +6,20 @@
  */
 
 import { sortBarsDescending } from "./bar_order.js";
+import { looksLikePayment } from "./payments.js";
 
-export const ANALYZER_MAX_ROWS = 6;
+/**
+ * True when a charge is a card payment or transfer rather than spending.
+ *
+ * A payment is recognised by its description, so it is caught whatever the
+ * bank filed it under — the sample's "AUTOPAY PAYMENT" arrives with the bank
+ * category "Payments and Credits", which normalises to Other and used to show
+ * up as a -$730 Other row.
+ */
+export function isPaymentRow(row) {
+  return looksLikePayment(row?.description);
+}
+
 export const ANALYZER_TABS = ["category", "merchant"];
 
 /** Share of the track the tallest month fills, leaving room for the avg line. */
@@ -159,28 +171,31 @@ export const OTHER_LABEL = "Other";
 
 /** The field a breakdown groups on.
  *
- * `foldInto` names the categories the charts rolled into "Other"; the breakdown
- * folds them the same way so one screen never calls the same money two things.
+ * Every category with spending in the month gets its own row. The charts fold
+ * their long tail into "Other" for the year, but the breakdown does not: a
+ * month has room to name what is in it, and folding here would hide a $237
+ * insurance bill behind a label while a $2 category kept a row of its own.
+ *
+ * "Other" therefore means only what is genuinely filed under Other, which is
+ * also what the chart's Other bar drills into.
  */
-export function breakdownKey(row, tab, foldInto = null) {
+export function breakdownKey(row, tab) {
   if (tab === "merchant") return String(row?.description ?? "").trim() || "Unknown merchant";
-  const name = String(row?.category ?? "").trim() || "Uncategorized";
-  if (foldInto && foldInto.has(name)) return OTHER_LABEL;
-  return name;
+  return String(row?.category ?? "").trim() || "Uncategorized";
 }
 
 export function rowsForMonth(rows, month) {
   return (rows || []).filter((row) => monthOf(row) === String(month));
 }
 
-export function rowsForBreakdownRow(rows, month, tab, name, foldInto = null) {
-  return rowsForMonth(rows, month).filter((row) => breakdownKey(row, tab, foldInto) === name);
+export function rowsForBreakdownRow(rows, month, tab, name) {
+  return rowsForMonth(rows, month).filter((row) => breakdownKey(row, tab) === name);
 }
 
-function toBreakdown(rows, tab, foldInto) {
+function toBreakdown(rows, tab) {
   const groups = new Map();
   for (const row of rows) {
-    const name = breakdownKey(row, tab, foldInto);
+    const name = breakdownKey(row, tab);
     const entry = groups.get(name) || { name, amount: 0, count: 0 };
     entry.amount += Number(row.amount) || 0;
     entry.count += 1;
@@ -197,18 +212,18 @@ function toBreakdown(rows, tab, foldInto) {
  * @param {string|null} [options.month] selected month (YYYY-MM); defaults to the newest
  * @param {"category"|"merchant"} [options.tab]
  * @param {number|null} [options.year] calendar year to show when no month is pinned
- * @param {number} [options.maxRows] rows shown before "Show all"
- * @param {boolean} [options.all] ignore maxRows
+ * @param {string|null} [options.today] ISO date, for the partial-month average
+ * @param {boolean} [options.paymentsCounted] count card payments as spending;
+ *   false (the default) treats them as not spending until the visitor answers
+ *   the payments prompt
  */
 export function buildSpendAnalyzerModel({
   rows = [],
   month = null,
   tab = "category",
   year = null,
-  maxRows = ANALYZER_MAX_ROWS,
-  all = false,
   today = null,
-  foldInto = null,
+  paymentsCounted = false,
 } = {}) {
   const activeTab = ANALYZER_TABS.includes(tab) ? tab : "category";
   const byMonth = monthTotals(rows);
@@ -246,21 +261,51 @@ export function buildSpendAnalyzerModel({
   // The month's total counts only what is switched on, and so does the
   // breakdown beneath it, so the percentages still add up to 100%.
   const countedRows = monthRows.filter((row) => !row.categoryOff);
-  const monthTotal = countedRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  const folded = activeTab === "category" && foldInto ? new Set(foldInto) : null;
-  const ranked = sortBarsDescending(toBreakdown(countedRows, activeTab, folded), "amount");
+  // Card payments and transfers are not spending. Until the visitor answers
+  // the payments prompt, they are treated as "not spending" here rather than
+  // shown as a category with a negative bar. Answering "leave as they are"
+  // sets `paymentsCounted`, which puts them back.
+  const spendingRows = countedRows.filter(
+    (row) => paymentsCounted || !isPaymentRow(row),
+  );
+  const monthTotal = spendingRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+
+  const ranked = sortBarsDescending(toBreakdown(spendingRows, activeTab), "amount");
+  // A share is a share of what was spent, so the percentages are taken against
+  // the gross (the sum of the positive rows). Dividing by the net would let a
+  // refund push every other row's share above 100%.
+  const gross = ranked.reduce((sum, entry) => sum + Math.max(0, entry.amount), 0);
   const breakdown = ranked.map((entry, index) => {
-    const pct = monthTotal > 0 ? (entry.amount / monthTotal) * 100 : 0;
+    // A category that nets to zero or below is a credit, not spending. It gets
+    // no bar and no percentage, just its amount, and sits at the bottom.
+    //
+    // The Merchant tab is grouped by description, and a merchant's total can
+    // legitimately be negative when a refund lands there; that is a merchant
+    // with a credit, not a category that should lose its share. So the rule is
+    // applied to categories only.
+    const credit = activeTab === "category" && entry.amount <= 0;
+    const pct = credit || gross <= 0 ? 0 : (entry.amount / gross) * 100;
     return {
       name: entry.name,
       amount: entry.amount,
       count: entry.count,
+      credit,
       pct,
-      pctLabel: pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`,
+      pctLabel: credit ? "" : pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`,
       rank: index,
     };
   });
-  const visible = all ? breakdown : breakdown.slice(0, Math.max(1, Number(maxRows) || ANALYZER_MAX_ROWS));
+  breakdown.sort((a, b) => {
+    if (a.credit !== b.credit) return a.credit ? 1 : -1;
+    return a.credit ? a.amount - b.amount : b.amount - a.amount;
+  });
+  breakdown.forEach((row, index) => {
+    row.rank = index;
+  });
+  const creditTotal = breakdown.reduce(
+    (sum, row) => sum + (row.credit ? row.amount : 0),
+    0,
+  );
 
   // Every month's total already leaves out the switched-off categories, so the
   // average is the average of what is counted.
@@ -277,10 +322,7 @@ export function buildSpendAnalyzerModel({
     monthTotal,
     monthCount: monthRows.length,
     breakdown,
-    foldInto: folded ? [...folded] : [],
-    visible,
-    hiddenCount: breakdown.length - visible.length,
-    all,
+    creditTotal,
     average,
   };
 }

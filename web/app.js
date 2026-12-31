@@ -37,7 +37,7 @@ import {
 } from "./js/plot_spending.js";
 import { buildAveragesChartModel, buildCardChartModel, buildCategoryChartModel } from "./js/chart_models.js";
 import { mountAveragesCharts, mountCardCharts, mountCategoryCharts, resetDrillState } from "./js/chart_view.js";
-import { cardSpendTransactions, keepMonths } from "./js/drilldown.js";
+import { cardSpendTransactions, formatTxDate, keepMonths } from "./js/drilldown.js";
 import { buildSpendAnalyzerModel } from "./js/spend_analyzer.js";
 import { analyzerTxRows, bindSpendAnalyzer, spendAnalyzerHtml } from "./js/spend_analyzer_view.js";
 import { applyPaletteToCss, cardColor } from "./js/palette.js";
@@ -172,7 +172,6 @@ const state = {
   highlightSeries: null,
   analyzerMonth: null,
   analyzerTab: "category",
-  analyzerAll: false,
   analyzerRow: null,
   analyzerMonthOpen: false,
   analyzerYear: null,
@@ -187,6 +186,9 @@ const state = {
   hiddenOpen: false,
   changesOpen: false,
   paymentsDismissed: false,
+  // Card payments count only once the visitor has answered the prompt with
+  // "leave as they are"; until then they are treated as not spending.
+  paymentsCounted: false,
   categorySwitches: { off: [], on: [] },
   categoryFilterOpen: false,
 };
@@ -194,7 +196,10 @@ const state = {
 const app = document.getElementById("app");
 
 function money(n) {
-  return `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const value = Number(n) || 0;
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  // A negative reads "−$500", never "$-500".
+  return value < 0 ? `−$${abs}` : `$${abs}`;
 }
 
 function moneyExact(n) {
@@ -962,7 +967,7 @@ function filtersHtml(rows, idPrefix, filters) {
 /** Every category with its colour and a switch, One-offs first. */
 function categoryTogglesHtml(rows, idPrefix) {
   const disabled = disabledCategories(state.categorySwitches);
-  const names = categoriesForToggles(rows);
+  const names = displayCategories();
   const anyOff = disabled.size > 0;
   return `
     <div class="cat-toggle-head">
@@ -986,14 +991,17 @@ function categoryTogglesHtml(rows, idPrefix) {
 }
 
 /**
- * Categories offered as switches: the built-in list plus whatever the data
- * uses, with the rename applied, One-offs first.
+ * The display categories the app offers anywhere it asks for one.
  *
- * Rows are normalised before they are offered, so the list shows the category
- * a charge is actually counted under ("Gas"), not the bank's own wording
- * ("Gas/Automotive") that never appears on a chart.
+ * One source for the sheet, the Filters switches and the "Your changes"
+ * category chips, so a category a visitor can switch off is the same one they
+ * can file a charge under. Bank wording ("Transportation-Auto Services") is
+ * normalised before it is offered, and anything that normalises to nothing
+ * recognisable is left out rather than shown raw.
+ *
+ * One-offs is first: it is the case a visitor reaches for most.
  */
-function categoriesForToggles(rows) {
+function displayCategories() {
   const seen = new Set();
   const out = [];
   const push = (name) => {
@@ -1002,15 +1010,22 @@ function categoriesForToggles(rows) {
     seen.add(label);
     out.push(label);
   };
-  push(ONE_OFFS);
+  push(renameCategory(state.decisions, ONE_OFFS));
   for (const name of KNOWN_SHEET_CATEGORIES) {
     if (name === "No category") continue;
     push(renameCategory(state.decisions, name));
   }
-  for (const row of rows || []) {
+  // Anything the statements use that is not in the built-in list, in the
+  // display form the charts use.
+  for (const row of state.parsedRows || []) {
     const shown = normalizeCategory(row.category);
     if (!shown || shown === "Uncategorized") continue;
     push(renameCategory(state.decisions, shown));
+  }
+  // A category the visitor created by renaming one of the built-ins is already
+  // above; one created outright is not, so add those too.
+  for (const name of Object.values(state.decisions?.category || {})) {
+    push(name);
   }
   return out;
 }
@@ -1281,12 +1296,15 @@ const KNOWN_SHEET_CATEGORIES = [
   "No category",
 ];
 
-/** Every category the sheet offers: the built-in list plus what the data uses. */
-function categoriesForSheet(current, extra = []) {
-  const fromData = [...new Set([...state.parsedRows.map((row) => row.category), ...extra])]
-    .map((name) => String(name || "").trim())
-    .filter(Boolean);
-  return sheetCategories([...KNOWN_SHEET_CATEGORIES, ...fromData], state.decisions, current);
+/**
+ * Every category the sheet offers, plus the one this charge currently has.
+ *
+ * The current category is added even when it is not in the display list, so a
+ * charge whose category the visitor renamed, or one the data invented, still
+ * shows as selected rather than appearing to have no category at all.
+ */
+function categoriesForSheet(current) {
+  return sheetCategories(displayCategories(), state.decisions, current);
 }
 
 /** The categories switched off right now. */
@@ -1382,16 +1400,26 @@ function merchantRowCount(description) {
   return state.parsedRows.filter((row) => merchantKey(row.description) === key).length;
 }
 
-function openSheet(txId) {
+function openSheet(txId, { scopeToMerchant = false } = {}) {
   const row = rowById(txId);
   if (!row) return;
   const decision = decisionFor(state.decisions, row);
+  // Opening a charge from a list that is itself a sheet — the hidden list — has
+  // to close that sheet, or the render would show the list again.
+  state.hiddenOpen = false;
+  state.changesOpen = false;
   state.sheet = txId;
   state.sheetDraft = {
-    picked: decision.category || "",
+    // Start from the category the charge is shown under, so the list opens with
+    // its current category selected rather than nothing chosen.
+    picked: renameCategory(
+      state.decisions,
+      decision.category || normalizeCategory(row.category) || "",
+    ),
     hidden: decision.hidden,
     note: decision.note || "",
-    scopeToMerchant: decision.fromMerchant,
+    // A merchant row's action opens the sheet already scoped to the merchant.
+    scopeToMerchant: scopeToMerchant || decision.fromMerchant,
     newCategory: "",
   };
   render();
@@ -1479,6 +1507,9 @@ function dismissPayments() {
   // Remember the answer for this visit so the offer does not reappear on every
   // re-render. It is not a decision, so nothing is written to storage.
   state.paymentsDismissed = true;
+  // "Leave as they are" means count them, so the breakdown and the totals show
+  // the payments the visitor chose to keep.
+  state.paymentsCounted = true;
   render();
 }
 
@@ -1521,15 +1552,14 @@ async function loadDecisionsFile(file) {
  * The Spend analyzer block: month selector → selected-month summary → Breakdown.
  * Tapping the summary or a breakdown row expands the matching transactions.
  */
-function analyzerSection(loaded, filters, foldInto = null) {
+function analyzerSection(loaded, filters) {
   const model = buildSpendAnalyzerModel({
     rows: loaded,
     month: state.analyzerMonth,
     tab: state.analyzerTab,
     year: state.analyzerYear,
-    all: state.analyzerAll,
     today: isoToday(),
-    foldInto,
+    paymentsCounted: state.paymentsCounted,
   });
   if (!model.selected) {
     return { html: `<div class="warn">No transactions match these filters.</div>`, bind() {} };
@@ -1604,9 +1634,13 @@ function analyzerSection(loaded, filters, foldInto = null) {
           resetTx();
           render();
         },
-        onAll() {
-          state.analyzerAll = !state.analyzerAll;
-          render();
+        onMerchant(name) {
+          // Open the sheet on one of this merchant's charges, already scoped to
+          // the whole merchant, so the ticked line reads "every charge".
+          const charges = loaded.filter((row) => row.description === name);
+          const target = charges.find((row) => row.tx_id) || null;
+          if (!target) return;
+          openSheet(target.tx_id, { scopeToMerchant: true });
         },
         onYear() {
           // Step back through the years that have data, wrapping to the newest.
@@ -1682,7 +1716,7 @@ function categoryPage(rows, filters) {
     always,
     decisions: state.decisions,
   });
-  const analyzer = analyzerSection(loaded, filters, remainder);
+  const analyzer = analyzerSection(loaded, filters);
 
   const html = `
     ${analyzer.html}
@@ -2067,11 +2101,18 @@ function sheetHtml() {
     if (!row) return "";
     const decision = decisionFor(state.decisions, row);
     const draft = state.sheetDraft || {};
+    // A charge's own category comes from the statement, which is the bank's
+    // wording. Show the display category it maps to, so a bank label of
+    // "Insurance-..." reads as Insurance and matches a row in the list.
+    const assigned = renameCategory(
+      state.decisions,
+      decision.category || normalizeCategory(row.category) || "No category",
+    );
     return editSheetHtml({
       row: { ...row, picked: draft.picked || "" },
-      categories: categoriesForSheet(decision.category),
+      categories: categoriesForSheet(assigned),
       decisions: state.decisions,
-      current: decision.category || row.category || "No category",
+      current: assigned,
       hidden: Boolean(draft.hidden),
       note: draft.note,
       merchantCount: merchantRowCount(row.description),
@@ -2099,10 +2140,25 @@ function bindOverlays(rows) {
   host.querySelectorAll("[data-sheet-close]").forEach((el) => {
     el.onclick = () => closeSheet();
   });
-  // The ⋯ buttons sit in the transaction lists, outside this overlay root.
-  document.querySelectorAll("[data-tx-edit]").forEach((el) => {
-    el.onclick = () => openSheet(el.dataset.txEdit);
-  });
+  // Transaction rows appear in the page and in the sheets, so both roots are
+  // searched. The whole row opens the sheet; the ⋯ inside it is a visible hint,
+  // and its own click is stopped so the row's handler does not fire twice.
+  for (const root of [document, host]) {
+    root.querySelectorAll("[data-tx-open]").forEach((el) => {
+      el.onclick = () => openSheet(el.dataset.txOpen);
+      el.onkeydown = (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        openSheet(el.dataset.txOpen);
+      };
+    });
+    root.querySelectorAll("[data-tx-edit]").forEach((el) => {
+      el.onclick = (event) => {
+        event.stopPropagation();
+        openSheet(el.dataset.txEdit);
+      };
+    });
+  }
   host.querySelectorAll("[data-undo]").forEach((el) => {
     el.onclick = async () => {
       if (!state.undo) return;

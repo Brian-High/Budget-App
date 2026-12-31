@@ -594,13 +594,14 @@ button.sa-year { color: var(--accent); }
    The overlay box is exactly the bar track (same top padding, same height), so
    a line at X% of it sits at the same height as a bar of height X% — no
    hardcoded label-row offset that could drift when the labels resize.
-   The right gutter holds the "Avg $…" label, so it never covers a bar. */
+   The bars use the full width; the "Avg $…" label is an overlay pill at the
+   right end that sits on the line over the last column, so it costs no
+   horizontal space and cannot push the bars left. */
 .spend-analyzer {
   --sa-track-h: 6.4rem;
-  --sa-gutter: 5.6rem;
   --sa-label-font: 0.7rem;
 }
-.sa-plot { position: relative; padding-right: var(--sa-gutter); }
+.sa-plot { position: relative; }
 .sa-avg {
   position: absolute;
   left: 0;
@@ -623,12 +624,16 @@ button.sa-year { color: var(--accent); }
 }
 .sa-avg-label {
   position: absolute;
-  right: 0;
+  /* Tucked against the right edge and centred on the line, overlapping the
+     last column or two. The background is near-opaque so the value stays
+     readable over a bar; .sa-avg already sets pointer-events: none, so the
+     pill does not block tapping the month underneath it. */
+  right: 0.15rem;
   bottom: calc(var(--sa-avg-pct, 0) * 1%);
   transform: translateY(50%);
   padding: 0.04rem 0.34rem;
   border-radius: 999px;
-  background: rgba(12, 15, 20, 0.9);
+  background: rgba(12, 15, 20, 0.92);
   color: var(--chart-avg);
   font-size: var(--sa-label-font);
   font-variant-numeric: tabular-nums;
@@ -812,7 +817,7 @@ button.sa-year { color: var(--accent); }
     padding: 0.16rem 0.1rem;
   }
   .sa-month-track { height: 5.6rem; }
-  .spend-analyzer { --sa-track-h: 5.6rem; --sa-gutter: 4.1rem; }
+  .spend-analyzer { --sa-track-h: 5.6rem; }
   .sa-summary-month { font-size: 1.16rem; }
   .sa-summary-total { font-size: 1.1rem; }
   .sa-row { padding: 0.55rem 0; gap: 0.5rem; }
@@ -822,7 +827,7 @@ button.sa-year { color: var(--accent); }
 @media (min-width: 1200px) {
   .spend-analyzer { padding: 1.35rem 1.4rem 1.5rem; }
   .sa-month-track { height: 7.4rem; }
-  .spend-analyzer { --sa-track-h: 7.4rem; --sa-gutter: 5.2rem; }
+  .spend-analyzer { --sa-track-h: 7.4rem; }
   .sa-months { gap: 0.45rem; }
 }
 
@@ -1115,7 +1120,17 @@ button.sa-year { color: var(--accent); }
 }
 .hidden-what, .rule-row .what { font-size: 0.9rem; overflow-wrap: anywhere; }
 .hidden-why, .rule-row .why { color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
-.hidden-item .restore, .rule-row button { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+.hidden-actions {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.hidden-item .restore, .rule-row button { align-self: center; }
 .restore {
   border: 1px solid var(--line);
   background: rgba(231, 236, 243, 0.05);
@@ -1422,3 +1437,14 @@ button.sa-year { color: var(--accent); }
   .coverage-card { grid-column: 2; }
   .coverage-verdict { grid-column: 2; }
 }
+
+/* A transaction row is itself the control; the ⋯ is a visible hint. */
+.tx-row.tx-editable { cursor: pointer; }
+.tx-row.tx-editable:hover { background: rgba(255, 255, 255, 0.04); }
+.tx-row.tx-editable:focus-visible { outline: var(--focus); outline-offset: -2px; }
+.tx-row.tx-editable:active { background: rgba(125, 211, 192, 0.10); }
+
+/* A category that nets to a credit: no bar, no share, just its amount. */
+.sa-row-credit .sa-row-name { color: var(--muted); }
+.sa-row-credit .sa-row-pct { font-style: italic; }
+.sa-credit-word { color: var(--muted); font-size: 0.78rem; }

@@ -9,7 +9,10 @@ import { monthName, rowsForBreakdownRow, rowsForMonth, shortMonth, BAR_HEADROOM 
 import { escapeHtml } from "./tx_list.js";
 
 export function moneyWhole(n) {
-  return `$${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const value = Number(n) || 0;
+  const abs = Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  // A credit reads "−$500", never "$-500".
+  return value < 0 ? `−$${abs}` : `$${abs}`;
 }
 
 /** Depth of a proportional bar: strongest for the largest row, lighter below. */
@@ -138,8 +141,11 @@ function tabsHtml(model) {
 function rowHtml(row, model, { openName, openHtml }) {
   const open = openName === row.name;
   const tone = barTone(row.rank, model.breakdown.length);
+  // A category that nets to a credit has no share of spending, so it gets no
+  // percentage and no bar — just the amount, marked as a credit.
+  const credit = Boolean(row.credit);
   return `
-    <div class="sa-row-block${open ? " open" : ""}" role="listitem">
+    <div class="sa-row-block${open ? " open" : ""}${credit ? " sa-row-credit" : ""}" role="listitem">
       <button
         type="button"
         class="sa-row"
@@ -149,12 +155,18 @@ function rowHtml(row, model, { openName, openHtml }) {
       >
         <span class="sa-row-main">
           <span class="sa-row-name">${escapeHtml(row.name)}</span>
-          <span class="sa-row-pct">${escapeHtml(row.pctLabel)}</span>
+          ${
+            credit
+              ? `<span class="sa-row-pct" aria-label="Not a share of spending">—</span>`
+              : `<span class="sa-row-pct">${escapeHtml(row.pctLabel)}</span>
           <span class="sa-row-bar" aria-hidden="true">
             <span class="sa-row-fill" style="width:${Math.max(2, row.pct).toFixed(1)}%;opacity:${tone.toFixed(2)}"></span>
-          </span>
+          </span>`
+          }
         </span>
-        <span class="sa-row-amount">${escapeHtml(moneyWhole(row.amount))} <span aria-hidden="true">›</span></span>
+        <span class="sa-row-amount">${escapeHtml(moneyWhole(row.amount))}${
+          credit ? ` <span class="sa-credit-word">credit</span>` : ""
+        } <span aria-hidden="true">›</span></span>
       </button>
       <div class="tx-expand${open ? " open" : ""}" id="sa-expand-${row.rank}" ${open ? "" : "hidden"}>
         <div class="tx-expand-inner">${open ? openHtml : ""}</div>
@@ -162,21 +174,30 @@ function rowHtml(row, model, { openName, openHtml }) {
     </div>`;
 }
 
+/** The merchant-wide action offered under a Merchant row. */
+function merchantActionHtml(model, name) {
+  if (model.tab !== "merchant") return "";
+  return `<button type="button" class="ghost compact sa-merchant-edit" data-sa-merchant="${escapeHtml(name)}">Recategorize all from this merchant</button>`;
+}
+
 function breakdownHtml(model, drill) {
   if (!model.breakdown.length) {
     const noun = model.tab === "merchant" ? "merchants" : "categories";
     return `<p class="caption sa-empty">No ${noun} in this month.</p>`;
   }
-  const rows = model.visible
-    .map((row) => rowHtml(row, model, { openName: drill.rowName, openHtml: drill.rowHtml }))
+  // Every category with spending in the month is listed. A month rarely has
+  // more than a dozen, and a row that is cut is a category the visitor cannot
+  // see or reach, so there is no "show more" here.
+  const rows = model.breakdown
+    .map((row) =>
+      rowHtml(row, model, {
+        openName: drill.rowName,
+        // The merchant-wide action sits above the charges it would cover.
+        openHtml: `${merchantActionHtml(model, row.name)}${drill.rowHtml}`,
+      }),
+    )
     .join("");
-  let more = "";
-  if (model.hiddenCount > 0) {
-    more = `<button type="button" class="ghost compact sa-more" data-sa-all="show">Show all ${model.breakdown.length}</button>`;
-  } else if (model.all && model.breakdown.length > 3) {
-    more = `<button type="button" class="ghost compact sa-more" data-sa-all="fewer">Show fewer</button>`;
-  }
-  return `<div class="sa-rows" role="list">${rows}</div>${more}`;
+  return `<div class="sa-rows" role="list">${rows}</div>`;
 }
 
 /**
@@ -227,8 +248,9 @@ export function bindSpendAnalyzer(root, handlers) {
   root.querySelectorAll("[data-sa-row]").forEach((btn) => {
     btn.onclick = () => handlers.onRow(btn.dataset.saRow);
   });
-  const all = root.querySelector("[data-sa-all]");
-  if (all) all.onclick = () => handlers.onAll();
+  root.querySelectorAll("[data-sa-merchant]").forEach((btn) => {
+    if (handlers.onMerchant) btn.onclick = () => handlers.onMerchant(btn.dataset.saMerchant);
+  });
 }
 
 /** Transactions behind the month summary or one breakdown row. */

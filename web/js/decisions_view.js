@@ -29,8 +29,15 @@ export function sheetCategories(known, decisions, current) {
   return out;
 }
 
-function swatch(decisions, category) {
-  return `<span class="sheet-swatch" style="background:${escapeHtml(colorForCategory(decisions, category, 0))}"></span>`;
+/**
+ * A category's colour swatch.
+ *
+ * ``index`` is the category's position in the list being drawn. A built-in
+ * category has its own colour; one the visitor invented falls back through the
+ * series ramp by position, so two of them are not both the same green.
+ */
+function swatch(decisions, category, index = 0) {
+  return `<span class="sheet-swatch" style="background:${escapeHtml(colorForCategory(decisions, category, index))}"></span>`;
 }
 
 /**
@@ -75,13 +82,13 @@ export function editSheetHtml({
     <div class="cat-list" role="listbox" aria-label="Category">
       ${categories
         .map(
-          (name) => `
+          (name, index) => `
         <button type="button" class="cat-opt${name === current ? " current" : ""}${
           name === row.picked ? " picked" : ""
         }" data-pick-category="${escapeHtml(name)}" role="option" aria-selected="${
           name === row.picked ? "true" : "false"
         }">
-          <span class="cat-opt-name">${swatch(decisions, name)}${escapeHtml(name)}${
+          <span class="cat-opt-name">${swatch(decisions, name, index)}${escapeHtml(name)}${
             name === current ? `<span class="cat-now">now</span>` : ""
           }</span>
           <span class="cat-tick" aria-hidden="true">✓</span>
@@ -127,7 +134,14 @@ export function hiddenListHtml({ entries: entriesAll, hiddenCategories, decision
         <div class="hidden-item">
           <span class="hidden-what">${escapeHtml(entry.label)}</span>
           <span class="hidden-why">${escapeHtml(entry.detail)}</span>
-          <button type="button" class="restore" data-restore="${escapeHtml(entry.key)}" data-restore-kind="${escapeHtml(kind)}">Count again</button>
+          <span class="hidden-actions">
+            ${
+              kind === "tx"
+                ? `<button type="button" class="ghost compact" data-tx-edit="${escapeHtml(entry.key)}" aria-label="Change ${escapeHtml(entry.label)}">Change</button>`
+                : ""
+            }
+            <button type="button" class="restore" data-restore="${escapeHtml(entry.key)}" data-restore-kind="${escapeHtml(kind)}">Count again</button>
+          </span>
         </div>`;
   return `
   <div class="sheet-backdrop" data-sheet-close></div>

@@ -39,8 +39,12 @@ function noteHtml(row) {
 }
 
 /**
- * One row. ``editable`` adds the control that opens the change sheet; lists
- * that are not per-charge editable (a whole month, say) leave it off.
+ * One row. ``editable`` adds the control that opens the change sheet.
+ *
+ * When it is set the whole row is also a button, so on a phone the row itself
+ * is the target and the ⋯ is a visible hint rather than the only way in. The
+ * row is a ``div`` with a role and a tabindex instead of a ``<button>`` so the
+ * nested ⋯ button stays valid markup.
  */
 function rowHtml(row, { showCategory, editable }) {
   const date = formatTxDate(row.date || row.transaction_date);
@@ -52,7 +56,12 @@ function rowHtml(row, { showCategory, editable }) {
   // A charge in a switched-off category stays listed and stays editable; it is
   // only dimmed and labelled, so nothing vanishes without explanation.
   const off = Boolean(row.categoryOff);
-  return `<div class="tx-row${credit ? " tx-credit" : ""}${off ? " tx-off" : ""}" role="listitem">
+  const id = escapeHtml(row.tx_id || "");
+  const label = `Change ${desc} ${moneyExact(row.amount)}`;
+  const openAttrs = editable
+    ? ` data-tx-open="${id}" role="button" tabindex="0" aria-label="${escapeHtml(label)}"`
+    : ` role="listitem"`;
+  return `<div class="tx-row${credit ? " tx-credit" : ""}${off ? " tx-off" : ""}${editable ? " tx-editable" : ""}"${openAttrs}>
       <span class="tx-date">${escapeHtml(date)}</span>
       <span class="tx-desc" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>
       <span class="tx-meta">
@@ -65,7 +74,7 @@ function rowHtml(row, { showCategory, editable }) {
       <span class="tx-amount">${escapeHtml(moneyExact(row.amount))}</span>
       ${
         editable
-          ? `<button class="tx-edit" type="button" data-tx-edit="${escapeHtml(row.tx_id || "")}" aria-label="Change ${escapeHtml(desc)} ${escapeHtml(moneyExact(row.amount))}">⋯</button>`
+          ? `<button class="tx-edit" type="button" data-tx-edit="${id}" aria-label="${escapeHtml(label)}">⋯</button>`
           : ""
       }
     </div>`;
@@ -79,7 +88,9 @@ export function transactionListHtml({
   heading = "",
   actionsHtml = "",
   listId = "tx-list",
-  editable = false,
+  // Every charge is editable wherever it is shown. A caller has to opt out
+  // explicitly, which makes a new view that forgets the flag the loud case.
+  editable = true,
   hiddenCount = 0,
   hiddenNote = "",
 } = {}) {

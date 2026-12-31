@@ -75,7 +75,9 @@ test("category total chart puts amounts on the left and names in the plot", () =
   const [categories, totals, months, monthly] = categoryInputs();
   const model = buildCategoryChartModel(categories, totals, months, monthly);
   assert.ok(model.bars.length > 0);
-  assert.ok(model.bars.every((bar) => amountTick(bar.amount).startsWith("$")));
+  // A positive tick starts with "$"; a negative one starts with "−$", never "$-".
+  assert.ok(model.bars.every((bar) => /^(−)?\$/.test(amountTick(bar.amount))));
+  assert.ok(model.bars.every((bar) => !amountTick(bar.amount).startsWith("$-")));
   assert.deepEqual(new Set(model.bars.map((bar) => bar.category)), new Set(model.plotCats));
   assert.equal(model.series[0].name, "Groceries");
   assert.ok(model.bars[0].amount >= model.bars[model.bars.length - 1].amount);
