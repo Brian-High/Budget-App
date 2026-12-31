@@ -15,7 +15,6 @@ import {
 } from "../js/plot_categories.js";
 import {
   BAR_HEADROOM,
-  ANALYZER_MAX_ROWS,
   buildSpendAnalyzerModel,
   monthName,
   rowsForBreakdownRow,
@@ -115,7 +114,7 @@ test("the selected-month total and count match the transactions behind them", ()
 
 test("category breakdown rows add up to the month total", () => {
   const rows = categoryRows();
-  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", all: true });
+  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", });
   const total = model.breakdown.reduce((acc, row) => acc + row.amount, 0);
   assert.ok(Math.abs(total - model.monthTotal) < 1e-6);
   const counts = model.breakdown.reduce((acc, row) => acc + row.count, 0);
@@ -124,7 +123,7 @@ test("category breakdown rows add up to the month total", () => {
 
 test("percentages are shares of the month and roughly add up to 100", () => {
   const rows = categoryRows();
-  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", all: true });
+  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", });
   const pct = model.breakdown.reduce((acc, row) => acc + row.pct, 0);
   assert.ok(Math.abs(pct - 100) < 1e-6, `percentages sum to ${pct}`);
   assert.equal(model.breakdown[0].pctLabel, `${Math.round(model.breakdown[0].pct)}%`);
@@ -134,7 +133,7 @@ test("breakdown rows are largest-first in both tabs", () => {
   const rows = categoryRows();
   for (const tab of ["category", "merchant"]) {
     for (const month of ["2026-03", "2026-12"]) {
-      const model = buildSpendAnalyzerModel({ rows, month, tab, all: true });
+      const model = buildSpendAnalyzerModel({ rows, month, tab, });
       assert.ok(isDescending(model.breakdown), `${tab} ${month}`);
     }
   }
@@ -142,7 +141,7 @@ test("breakdown rows are largest-first in both tabs", () => {
 
 test("a merchant row expands to exactly its own transactions", () => {
   const rows = categoryRows();
-  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", tab: "merchant", all: true });
+  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", tab: "merchant", });
   for (const row of model.breakdown.slice(0, 5)) {
     const tx = rowsForBreakdownRow(rows, model.selected, "merchant", row.name);
     assert.equal(tx.length, row.count, row.name);
@@ -153,7 +152,7 @@ test("a merchant row expands to exactly its own transactions", () => {
 
 test("a category row expands to exactly its own transactions", () => {
   const rows = categoryRows();
-  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", tab: "category", all: true });
+  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", tab: "category", });
   for (const row of model.breakdown.slice(0, 5)) {
     const tx = rowsForBreakdownRow(rows, model.selected, "category", row.name);
     assert.equal(tx.length, row.count, row.name);
@@ -161,15 +160,14 @@ test("a category row expands to exactly its own transactions", () => {
   }
 });
 
-test("the breakdown is capped until Show all is used", () => {
+test("the breakdown lists every row, with nothing hidden behind Show all", () => {
   const rows = categoryRows();
-  const capped = buildSpendAnalyzerModel({ rows, month: "2026-12", tab: "merchant" });
-  assert.equal(capped.visible.length, ANALYZER_MAX_ROWS);
-  assert.ok(capped.breakdown.length > capped.visible.length);
-  assert.equal(capped.hiddenCount, capped.breakdown.length - capped.visible.length);
-  const all = buildSpendAnalyzerModel({ rows, month: "2026-12", tab: "merchant", all: true });
-  assert.equal(all.visible.length, all.breakdown.length);
-  assert.equal(all.hiddenCount, 0);
+  const model = buildSpendAnalyzerModel({ rows, month: "2026-12", tab: "merchant" });
+  // A merchant month has more rows than the old cap of six, and all are shown:
+  // a row that is cut is a merchant the visitor cannot reach.
+  assert.ok(model.breakdown.length > 6);
+  assert.equal(model.visible, undefined, "no paging in the model");
+  assert.equal(model.hiddenCount, undefined);
 });
 
 test("switching to the merchant tab keeps the month and re-groups", () => {
@@ -225,7 +223,7 @@ test("month names are spelled out for the summary line", () => {
 
 test("the analyzer aggregates the same dollars as the category chart", () => {
   const rows = categoryRows();
-  const model = buildSpendAnalyzerModel({ rows, all: true });
+  const model = buildSpendAnalyzerModel({ rows, });
   const [categories, totals, months, monthly] = aggregate(rows, { always: CORE_CATEGORIES });
   assert.ok(months.length > 0);
   const grand = Object.values(totals).reduce((acc, value) => acc + value, 0);

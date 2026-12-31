@@ -144,9 +144,8 @@ test("equal values fall back to a stable name order", () => {
 test("the analyzer breakdown is largest-first in both tabs", () => {
   const rows = loadedFor({ rows: sampleRows() });
   for (const tab of ["category", "merchant"]) {
-    const model = buildSpendAnalyzerModel({ rows, tab, all: true });
+    const model = buildSpendAnalyzerModel({ rows, tab });
     assertDescending(model.breakdown, `analyzer ${tab}`);
-    assertDescending(model.visible, `analyzer ${tab} visible`);
   }
 });
 

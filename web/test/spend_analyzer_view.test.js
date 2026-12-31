@@ -59,13 +59,13 @@ test("the summary shows the month name, transaction count and total", () => {
 
 test("breakdown rows carry a name, percent, amount and a proportional bar", () => {
   const { model, html } = render({ model: { tab: "merchant" } });
-  for (const row of model.visible) {
+  for (const row of model.breakdown) {
     assert.ok(html.includes(`data-sa-row="${row.name}"`), row.name);
     assert.ok(html.includes(row.pctLabel), `${row.name} pct`);
     assert.ok(html.includes(moneyWhole(row.amount)), `${row.name} amount`);
   }
   const widths = [...html.matchAll(/class="sa-row-fill" style="width:([\d.]+)%/g)].map((m) => Number(m[1]));
-  assert.equal(widths.length, model.visible.length);
+  assert.equal(widths.length, model.breakdown.length);
   for (let i = 1; i < widths.length; i += 1) {
     assert.ok(widths[i] <= widths[i - 1] + 1e-6, "proportional bars should not grow down the list");
   }
@@ -101,11 +101,13 @@ test("the analyzer no longer repeats the date range under its heading", () => {
   assert.ok(!/year to date \(Jan 1/.test(html));
 });
 
-test("Show all appears only when rows are hidden", () => {
-  const capped = render({ model: { tab: "merchant" } }).html;
-  assert.ok(capped.includes("data-sa-all"));
-  const all = render({ model: { tab: "merchant", all: true } }).html;
-  assert.ok(!all.includes("Show all"));
+test("every breakdown row is rendered, with no Show all to hide the rest", () => {
+  const { model, html } = render({ model: { tab: "merchant" } });
+  // A row that is cut is a merchant the visitor cannot reach.
+  assert.ok(model.breakdown.length > 6);
+  assert.ok(!html.includes("data-sa-all"));
+  const rendered = [...html.matchAll(/data-sa-row="/g)].length;
+  assert.equal(rendered, model.breakdown.length);
 });
 
 test("bar tone fades from the largest row to the smallest", () => {

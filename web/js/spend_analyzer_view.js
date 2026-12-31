@@ -173,7 +173,10 @@ function breakdownHtml(model, drill) {
     const noun = model.tab === "merchant" ? "merchants" : "categories";
     return `<p class="caption sa-empty">No ${noun} in this month.</p>`;
   }
-  const rows = model.visible
+  // Every category with spending in the month is listed. A month rarely has
+  // more than a dozen, and a row that is cut is a category the visitor cannot
+  // see or reach, so there is no "show more" here.
+  const rows = model.breakdown
     .map((row) =>
       rowHtml(row, model, {
         openName: drill.rowName,
@@ -182,13 +185,7 @@ function breakdownHtml(model, drill) {
       }),
     )
     .join("");
-  let more = "";
-  if (model.hiddenCount > 0) {
-    more = `<button type="button" class="ghost compact sa-more" data-sa-all="show">Show all ${model.breakdown.length}</button>`;
-  } else if (model.all && model.breakdown.length > 3) {
-    more = `<button type="button" class="ghost compact sa-more" data-sa-all="fewer">Show fewer</button>`;
-  }
-  return `<div class="sa-rows" role="list">${rows}</div>${more}`;
+  return `<div class="sa-rows" role="list">${rows}</div>`;
 }
 
 /**
@@ -242,8 +239,6 @@ export function bindSpendAnalyzer(root, handlers) {
   root.querySelectorAll("[data-sa-merchant]").forEach((btn) => {
     if (handlers.onMerchant) btn.onclick = () => handlers.onMerchant(btn.dataset.saMerchant);
   });
-  const all = root.querySelector("[data-sa-all]");
-  if (all) all.onclick = () => handlers.onAll();
 }
 
 /** Transactions behind the month summary or one breakdown row. */

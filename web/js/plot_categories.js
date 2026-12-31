@@ -79,6 +79,8 @@ export const CATEGORY_RULES = [
   ["internet services", "Services"],
   ["business services", "Services"],
   ["banking", "Services"],
+  // "Insurance-Auto Insurance" and the like are Insurance, not a raw label.
+  ["insurance", "Insurance"],
   ["fees", "Fees & interest"],
   ["education", "Other"],
   ["miscellaneous", "Other"],

@@ -7,7 +7,6 @@
 
 import { sortBarsDescending } from "./bar_order.js";
 
-export const ANALYZER_MAX_ROWS = 6;
 export const ANALYZER_TABS = ["category", "merchant"];
 
 /** Share of the track the tallest month fills, leaving room for the avg line. */
@@ -159,28 +158,31 @@ export const OTHER_LABEL = "Other";
 
 /** The field a breakdown groups on.
  *
- * `foldInto` names the categories the charts rolled into "Other"; the breakdown
- * folds them the same way so one screen never calls the same money two things.
+ * Every category with spending in the month gets its own row. The charts fold
+ * their long tail into "Other" for the year, but the breakdown does not: a
+ * month has room to name what is in it, and folding here would hide a $237
+ * insurance bill behind a label while a $2 category kept a row of its own.
+ *
+ * "Other" therefore means only what is genuinely filed under Other, which is
+ * also what the chart's Other bar drills into.
  */
-export function breakdownKey(row, tab, foldInto = null) {
+export function breakdownKey(row, tab) {
   if (tab === "merchant") return String(row?.description ?? "").trim() || "Unknown merchant";
-  const name = String(row?.category ?? "").trim() || "Uncategorized";
-  if (foldInto && foldInto.has(name)) return OTHER_LABEL;
-  return name;
+  return String(row?.category ?? "").trim() || "Uncategorized";
 }
 
 export function rowsForMonth(rows, month) {
   return (rows || []).filter((row) => monthOf(row) === String(month));
 }
 
-export function rowsForBreakdownRow(rows, month, tab, name, foldInto = null) {
-  return rowsForMonth(rows, month).filter((row) => breakdownKey(row, tab, foldInto) === name);
+export function rowsForBreakdownRow(rows, month, tab, name) {
+  return rowsForMonth(rows, month).filter((row) => breakdownKey(row, tab) === name);
 }
 
-function toBreakdown(rows, tab, foldInto) {
+function toBreakdown(rows, tab) {
   const groups = new Map();
   for (const row of rows) {
-    const name = breakdownKey(row, tab, foldInto);
+    const name = breakdownKey(row, tab);
     const entry = groups.get(name) || { name, amount: 0, count: 0 };
     entry.amount += Number(row.amount) || 0;
     entry.count += 1;
@@ -197,18 +199,14 @@ function toBreakdown(rows, tab, foldInto) {
  * @param {string|null} [options.month] selected month (YYYY-MM); defaults to the newest
  * @param {"category"|"merchant"} [options.tab]
  * @param {number|null} [options.year] calendar year to show when no month is pinned
- * @param {number} [options.maxRows] rows shown before "Show all"
- * @param {boolean} [options.all] ignore maxRows
+ * @param {string|null} [options.today] ISO date, for the partial-month average
  */
 export function buildSpendAnalyzerModel({
   rows = [],
   month = null,
   tab = "category",
   year = null,
-  maxRows = ANALYZER_MAX_ROWS,
-  all = false,
   today = null,
-  foldInto = null,
 } = {}) {
   const activeTab = ANALYZER_TABS.includes(tab) ? tab : "category";
   const byMonth = monthTotals(rows);
@@ -247,8 +245,7 @@ export function buildSpendAnalyzerModel({
   // breakdown beneath it, so the percentages still add up to 100%.
   const countedRows = monthRows.filter((row) => !row.categoryOff);
   const monthTotal = countedRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  const folded = activeTab === "category" && foldInto ? new Set(foldInto) : null;
-  const ranked = sortBarsDescending(toBreakdown(countedRows, activeTab, folded), "amount");
+  const ranked = sortBarsDescending(toBreakdown(countedRows, activeTab), "amount");
   const breakdown = ranked.map((entry, index) => {
     const pct = monthTotal > 0 ? (entry.amount / monthTotal) * 100 : 0;
     return {
@@ -260,8 +257,6 @@ export function buildSpendAnalyzerModel({
       rank: index,
     };
   });
-  const visible = all ? breakdown : breakdown.slice(0, Math.max(1, Number(maxRows) || ANALYZER_MAX_ROWS));
-
   // Every month's total already leaves out the switched-off categories, so the
   // average is the average of what is counted.
   const average = averageMonthlySpend(monthBars, { today });
@@ -277,10 +272,6 @@ export function buildSpendAnalyzerModel({
     monthTotal,
     monthCount: monthRows.length,
     breakdown,
-    foldInto: folded ? [...folded] : [],
-    visible,
-    hiddenCount: breakdown.length - visible.length,
-    all,
     average,
   };
 }

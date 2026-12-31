@@ -92,6 +92,7 @@ CATEGORY_RULES: list[tuple[str, str]] = [
     ("internet services", "Services"),
     ("business services", "Services"),
     ("banking", "Services"),
+    ("insurance", "Insurance"),
     ("fees", "Fees & interest"),
     ("education", "Other"),
     ("miscellaneous", "Other"),
