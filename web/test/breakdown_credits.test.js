@@ -7,6 +7,7 @@ import test from "node:test";
 import { assignTransactionIds } from "../js/dedupe.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
+import { buildFlowModel, flowForRow } from "../js/flow.js";
 import { loadTransactions } from "../js/plot_categories.js";
 import { buildSpendAnalyzerModel, isPaymentRow } from "../js/spend_analyzer.js";
 import { moneyWhole, spendAnalyzerHtml } from "../js/spend_analyzer_view.js";
@@ -16,15 +17,21 @@ const rulesPayload = JSON.parse(
 );
 setRules(loadRules(rulesPayload));
 
-const SAMPLE_FILES = ["2026 Amex.csv", "2026 Discover.csv", "2026 Journey.csv"];
+// The card statements and the checking account, because a card payment is only
+// a transfer when the bank debit that paid it is in the statements too.
+const SAMPLE_FILES = ["2026 Amex.csv", "2026 Discover.csv", "2026 Journey.csv", "2026 Checking.csv"];
 
-function decemberRows() {
+function sampleRows() {
   const files = SAMPLE_FILES.map((name) => [
     name,
     readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8"),
   ]);
-  const rows = assignTransactionIds(importStatementFiles(files).transactions);
-  return loadTransactions({ rows, useMerchantRules: true });
+  return assignTransactionIds(importStatementFiles(files).transactions);
+}
+
+function decemberRows() {
+  const rows = sampleRows();
+  return loadTransactions({ rows, useMerchantRules: true, flows: buildFlowModel({ rows }) });
 }
 
 function december(options = {}) {
@@ -41,25 +48,34 @@ test("card payments never appear as a spending category row", () => {
   assert.ok(model.breakdown.every((row) => row.amount > 0), "every row is spending");
 });
 
-test("payments are recognised by description, whatever the bank called them", () => {
-  const rows = decemberRows().filter((row) => row.month === "2026-12");
-  const payments = rows.filter((row) => isPaymentRow(row));
-  assert.equal(payments.length, 3);
-  assert.deepEqual(
-    payments.map((row) => row.description).sort(),
-    ["AUTOPAY PAYMENT", "INTERNET PAYMENT", "PAYMENT RECEIVED"],
-  );
-  // Their bank labels are all over the place; that is why the description is
-  // what decides.
-  assert.ok(new Set(payments.map((row) => row.raw_category)).size > 1);
+test("a card payment is a transfer on both sides, whatever the bank called it", () => {
+  // The card files its payment as "Payments and Credits"; the account files the
+  // same money as "AMEX EPAYMENT". Both descriptions are all over the place,
+  // which is why the amount and the date decide the match, not the wording.
+  const rows = sampleRows();
+  const flows = buildFlowModel({ rows });
+  const december = rows.filter((row) => row.tx_id && String(row.transaction_date).startsWith("2026-12"));
+  const payments = december.filter((row) => isPaymentRow(row) || flowForRow(flows, row)?.matched);
+  assert.equal(payments.length, 6, "three payments, two sides each");
+  for (const row of payments) {
+    assert.equal(flowForRow(flows, row).kind, "transfer");
+    assert.equal(flowForRow(flows, row).matched, true);
+  }
 });
 
-test("the month total is spending only while the prompt is unanswered", () => {
+test("the month total is spending, with neither side of a payment in it", () => {
+  const rows = sampleRows();
+  const flows = buildFlowModel({ rows });
   const model = december();
-  const spending = decemberRows()
-    .filter((row) => row.month === "2026-12" && !isPaymentRow(row))
-    .reduce((sum, row) => sum + row.amount, 0);
-  assert.ok(Math.abs(model.monthTotal - spending) < 1e-6);
+  const decemberCardSpending = rows
+    .filter(
+      (row) =>
+        row.tx_id &&
+        String(row.transaction_date).startsWith("2026-12") &&
+        flowForRow(flows, row)?.kind === "spending",
+    )
+    .reduce((sum, row) => sum + Number(row.amount), 0);
+  assert.ok(Math.abs(model.monthTotal - decemberCardSpending) < 1e-6);
   assert.ok(model.monthTotal > 0);
 });
 
@@ -74,18 +90,51 @@ test("percentages are shares of gross spending and add up to 100", () => {
   }
 });
 
-test("answering the prompt with 'leave as they are' brings the payments back", () => {
-  const model = december({ paymentsCounted: true });
-  const names = model.breakdown.map((row) => row.name);
-  assert.ok(names.includes("Payments"));
-  // And the month total drops by exactly what the payments were.
-  const off = december();
-  const paid = off.monthTotal - model.monthTotal;
-  assert.ok(Math.abs(paid - 1230) < 1e-6, `payments were ${paid}`);
+/**
+ * A small December with one category that nets below zero.
+ *
+ * A card refund that carries a flow is left out of the month entirely, so the
+ * credit branch is reached the other way: by a caller that passes rows without a
+ * flow model (a drill-down, a test, an export), where a negative row still lands
+ * in its category. The branch has to keep working for those.
+ */
+function creditRows() {
+  const base = {
+    card: "Amex",
+    month: "2026-12",
+    raw_category: "",
+    note: "",
+    decided: false,
+    flow: "",
+    flowHint: "",
+    categoryOff: false,
+  };
+  return [
+    { ...base, date: "2026-12-02", amount: 300, category: "Groceries", description: "WHOLEFDS", tx_id: "a" },
+    { ...base, date: "2026-12-05", amount: 120, category: "Restaurant", description: "CHIPOTLE", tx_id: "b" },
+    { ...base, date: "2026-12-09", amount: -400, category: "Travel", description: "DELTA REFUND", tx_id: "c" },
+  ];
+}
+
+function creditModel() {
+  return buildSpendAnalyzerModel({ rows: creditRows(), month: "2026-12" });
+}
+
+test("a refund that carries a flow is not spending of its own", () => {
+  const rows = decemberRows();
+  const withRefund = [...rows, {
+    card: "Amex", month: "2026-12", date: "2026-12-09", amount: -4000,
+    category: "Travel", raw_category: "", description: "DELTA AIR LINES REFUND",
+    tx_id: "r1", note: "", decided: false, flow: "refund", flowHint: "", categoryOff: false,
+  }];
+  const model = buildSpendAnalyzerModel({ rows: withRefund, month: "2026-12" });
+  assert.equal(model.creditTotal, 0, "a refund is not a credit row");
+  const withoutRefund = buildSpendAnalyzerModel({ rows, month: "2026-12" });
+  assert.equal(model.monthTotal, withoutRefund.monthTotal, "and it does not move the total");
 });
 
 test("a category that nets to a credit has no bar and no percentage", () => {
-  const model = december({ paymentsCounted: true });
+  const model = creditModel();
   const credits = model.breakdown.filter((row) => row.credit);
   assert.ok(credits.length >= 1, "the sample has at least one credit category");
   for (const row of credits) {
@@ -102,7 +151,7 @@ test("a category that nets to a credit has no bar and no percentage", () => {
 });
 
 test("a credit row renders without a bar and says credit", () => {
-  const model = december({ paymentsCounted: true });
+  const model = creditModel();
   const credit = model.breakdown.find((row) => row.credit);
   const html = spendAnalyzerHtml({ model });
   const start = html.indexOf(`data-sa-row="${credit.name}"`);
@@ -119,18 +168,18 @@ test("negatives are written −$500, never $-500", () => {
   assert.equal(moneyWhole(-1230), "−$1,230");
   assert.equal(moneyWhole(3024), "$3,024");
   // The rendered credit rows use the same form.
-  const model = december({ paymentsCounted: true });
+  const model = creditModel();
   const html = spendAnalyzerHtml({ model });
-  assert.ok(!/\$-[\d,]+/.test(html), "no dollar-minus-number anywhere in the breakdown");
+  assert.ok(!/\$-[-\d,]+/.test(html), "no dollar-minus-number anywhere in the breakdown");
   assert.ok(html.includes("−$"));
 });
 
 test("the credit total is reported for the month", () => {
   const off = december();
   assert.equal(off.creditTotal, 0);
-  const on = december({ paymentsCounted: true });
+  const on = creditModel();
   assert.ok(on.creditTotal < 0);
-  assert.ok(Math.abs(on.creditTotal - -1230) < 1e-6);
+  assert.ok(Math.abs(on.creditTotal - -400) < 1e-6);
 });
 
 test("the merchant tab is not treated as credits", () => {

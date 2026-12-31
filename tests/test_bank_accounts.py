@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from flow import build_flow_model
 from bank_accounts import (
     BANK,
     CARD,
@@ -247,7 +248,7 @@ class ImportTests(unittest.TestCase):
 
 
 class ExclusionTests(unittest.TestCase):
-    def test_bank_rows_are_not_spending(self):
+    def test_bank_spending_counts_and_income_does_not(self):
         rows = import_one("Checking.csv", owner_csv()).transactions
         dicts = [
             {
@@ -258,12 +259,21 @@ class ExclusionTests(unittest.TestCase):
                 "category": row.category,
                 "source_file": row.source_file,
                 "account_kind": row.account_kind,
+                "direction": row.direction,
             }
             for row in rows
         ]
+        flows = build_flow_model(dicts)
+        loaded = load_transactions(rows=dicts, use_merchant_rules=False, flows=flows)
+        descriptions = {row["description"] for row in loaded}
+        # Rent and the everyday outflows count; payroll and interest do not.
+        self.assertIn("RENT PAYMENT PARK AVENUE APTS", descriptions)
+        self.assertIn("KROGER #118", descriptions)
+        self.assertNotIn("ACME CORP DIRECT DEP", descriptions)
+        self.assertNotIn("INTEREST PAYMENT", descriptions)
+        self.assertTrue(all(float(row["amount"]) > 0 for row in loaded))
+        # spending_rows still drops every bank row for callers that want cards.
         self.assertEqual(spending_rows(dicts), [])
-        with self.assertRaises(ValueError):
-            load_transactions(rows=dicts, use_merchant_rules=False)
 
     def test_is_bank_row(self):
         self.assertTrue(is_bank_row({"account_kind": "bank"}))

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { isDescending } from "../js/bar_order.js";
+import { buildFlowModel } from "../js/flow.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import {
@@ -34,10 +35,13 @@ function sampleRows() {
 }
 
 function categoryRows() {
+  const rows = sampleRows();
   return dropEdgeCats(
     loadTransactions({
-      rows: sampleRows(),
+      rows,
       normalize: true,
+      // The flow decides what is spending, so a card payment stays out.
+      flows: buildFlowModel({ rows }),
       useMerchantRules: true,
       dropVenmoPaybacks: false,
     }),

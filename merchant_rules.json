@@ -108,6 +108,24 @@
     {"pattern": "CHEGG", "category": "Education"},
 
     {"pattern": "NEW MEXICO GAME", "category": "Fees & interest"},
-    {"pattern": "CASH APP", "category": "Other"}
+    {"pattern": "CASH APP", "category": "Other"},
+
+    {"pattern": "RENT PAYMENT", "category": "Rent"},
+    {"pattern": "PARK AVENUE APTS", "category": "Rent"},
+    {"pattern": "PROPERTY MGMT", "category": "Rent"},
+    {"pattern": "MORTGAGE", "category": "Rent"},
+    {"pattern": "CITY WATER", "category": "Utilities"},
+    {"pattern": "WATER UTILITY", "category": "Utilities"},
+    {"pattern": "SEWER", "category": "Utilities"},
+    {"pattern": "ELECTRIC", "category": "Utilities"},
+    {"pattern": "POWER CO", "category": "Utilities"},
+    {"pattern": "VERIZON", "category": "Utilities"},
+    {"pattern": "AT&T", "category": "Utilities"},
+    {"pattern": "T-MOBILE", "category": "Utilities"},
+    {"pattern": "WASTE MGMT", "category": "Utilities"},
+    {"pattern": "VENMO", "category": "Venmo & Zelle"},
+    {"pattern": "ZELLE", "category": "Venmo & Zelle"},
+    {"pattern": "CHECK #", "category": "Checks"},
+    {"pattern": "CHECK NO", "category": "Checks"}
   ]
 }

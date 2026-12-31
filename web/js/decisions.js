@@ -17,10 +17,15 @@
  * instead of silently forgotten.
  */
 
-export const DECISION_VERSION = 1;
+export const DECISION_VERSION = 2;
 
 /** What a decision can say about a charge. */
 export const NOT_SPENDING = "not-spending";
+
+/** The flows a visitor can put a charge into by hand. A flow is what the row
+ * *is* — spending, income, a refund, a transfer — and it outranks the guess the
+ * statements support. */
+export const DECIDABLE_FLOWS = ["spending", "income", "refund", "transfer"];
 
 /** Kept short so the JSON a visitor downloads stays readable. */
 export const DECISION_KINDS = ["tx", "merchant", "category", "note"];
@@ -153,13 +158,15 @@ export function normalizeDecisions(raw) {
     }
     const category = text(value.category, 60);
     const hidden = value.hidden === true;
-    if (!category && !hidden) {
+    const flow = DECIDABLE_FLOWS.includes(value.flow) ? value.flow : "";
+    if (!category && !hidden && !flow) {
       dropped += 1;
       continue;
     }
     out.tx[id] = {
       category: category || "",
       hidden,
+      flow,
       merchant: text(value.merchant, 120),
       snapshot: cleanSnapshot(value.snapshot),
       at: text(value.at, 40),
@@ -243,14 +250,18 @@ export function setTransactionDecision(decisions, row, patch = {}) {
     snapshot: snapshotOf(row),
     at: "",
   };
-  const merged = { ...current };
+  const merged = { ...current, flow: current.flow || "" };
   if ("category" in patch) merged.category = text(patch.category, 60);
   if ("hidden" in patch) merged.hidden = patch.hidden === true;
+  if ("flow" in patch) {
+    const flow = String(patch.flow || "");
+    merged.flow = DECIDABLE_FLOWS.includes(flow) ? flow : "";
+  }
   merged.merchant = current.merchant || merchantKey(row?.description);
   merged.snapshot = current.snapshot || snapshotOf(row);
   merged.at = stamp();
 
-  if (merged.category || merged.hidden) next.tx[id] = merged;
+  if (merged.category || merged.hidden || merged.flow) next.tx[id] = merged;
   else delete next.tx[id];
 
   if ("note" in patch) {
@@ -325,6 +336,9 @@ export function decisionFor(decisions, row) {
   return {
     category: tx?.category || merchant?.category || "",
     hidden: Boolean(tx?.hidden || merchant?.hidden),
+    // A flow is per charge: "this one was a transfer" is about this row, not
+    // every row from the merchant.
+    flow: tx?.flow || "",
     note,
     merchantKey: key,
     fromMerchant: Boolean(!tx?.category && merchant?.category),
@@ -359,6 +373,7 @@ export function displayedCategory(decisions, row, normalize = null) {
       key: id,
       category: value.category,
       hidden: value.hidden,
+      flow: value.flow || "",
       merchant: value.merchant,
       snapshot: value.snapshot,
       note: d.note[id] || "",

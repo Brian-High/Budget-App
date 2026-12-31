@@ -26,13 +26,13 @@ function rowsFor(dates) {
 
 test("year to date covers Jan 1 → today when the current year has data", () => {
   const rows = sampleRows();
-  const range = resolveYearToDate({ rows, today: "2026-12-28" });
+  const range = resolveYearToDate({ rows, today: "2026-12-31" });
   assert.equal(range.start, "2026-01-01");
-  assert.equal(range.end, "2026-12-28");
+  assert.equal(range.end, "2026-12-31");
   assert.equal(range.label, "year to date");
   assert.equal(range.year, 2026);
   assert.equal(range.fallback, false);
-  assert.ok(isCurrentYearToDate(range, "2026-12-28"));
+  assert.ok(isCurrentYearToDate(range, "2026-12-31"));
 });
 
 test("year to date matches the preset it replaces when no data lies ahead of today", () => {
@@ -47,14 +47,14 @@ test("year to date matches the preset it replaces when no data lies ahead of tod
 
 test("the sample statements leave nothing outside the default range", () => {
   const rows = sampleRows();
-  const range = resolveYearToDate({ rows, today: "2026-12-28" });
+  const range = resolveYearToDate({ rows, today: "2026-12-31" });
   const outside = rows.filter((row) => !range.containsIso(row.transaction_date));
   assert.deepEqual(outside, []);
 });
 
 test("a previous-year dataset falls back to its own year instead of showing nothing", () => {
   const rows = rowsFor(["2025-01-04", "2025-06-30", "2025-11-02"]);
-  const range = resolveYearToDate({ rows, today: "2026-12-28" });
+  const range = resolveYearToDate({ rows, today: "2026-12-31" });
   assert.equal(range.year, 2025);
   assert.equal(range.start, "2025-01-01");
   assert.equal(range.end, "2025-11-02");
@@ -111,7 +111,7 @@ test("ytdYear prefers the current year and otherwise the newest data year", () =
 
 test("the default range only admits rows inside its bounds", () => {
   const rows = rowsFor(["2025-12-31", "2026-01-01", "2026-06-15", "2027-01-01"]);
-  const range = resolveYearToDate({ rows, today: "2026-12-28" });
+  const range = resolveYearToDate({ rows, today: "2026-12-31" });
   const kept = rows.filter((row) => range.containsIso(row.transaction_date)).map((row) => row.transaction_date);
   assert.deepEqual(kept, ["2026-01-01", "2026-06-15"]);
 });

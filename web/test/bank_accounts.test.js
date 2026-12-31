@@ -16,7 +16,6 @@ import {
   CARD,
   IN,
   OUT,
-  BANK_SPENDING_NOTE,
   bankAccountName,
   detectAccountKind,
   directionForAmount,
@@ -28,6 +27,7 @@ import {
 } from "../js/bank_accounts.js";
 import { decodeCsvBytes } from "../js/csv.js";
 import { assignTransactionIds, cardIdentity, dedupeStatementFiles } from "../js/dedupe.js";
+import { buildFlowModel, flowForRow } from "../js/flow.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import { matchingSpendRows } from "../js/chart_filters.js";
@@ -358,13 +358,25 @@ test("the sample bank statement has the shapes the later steps need", () => {
   assert.ok(descriptions.includes("RENT PAYMENT PARK AVENUE APTS"));
   assert.ok(descriptions.some((text) => text.startsWith("VENMO")));
   assert.ok(descriptions.includes("TRANSFER TO SAVINGS"));
-  // The balance is a running one: each row's balance moves by its amount, down
-  // for money out and up for money in.
-  const ordered = [...rows].sort((a, b) => a.transaction_date.localeCompare(b.transaction_date));
-  for (let i = 1; i < ordered.length; i += 1) {
-    const delta = Number(ordered[i].balance) - Number(ordered[i - 1].balance);
-    const signed = Number(ordered[i].amount);
-    assert.ok(Math.abs(delta + signed) < 0.005, `row ${i} balance does not move by its amount`);
+  // The balance is a running one, in the file's own order: each balance moves by
+  // that row's amount, down for money out and up for money in. The parsed rows
+  // are re-sorted for the charts, so this walks the file itself.
+  const text = readFileSync(new URL("../sample/2026 Checking.csv", import.meta.url), "utf8");
+  const lines = text.trim().split(/\r?\n/).slice(1);
+  let running = null;
+  for (const line of lines) {
+    const cells = line.split(",");
+    const [description, , type, amountText, balanceText] = cells.slice(1);
+    const amount = Number(amountText);
+    const balance = Number(balanceText);
+    const signed = type === "Debit" ? -amount : amount;
+    if (running != null) {
+      assert.ok(
+        Math.abs(running + signed - balance) < 0.005,
+        `${description}: balance ${balance} is not ${(running + signed).toFixed(2)}`,
+      );
+    }
+    running = balance;
   }
 });
 
@@ -456,16 +468,56 @@ test("dedupe keeps the running balance from whichever copy carried it", () => {
 
 /* ---------- exclusion from spending ---------- */
 
-test("a bank row is excluded from the category totals", () => {
-  const bankRows = bankSample().transactions;
-  assert.throws(
-    () => loadTransactions({ rows: bankRows, useMerchantRules: false }),
-    /No transactions matched/,
-    "nothing but bank rows leaves nothing to total",
+test("a bank account's spending rows now count, and its income does not", () => {
+  const rows = bankSample().transactions;
+  const flows = buildFlowModel({ rows });
+  const loaded = loadTransactions({ rows, useMerchantRules: false, flows });
+  // Rent, utilities, the Venmo send, the card payments' other halves: the
+  // outflows that are not transfers.
+  assert.ok(loaded.length > 0, "a checking account's spending is in the totals now");
+  assert.ok(
+    loaded.every((row) => Number(row.amount) > 0),
+    "only money out counts; payroll and interest are income",
   );
+  const descriptions = new Set(loaded.map((row) => row.description));
+  assert.ok(descriptions.has("RENT PAYMENT PARK AVENUE APTS"));
+  assert.ok(descriptions.has("CITY WATER UTILITY"));
+  assert.ok(!descriptions.has("ACME CORP DIRECT DEP"), "payroll is not spending");
+  assert.ok(!descriptions.has("INTEREST PAYMENT"), "interest is not spending");
+  assert.ok(!descriptions.has("TRANSFER TO SAVINGS"), "a move to savings is a transfer");
+  // With only the account uploaded, the payments have no card statement to
+  // match, so they count as one lump each rather than vanishing. That is the
+  // behaviour step 2 asks for: the money did leave, so it was spent.
+  assert.ok(descriptions.has("CAPITAL ONE CARD PAYMENT"));
+  const lump = loaded.find((row) => row.description === "CAPITAL ONE CARD PAYMENT");
+  assert.equal(lump.category, "Card payment (no statement)");
+  assert.match(lump.flowHint, /Capital One statements/);
 });
 
-test("mixing a bank file in does not change the card totals", () => {
+test("the same payments become transfers once the card statements are uploaded", () => {
+  const files = [
+    ["2026 Checking.csv", readFileSync(new URL("../sample/2026 Checking.csv", import.meta.url), "utf8")],
+    ["2026 Journey.csv", readFileSync(new URL("../sample/2026 Journey.csv", import.meta.url), "utf8")],
+  ];
+  const rows = assignTransactionIds(importStatementFiles(files).transactions);
+  const flows = buildFlowModel({ rows });
+  const loaded = loadTransactions({ rows, useMerchantRules: false, flows });
+  // Discover and Amex are still not uploaded, so their payments are lumps.
+  const lumps = loaded.filter((row) => row.category === "Card payment (no statement)");
+  assert.ok(lumps.length > 0);
+  assert.ok(
+    lumps.every((row) => /DISCOVER|AMEX/.test(row.description)),
+    "the Journey payments are explained by its statement, so none of them is a lump",
+  );
+  const journeyPairs = flows.pairs.filter((pair) => pair.kind === "card");
+  assert.equal(journeyPairs.length, 12, "every Journey payment matched its card credit");
+});
+
+test("adding the bank file leaves the card spending exactly as it was", () => {
+  // The card rows are what they were: the payments that were already transfers
+  // stay transfers, and no purchase changes category or amount. What the bank
+  // file adds is its own spending (rent, utilities, the Venmo send), which is
+  // step 2's whole point.
   const cardsOnly = importStatementFiles(sampleCardFiles()).transactions;
   const withBank = importStatementFiles([
     ...sampleCardFiles(),
@@ -473,31 +525,62 @@ test("mixing a bank file in does not change the card totals", () => {
   ]).transactions;
   assert.ok(withBank.some((row) => isBankRow(row)), "the bank rows really are there");
 
-  const before = loadTransactions({ rows: cardsOnly, useMerchantRules: true });
-  const after = loadTransactions({ rows: withBank, useMerchantRules: true });
-  assert.equal(after.length, before.length);
-  const total = (rows) => rows.reduce((sum, row) => sum + Number(row.amount), 0);
-  assert.equal(total(after), total(before));
+  const cardSpending = (rows) => {
+    const flows = buildFlowModel({ rows });
+    return rows
+      .filter((row) => !isBankRow(row))
+      .filter((row) => flowForRow(flows, row)?.kind === "spending")
+      .map((row) => [row.transaction_date, row.description, row.amount])
+      .sort();
+  };
+  assert.deepEqual(cardSpending(withBank), cardSpending(cardsOnly));
 
+  // The card chart's card series are unchanged; the account gets a series of its
+  // own, which is step 2's point.
   const [monthsBefore, cardsBefore, dataBefore] = loadMonthlyByCard({ rows: cardsOnly });
   const [monthsAfter, cardsAfter, dataAfter] = loadMonthlyByCard({ rows: withBank });
   assert.deepEqual(monthsAfter, monthsBefore);
-  assert.deepEqual(cardsAfter, cardsBefore);
-  assert.deepEqual(dataAfter, dataBefore);
-
-  assert.equal(matchingSpendRows(withBank, {}).length, matchingSpendRows(cardsOnly, {}).length);
-  assert.equal(cardSpendTransactions(withBank, {}).length, cardSpendTransactions(cardsOnly, {}).length);
-
-  const modelBefore = buildSpendAnalyzerModel({ rows: before, today: "2026-12-24" });
-  const modelAfter = buildSpendAnalyzerModel({ rows: after, today: "2026-12-24" });
-  assert.equal(modelAfter.monthTotal, modelBefore.monthTotal);
   assert.deepEqual(
-    modelAfter.breakdown.map((row) => [row.name, row.amount]),
-    modelBefore.breakdown.map((row) => [row.name, row.amount]),
+    cardsAfter.filter((card) => cardsBefore.includes(card)),
+    cardsBefore,
+    "every card the chart had before is still there, in the same order",
   );
+  for (const month of monthsBefore) {
+    for (const card of cardsBefore) {
+      assert.equal(dataAfter[month][card], dataBefore[month][card], `${card} in ${month}`);
+    }
+  }
 });
 
-test("spendingRows drops bank rows and keeps card rows", () => {
+test("the card payments are counted once, not twice", () => {
+  // The failure this guards against: the account shows the money leaving and
+  // the card shows it arriving, so a naive sum counts the same payment twice.
+  const withBank = importStatementFiles([
+    ...sampleCardFiles(),
+    ["2026 Checking.csv", readFileSync(new URL("../sample/2026 Checking.csv", import.meta.url), "utf8")],
+  ]).transactions;
+  const flows = buildFlowModel({ rows: assignTransactionIds(withBank) });
+  const pairs = flows.pairs.filter((pair) => pair.kind === "card");
+  assert.equal(pairs.length, 36, "one pair per card per month");
+  for (const pair of pairs) {
+    assert.equal(
+      Math.abs(Number(pair.bank.amount)),
+      Math.abs(Number(pair.card.amount)),
+      "the two sides are the same money",
+    );
+  }
+  // Every one of those 72 rows is a transfer, so none of them is spending.
+  const numbered = assignTransactionIds(withBank);
+  const paymentRows = numbered.filter(
+    (row) => /CARD PAYMENT|DISCOVER PAYMENT|AMEX EPAYMENT|AUTOPAY PAYMENT|INTERNET PAYMENT|PAYMENT RECEIVED/.test(row.description),
+  );
+  assert.equal(paymentRows.length, 72);
+  for (const row of paymentRows) {
+    assert.equal(flowForRow(flows, row).kind, "transfer", row.description);
+  }
+});
+
+test("spendingRows still drops every bank row, for callers that want cards only", () => {
   const rows = [
     { card: "Amex", amount: "10.00" },
     { card: "Checking ••3756", amount: "10.00", account_kind: "bank" },
@@ -526,7 +609,9 @@ test("a bank account is its own row on the coverage chart", () => {
   assert.ok(names.includes("Checking ••3756"), `coverage rows: ${names.join(", ")}`);
   const bankRow = model.cards.find((card) => card.name === "Checking ••3756");
   assert.equal(bankRow.kind, "bank");
-  assert.equal(bankRow.transactionCount, bankSample().transactions.length);
+  // Coverage counts the days a statement touches, not its rows.
+  const bankDates = new Set(bankSample().transactions.map((row) => row.transaction_date));
+  assert.equal(bankRow.transactionCount, bankDates.size);
   // The card rows are untouched by the bank file.
   for (const name of ["Amex", "Discover", "Journey"]) {
     const row = model.cards.find((card) => card.name === name);
@@ -557,8 +642,15 @@ test("a bank row is never merged into a card row with the same digits", () => {
   );
 });
 
-test("the pending note is one sentence and says what is coming", () => {
-  assert.equal(BANK_SPENDING_NOTE, "Bank accounts are imported; spending from them is coming next.");
+test("the pending note is gone now that bank spending counts", () => {
+  // Step 1 showed a note saying bank spending was coming; step 2 delivers it, so
+  // the note would now be wrong. The notice that replaced it is the card-payment
+  // review, which says what actually happened.
+  const source = readFileSync(new URL("../js/bank_accounts.js", import.meta.url), "utf8");
+  assert.ok(!/spending from them is coming next/.test(source));
+  const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+  assert.ok(!/spending from them is coming next/.test(app));
+  assert.match(app, /flowNoticeHtml/, "the card-payment notice is what the page says now");
 });
 
 test("the coverage summary calls a bank account a bank account", () => {
@@ -616,7 +708,12 @@ test("the app's filter list is the spending accounts, not every account", () => 
   // A static check over the source: the switch list must come from the spending
   // rows, and the selection must still be synced from every account.
   const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /function spendCardsFromRows\(rows\) \{\s*return cardsFromRows\(spendingRows\(rows\)\);/);
+  // The list is every account with a spending row: a card, and now a bank
+  // account too. An account whose rows are all transfers is left out.
+  const fn = app.slice(app.indexOf("function spendCardsFromRows"), app.indexOf("function selectedCardSet"));
+  assert.match(fn, /flowForRow\(state\.flows, row\)/);
+  assert.match(fn, /flow\.kind === TRANSFER/);
+  assert.ok(!/spendingRows\(/.test(fn), "bank spending counts now, so bank rows are not dropped wholesale");
   const filters = app.slice(app.indexOf("function filtersHtml"), app.indexOf("function categoryTogglesHtml"));
   assert.match(filters, /spendCardsFromRows\(rows\)/, "the switches list the spending accounts");
   assert.match(

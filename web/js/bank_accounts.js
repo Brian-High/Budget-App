@@ -27,10 +27,6 @@ export const IN = "in";
 
 export const ACCOUNT_KIND_LABELS = { [CARD]: "Card", [BANK]: "Bank account" };
 
-/** The one-line note the Statements page shows while bank spending is pending. */
-export const BANK_SPENDING_NOTE =
-  "Bank accounts are imported; spending from them is coming next.";
-
 /** A card statement's own headers. These outrank the generic bank fallbacks. */
 const CARD_HEADER_SIGNALS = [
   "appears on your statement",

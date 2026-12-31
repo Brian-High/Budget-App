@@ -8,7 +8,7 @@
 
 import { escapeHtml, moneyExact } from "./tx_list.js";
 import { merchantName, merchantKey, NOT_SPENDING } from "./decisions.js";
-import { paymentSummary } from "./payments.js";
+import { FLOW_LABELS, INCOME, TRANSFER } from "./flow.js";
 import { colorForCategory } from "./plot_categories.js";
 import { formatTxDate } from "./drilldown.js";
 
@@ -46,6 +46,42 @@ function swatch(decisions, category, index = 0) {
  * ``row`` is the transaction as the lists show it; ``merchant`` is the name the
  * merchant-wide line reads as.
  */
+/**
+ * The two flows a visitor can put a charge into by hand.
+ *
+ * Only two: spending is what a charge is unless something says otherwise, so
+ * the pair offered is the pair that changes an answer — a transfer between the
+ * owner's own accounts, and income. A refund is already the card's own negative
+ * row, and a charge marked income that turns out to be spending is a category,
+ * which the sheet already covers.
+ */
+export function flowChoicesHtml({ flow, decidedFlow }) {
+  const choices = [
+    [TRANSFER, "This is a transfer", "Money moved between your own accounts. Not spending."],
+    [INCOME, "This is income", "Money you received. Not spending."],
+  ];
+  return `
+    <p class="section-label">What this is</p>
+    <div class="flow-choices" role="group" aria-label="What this is">
+      ${choices
+        .map(
+          ([kind, label, why]) => `
+        <button type="button" class="flow-choice${decidedFlow === kind ? " on" : ""}" data-pick-flow="${kind}" aria-pressed="${decidedFlow === kind ? "true" : "false"}">
+          <span class="flow-choice-label">${escapeHtml(label)}</span>
+          <span class="flow-choice-why">${escapeHtml(why)}</span>
+        </button>`,
+        )
+        .join("")}
+      <p class="caption flow-now">${
+        decidedFlow
+          ? `You marked this as ${escapeHtml((FLOW_LABELS[decidedFlow] || decidedFlow).toLowerCase())}.`
+          : flow
+            ? `As imported, this is ${escapeHtml((FLOW_LABELS[flow] || flow).toLowerCase())}.`
+            : "As imported, this is spending."
+      }</p>
+    </div>`;
+}
+
 export function editSheetHtml({
   row,
   categories,
@@ -55,6 +91,8 @@ export function editSheetHtml({
   note,
   merchantCount,
   scopeToMerchant,
+  flow = "",
+  decidedFlow = "",
 }) {
   const amount = Number(row.amount);
   const credit = amount < 0;
@@ -112,6 +150,8 @@ export function editSheetHtml({
       </span>
     </label>
 
+    ${flowChoicesHtml({ flow, decidedFlow })}
+
     <p class="section-label">Note <span class="section-optional">optional</span></p>
     <input class="note-input" type="text" data-note-input maxlength="280"
       value="${escapeHtml(note || "")}"
@@ -164,19 +204,23 @@ export function hiddenListHtml({ entries: entriesAll, hiddenCategories, decision
 }
 
 /** One line per decision, plus the category names. */
-export function changesListHtml({ rows, categories, decisions }) {
-  const body = rows.length
+export function changesListHtml({ rows, categories, decisions }) {  const body = rows.length
     ? rows
         .map((row) => {
+          // A flow the visitor set reads as what the charge is; a category as
+          // what it is filed under; a hidden charge as not spending at all.
+          const outcome = row.hidden
+            ? "not spending"
+            : row.flow
+              ? `this is ${escapeHtml(FLOW_LABELS[row.flow] || row.flow)}`
+              : escapeHtml(row.category);
           const what = row.kind === "category"
             ? `${escapeHtml(row.key)} is shown as ${escapeHtml(row.category)}`
             : row.kind === "merchant"
               ? `${escapeHtml(merchantName(row.key))} → ${row.hidden ? "not spending" : escapeHtml(row.category)}`
               : `${escapeHtml(row.snapshot?.date || "A charge")} · ${escapeHtml(
                   row.snapshot?.description || "charge",
-                )}${row.snapshot?.amount ? ` · $${escapeHtml(row.snapshot.amount)}` : ""} → ${
-                  row.hidden ? "not spending" : escapeHtml(row.category)
-                }`;
+                )}${row.snapshot?.amount ? ` · $${escapeHtml(row.snapshot.amount)}` : ""} → ${outcome}`;
           const why =
             row.kind === "merchant"
               ? "Every charge from this merchant"
@@ -237,35 +281,6 @@ export function changesListHtml({ rows, categories, decisions }) {
   </section>`;
 }
 
-/** The offer to keep payments out of the totals, instead of doing it silently. */
-export function paymentsPromptHtml({ entries }) {
-  if (!entries.length) return "";
-  const total = entries.reduce((sum, entry) => sum + Math.abs(entry.total), 0);
-  const totalText = total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const list = entries
-    .map(
-      (entry) => `
-      <label class="pay-row">
-        <input type="checkbox" data-pay-pick="${escapeHtml(entry.key)}" checked>
-        <span class="pay-what">
-          <strong>${escapeHtml(entry.description)}</strong>
-          <span class="caption">${escapeHtml(paymentSummary(entry))}</span>
-        </span>
-      </label>`,
-    )
-    .join("");
-  return `
-    <section class="pay-prompt" aria-labelledby="pay-title">
-      <h3 id="pay-title">Keep card payments out of your totals?</h3>
-      <p class="caption">Paying your card is not new spending. These look like payments or transfers, so they can be left out — you can put any of them back later.</p>
-      ${list}
-      <div class="pay-actions">
-        <button type="button" class="primary compact" data-pay-hide>Keep ${entries.length === 1 ? "it" : "them"} out · $${escapeHtml(totalText)}</button>
-        <button type="button" class="ghost compact" data-pay-dismiss>Leave as they are</button>
-      </div>
-    </section>`;
-}
-
 /** The toast after a change, with one-tap undo. */
 export function toastHtml(message) {
   if (!message) return "";
@@ -274,4 +289,109 @@ export function toastHtml(message) {
       <span>${escapeHtml(message)}</span>
       <button type="button" data-undo>Undo</button>
     </div>`;
+}
+
+/**
+ * The one-line notice about card payments, and the way into the list.
+ *
+ * It says the two numbers that matter — how many payments the statements agree
+ * on, and how many the statements cannot explain — and nothing else. A visitor
+ * who never taps it still gets the right totals, because a matched payment is a
+ * transfer on both sides and an unmatched one is already counted as a lump.
+ */
+export function flowNoticeHtml({ model, open }) {
+  if (!model) return "";
+  const { counts } = model;
+  if (!counts.matched && !counts.unmatched) return "";
+  const parts = [];
+  if (counts.matched) {
+    parts.push(`Matched ${counts.matched} card payment${counts.matched === 1 ? "" : "s"}`);
+  }
+  if (counts.unmatched) {
+    parts.push(`${counts.unmatched} need${counts.unmatched === 1 ? "s" : ""} a look`);
+  }
+  const tone = counts.unmatched ? " flow-note-attention" : "";
+  return `<button type="button" class="flow-note${tone}" data-flow-review aria-expanded="${open ? "true" : "false"}">
+    <span class="flow-note-text">${escapeHtml(parts.join(" · "))}</span>
+    <span class="flow-note-more" aria-hidden="true">${open ? "Hide" : "See them"} ›</span>
+  </button>`;
+}
+
+/** One side of a pair: the date, the account and the line. */
+function pairSide(row) {
+  const date = formatTxDate(row.transaction_date);
+  // One payment, shown twice: the amount reads the same on both lines, because
+  // it is the same money leaving one account and arriving in the other.
+  const amount = moneyExact(Math.abs(Number(row.amount) || 0));
+  return `
+    <span class="flow-side">
+      <span class="flow-side-what">${escapeHtml(row.description || "—")}</span>
+      <span class="flow-side-where">${escapeHtml(date)} · ${escapeHtml(row.card || "")}</span>
+    </span>
+    <span class="flow-side-amount">${escapeHtml(amount)}</span>`;
+}
+
+/**
+ * The list behind the notice: every matched pair, then every payment the
+ * statements cannot explain.
+ *
+ * A pair is shown as two lines joined, so it is obvious that one payment left
+ * one account and arrived in another, and that neither is spending. An
+ * unmatched payment says what would explain it, because uploading that
+ * statement is the only thing that can.
+ */
+export function flowReviewHtml({ model }) {
+  if (!model) return "";
+  const pairs = model.pairs || [];
+  const unmatched = model.unmatchedPayments || [];
+  const pairRow = (pair) => {
+    const out = pair.kind === "card" ? pair.bank : pair.out;
+    const into = pair.kind === "card" ? pair.card : pair.into;
+    const gap = pair.days === 0 ? "same day" : `${pair.days} day${pair.days === 1 ? "" : "s"} apart`;
+    return `
+      <div class="flow-pair">
+        <div class="flow-pair-row">
+          ${pairSide(out)}
+        </div>
+        <div class="flow-pair-arrow" aria-hidden="true">↓ ${escapeHtml(gap)}</div>
+        <div class="flow-pair-row">
+          ${pairSide(into)}
+        </div>
+      </div>`;
+  };
+  const unmatchedRow = (entry) => `
+    <div class="flow-unmatched">
+      <div class="flow-unmatched-main">
+        <span class="flow-side-what">${escapeHtml(entry.row.description || "—")}</span>
+        <span class="flow-side-where">${escapeHtml(formatTxDate(entry.row.transaction_date))} · ${escapeHtml(entry.row.card || "")}</span>
+      </div>
+      <span class="flow-side-amount">${escapeHtml(moneyExact(entry.row.amount))}</span>
+      <p class="caption flow-unmatched-hint">${escapeHtml(entry.hint)}</p>
+      <button type="button" class="ghost compact" data-tx-edit="${escapeHtml(entry.row.tx_id || "")}" aria-label="Change ${escapeHtml(entry.row.description || "this payment")}">Change</button>
+    </div>`;
+
+  return `
+  <div class="sheet-backdrop" data-sheet-close></div>
+  <section class="sheet flow-sheet" role="dialog" aria-modal="true" aria-labelledby="flow-review-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 id="flow-review-title">Card payments</h3>
+      <button type="button" class="ghost compact" data-sheet-close>Done</button>
+    </div>
+    <p class="caption">A payment from your account to your card moves your own money, so it is not spending on either side. Counting it twice is the thing to avoid.</p>
+
+    <p class="section-label">Matched ${pairs.length ? `(${pairs.length})` : ""}</p>
+    ${
+      pairs.length
+        ? pairs.map(pairRow).join("")
+        : `<p class="sheet-empty">No payment is matched yet. Upload both the account statement and the card statement that cover the same dates.</p>`
+    }
+
+    <p class="section-label">Needs a look ${unmatched.length ? `(${unmatched.length})` : ""}</p>
+    ${
+      unmatched.length
+        ? unmatched.map(unmatchedRow).join("")
+        : `<p class="sheet-empty">Every payment is explained by a statement you have uploaded.</p>`
+    }
+  </section>`;
 }

@@ -6,18 +6,26 @@
  */
 
 import { sortBarsDescending } from "./bar_order.js";
-import { looksLikePayment } from "./payments.js";
+import { INCOME, REFUND, TRANSFER } from "./flow.js";
 
 /**
  * True when a charge is a card payment or transfer rather than spending.
  *
- * A payment is recognised by its description, so it is caught whatever the
- * bank filed it under — the sample's "AUTOPAY PAYMENT" arrives with the bank
- * category "Payments and Credits", which normalises to Other and used to show
- * up as a -$730 Other row.
+ * Kept for the callers that read a raw row without a flow model. The analyzer
+ * itself no longer asks this: every row arrives with its flow already decided,
+ * so a card payment matched to the bank debit that paid it is a transfer on both
+ * sides and an unmatched one is a single lump, neither of which this guess can
+ * tell apart.
  */
 export function isPaymentRow(row) {
-  return looksLikePayment(row?.description);
+  const flow = String(row?.flow ?? "");
+  return flow === TRANSFER;
+}
+
+/** True when a row's own flow says it is not new spending. */
+export function isNonSpendingFlow(row) {
+  const flow = String(row?.flow ?? "");
+  return flow === TRANSFER || flow === INCOME || flow === REFUND;
 }
 
 export const ANALYZER_TABS = ["category", "merchant"];
@@ -213,9 +221,6 @@ function toBreakdown(rows, tab) {
  * @param {"category"|"merchant"} [options.tab]
  * @param {number|null} [options.year] calendar year to show when no month is pinned
  * @param {string|null} [options.today] ISO date, for the partial-month average
- * @param {boolean} [options.paymentsCounted] count card payments as spending;
- *   false (the default) treats them as not spending until the visitor answers
- *   the payments prompt
  */
 export function buildSpendAnalyzerModel({
   rows = [],
@@ -223,7 +228,6 @@ export function buildSpendAnalyzerModel({
   tab = "category",
   year = null,
   today = null,
-  paymentsCounted = false,
 } = {}) {
   const activeTab = ANALYZER_TABS.includes(tab) ? tab : "category";
   const byMonth = monthTotals(rows);
@@ -261,13 +265,11 @@ export function buildSpendAnalyzerModel({
   // The month's total counts only what is switched on, and so does the
   // breakdown beneath it, so the percentages still add up to 100%.
   const countedRows = monthRows.filter((row) => !row.categoryOff);
-  // Card payments and transfers are not spending. Until the visitor answers
-  // the payments prompt, they are treated as "not spending" here rather than
-  // shown as a category with a negative bar. Answering "leave as they are"
-  // sets `paymentsCounted`, which puts them back.
-  const spendingRows = countedRows.filter(
-    (row) => paymentsCounted || !isPaymentRow(row),
-  );
+  // A transfer between the owner's own accounts, income and a merchant refund
+  // are not new spending, so they are not in this month's total or its
+  // breakdown. The flow was decided once, when the statements were read; a row
+  // that carries no flow (a caller passing raw rows) is counted as before.
+  const spendingRows = countedRows.filter((row) => !isNonSpendingFlow(row));
   const monthTotal = spendingRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
 
   const ranked = sortBarsDescending(toBreakdown(spendingRows, activeTab), "amount");
