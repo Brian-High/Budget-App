@@ -100,13 +100,6 @@ export function averageFootnoteText(model) {
       `* ${which} isn't over yet, so the average uses the ${avg.count} full ${avg.count === 1 ? "month" : "months"}.`,
     );
   }
-  // Only say this when there is something to leave out, so a visitor who never
-  // uses One-offs is not told about a category they have not met.
-  if (model?.hasOneOffs) {
-    parts.push(
-      "One-offs count in the months above but not in this average, so one big purchase doesn't inflate a typical month.",
-    );
-  }
   return parts.join(" ");
 }
 

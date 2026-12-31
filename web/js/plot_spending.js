@@ -1,7 +1,9 @@
 /** Monthly spending by card. Mirrors plot_spending.py. */
 
 import { shouldDropVenmoPayback } from "./import_mapping.js";
-import { decisionFor } from "./decisions.js";
+import { decisionFor, displayedCategory } from "./decisions.js";
+import { isCategoryOff } from "./category_toggles.js";
+import { normalizeCategory } from "./plot_categories.js";
 import { AVG_COLOR, MA_COLOR, SERIES_COLORS, cardColor as paletteCardColor } from "./palette.js";
 
 export const CARD_ORDER = ["Amex", "Discover", "Journey", "Quicksilver", "Venmo", "Venmo paybacks"];
@@ -27,6 +29,7 @@ export function loadMonthlyByCard({
   rows = [],
   dropVenmoPaybacks = false,
   decisions = null,
+  disabled = null,
 } = {}) {
   const data = {};
   const seenCards = new Set();
@@ -50,6 +53,8 @@ export function loadMonthlyByCard({
       }
     }
     if (decisionFor(decisions, row).hidden) continue;
+    // A switched-off category is left out of the card totals too.
+    if (isCategoryOff(disabled, displayedCategory(decisions, row, normalizeCategory))) continue;
     const month = String(txDate).slice(0, 7);
     const isVenmo = VENMO_SOURCE_CARDS.has(card.toLowerCase());
 

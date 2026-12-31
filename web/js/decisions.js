@@ -87,7 +87,17 @@ export function merchantName(description) {
 }
 
 function emptyStore() {
-  return { version: DECISION_VERSION, tx: {}, merchant: {}, category: {}, note: {} };
+  return {
+    version: DECISION_VERSION,
+    tx: {},
+    merchant: {},
+    category: {},
+    note: {},
+    // Which categories the visitor has switched off. Kept here so it travels
+    // with the backup file and lives in the same record as everything else the
+    // visitor decided.
+    categories: { off: [], on: [] },
+  };
 }
 
 /** A fresh, empty set of decisions. */
@@ -179,6 +189,14 @@ export function normalizeDecisions(raw) {
     out.category[from] = name;
   }
 
+  // Category switches: only names, and only the two lists the app understands.
+  const switches = raw.categories;
+  if (switches && typeof switches === "object" && !Array.isArray(switches)) {
+    const clean = (list) =>
+      [...new Set((Array.isArray(list) ? list : []).map((name) => text(name, 60)).filter(Boolean))];
+    out.categories = { off: clean(switches.off), on: clean(switches.on) };
+  }
+
   for (const [id, note] of Object.entries(raw.note || {})) {
     const body = text(note, 280);
     if (typeof id !== "string" || !id || !body) {
@@ -198,7 +216,10 @@ export function countDecisions(decisions) {
     Object.keys(d.tx || {}).length +
     Object.keys(d.merchant || {}).length +
     Object.keys(d.category || {}).length +
-    Object.keys(d.note || {}).length
+    Object.keys(d.note || {}).length +
+    // A switched-off category is a change worth counting and worth backing up,
+    // but One-offs starting off is the default, not something the visitor did.
+    (d.categories?.off || []).length
   );
 }
 
@@ -311,8 +332,25 @@ export function decisionFor(decisions, row) {
   };
 }
 
-/** Every decision, flattened for the "Your changes" list, newest first. */
-export function listDecisions(decisions) {
+/**
+ * The category a charge is shown under, decisions included.
+ *
+ * Used where a row is read before the full pipeline has run — the card totals
+ * and the drill-downs — so a switch and a decision agree with the charts.
+ *
+ * ``normalize`` is the caller's category normaliser. It is passed in rather
+ * than imported because ``plot_categories.js`` already depends on this module,
+ * and a cycle between the two would make which-side-loads-first matter.
+ */
+export function displayedCategory(decisions, row, normalize = null) {
+  const decided = decisionFor(decisions, row).category;
+  if (decided) return renameCategory(decisions, decided);
+  const raw = row?.category;
+  const normalised = normalize ? normalize(raw) : raw || "";
+  return renameCategory(decisions, normalised);
+}
+
+/** Every decision, flattened for the "Your changes" list, newest first. */export function listDecisions(decisions) {
   const d = normalizeDecisions(decisions).decisions;
   const rows = [];
   for (const [id, value] of Object.entries(d.tx)) {
@@ -414,6 +452,10 @@ export function importDecisions(payload) {
   const source = body.decisions && typeof body.decisions === "object" ? body.decisions : body;
   const { decisions, dropped } = normalizeDecisions(source);
   const looksLikeDecisions =
-    "tx" in source || "merchant" in source || "category" in source || "note" in source;
+    "tx" in source ||
+    "merchant" in source ||
+    "category" in source ||
+    "note" in source ||
+    "categories" in source;
   return { decisions, dropped, ok: looksLikeDecisions };
 }

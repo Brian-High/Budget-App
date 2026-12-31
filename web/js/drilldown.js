@@ -1,7 +1,9 @@
 /** Transaction filters that match chart bar values for click-to-expand drill-down. */
 
 import { VENMO_SOURCE_CARDS } from "./plot_spending.js";
-import { decisionFor } from "./decisions.js";
+import { decisionFor, displayedCategory } from "./decisions.js";
+import { isCategoryOff } from "./category_toggles.js";
+import { normalizeCategory } from "./plot_categories.js";
 
 export function sumAmounts(rows) {
   return rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
@@ -42,7 +44,10 @@ export function transactionsForMonthCard(rows, month, card) {
   return transactionsForCard(transactionsForMonth(rows, month), card);
 }
 
-export function cardSpendTransactions(rows, { cards = null, dateRange = null, decisions = null } = {}) {
+export function cardSpendTransactions(
+  rows,
+  { cards = null, dateRange = null, decisions = null, disabled = null } = {},
+) {
   const loaded = [];
   for (const row of rows) {
     const card = String(row.card || "").trim();
@@ -57,6 +62,7 @@ export function cardSpendTransactions(rows, { cards = null, dateRange = null, de
       }
     }
     if (decisionFor(decisions, row).hidden) continue;
+    if (isCategoryOff(disabled, displayedCategory(decisions, row, normalizeCategory))) continue;
     if (!Number.isFinite(amount) || amount === 0) continue;
     loaded.push({
       card,
