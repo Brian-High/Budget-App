@@ -1,6 +1,6 @@
 /** Shared chart-filter helpers for the static dashboard. */
 
-import { INCOME, INVESTING, REFUND, TRANSFER, flowForRow } from "./flow.js";
+import { INCOME, REFUND, TRANSFER, flowForRow } from "./flow.js";
 
 export function resolveSelectedCards(selectedCards, cards) {
   if (selectedCards == null) return [...cards];
@@ -28,6 +28,9 @@ export function filtersAreActive({ preset, selectedCards, cards, categoriesOff =
 }
 
 export function matchingSpendRows(rows, { cards = null, dateRange = null, flows = null, isOff = null } = {}) {
+  // The switch test. With none passed, the row's own mark is the answer, which
+  // is what ``loadTransactions`` wrote when it was read.
+  const off = (row) => (isOff ? isOff(row) : Boolean(row.categoryOff));
   return rows.filter((row) => {
     const card = String(row.card || "").trim();
     if (!card) return false;
@@ -39,17 +42,15 @@ export function matchingSpendRows(rows, { cards = null, dateRange = null, flows 
     // too; otherwise the caption would promise more than the charts show. The
     // caller passes the switch test because only it knows how a row's category
     // resolves — a decision, a bank label, a flow.
-    if (isOff ? isOff(row) : row.categoryOff) return false;
+    if (off(row)) return false;
     if (dateRange && !dateRange.containsIso(row.transaction_date)) return false;
     // The count beside the charts has to agree with the charts: a transfer,
     // income or refund is not in the totals, so it is not in this count. Money
-    // moved into a brokerage is not spending either — unless the visitor's
-    // Investing switch puts it in, which marks the row as counted by setting
-    // ``categoryOff`` to false.
+    // moved into a brokerage is not spending either — unless the Investing
+    // switch puts it in, which shows up as the row being counted above.
     if (flows) {
       const flow = flowForRow(flows, row);
       if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) return false;
-      if (flow && flow.kind === INVESTING && row.categoryOff !== false) return false;
     }
     return true;
   });

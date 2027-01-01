@@ -189,6 +189,10 @@ export function netChartHtml(model) {
  * Every month keeping something is the normal shape and the bars already show
  * it, so saying it is noise. A month that spent more than it took in is the
  * exception a person wants named.
+ *
+ * Money invested is money kept, so it is not what makes a month go backwards:
+ * the note names what was spent against what came in, and the invested piece is
+ * already drawn beside it.
  */
 export function netNote(model) {
   const behind = (model.bars || []).filter((bar) => bar.net < 0);

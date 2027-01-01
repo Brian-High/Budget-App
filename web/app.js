@@ -448,7 +448,6 @@ function transactionCaption(rows, filters) {
   const countable = rows.filter((row) => {
     const flow = flowForRow(state.flows, row);
     if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) return false;
-    if (flow?.kind === INVESTING && disabled.has(INVESTING_CATEGORY)) return false;
     return !disabled.has(shownCategoryFor(row));
   }).length;
   const count =
