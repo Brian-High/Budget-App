@@ -114,6 +114,13 @@ def bank_rows() -> str:
     Debit/Credit type, the way the owner's export writes them, and the balance
     is the account's balance after the row once the rows are in date order —
     which is how a bank writes it.
+
+    Rent is paid through Venmo, which is the owner's own habit and the reason
+    repeating-payment grouping exists: three Venmo payments land every month —
+    the rent on the 2nd, a utilities split on the 15th, a send to a friend on
+    the 27th — and only the first two come back at the same amount on the same
+    day. "Every charge from Venmo" would file all three together; the series
+    list offers them one at a time.
     """
     entries: list[tuple[str, str, str, float]] = []
 
@@ -125,8 +132,13 @@ def bank_rows() -> str:
         # Payroll on the 1st and the 15th.
         add(f"2026-{mm}-01", "ACME CORP DIRECT DEP", "Credit", 2875.44)
         add(f"2026-{mm}-15", "ACME CORP DIRECT DEP", "Credit", 2875.44)
-        # Rent on the 2nd.
-        add(f"2026-{mm}-02", "RENT PAYMENT PARK AVENUE APTS", "Debit", 1850.00)
+        # Rent on the 2nd, sent to the landlord through Venmo. The same amount
+        # on the same day every month, which is what makes it a series.
+        add(f"2026-{mm}-02", "VENMO PAYMENT TO R ELLISON", "Debit", 1850.00)
+        # A utilities split, also through Venmo, on the 15th. A different
+        # amount on a different day, so it is a second series rather than part
+        # of the rent.
+        add(f"2026-{mm}-15", "VENMO PAYMENT TO S PATEL", "Debit", 45.00)
         # Card payments. These pay the exact credits the three card samples
         # show, a day or two before the card side posts them, so each payment
         # matches the statement it belongs to. The card samples are left alone;

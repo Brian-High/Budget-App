@@ -106,7 +106,7 @@ test("a card's positive rows are spending and its negative ones are refunds", ()
 test("a bank's outflows are spending and its inflows are income", () => {
   const bank = (description, amount, direction) =>
     row({ description, amount, direction, account_kind: "bank" });
-  assert.equal(flowFromRow(bank("RENT PAYMENT PARK AVENUE APTS", "1850.00", "out")).kind, SPENDING);
+  assert.equal(flowFromRow(bank("VENMO PAYMENT TO R ELLISON", "1850.00", "out")).kind, SPENDING);
   assert.equal(flowFromRow(bank("CITY WATER UTILITY", "46.80", "out")).kind, SPENDING);
   assert.equal(flowFromRow(bank("VENMO PAYMENT TO MARCUS L", "65.00", "out")).kind, SPENDING);
   assert.equal(flowFromRow(bank("CHECK #1042", "250.00", "out")).kind, SPENDING);
@@ -131,7 +131,7 @@ test("a card payment is recognised by an issuer and a payment word, not by 'paym
   assert.equal(looksLikeCardPayment("DISCOVER PAYMENT"), true);
   assert.equal(looksLikeCardPayment("AUTOPAY PAYMENT"), true);
   // A bill, a person, an interest credit and an own-account move are not.
-  assert.equal(looksLikeCardPayment("RENT PAYMENT PARK AVENUE APTS"), false);
+  assert.equal(looksLikeCardPayment("VENMO PAYMENT TO R ELLISON"), false);
   assert.equal(looksLikeCardPayment("WATER BILL PAYMENT"), false);
   assert.equal(looksLikeCardPayment("VENMO PAYMENT TO MARCUS L"), false);
   assert.equal(looksLikeCardPayment("INTEREST PAYMENT"), false);
@@ -344,7 +344,7 @@ test("a flow the visitor set outranks the guess and takes the row out of matchin
 
 test("a flow survives the decisions round trip and is listed as a change", () => {
   const rows = sampleRows();
-  const target = rows.find((r) => r.description === "RENT PAYMENT PARK AVENUE APTS");
+  const target = rows.find((r) => r.description === "VENMO PAYMENT TO R ELLISON");
   const decisions = setTransactionDecision(emptyDecisions(), target, { flow: "transfer" });
   assert.equal(decisions.tx[target.tx_id].flow, "transfer");
   // Re-normalising (a reload, an imported backup) keeps it.
@@ -364,13 +364,16 @@ test("a transfer, income and a refund are all out of the category totals", () =>
   assert.ok(loaded.every((entry) => entry.amount > 0), "only money out is in the totals");
 });
 
-test("bank spending counts: rent, utilities and the Venmo send", () => {
+test("bank spending counts: the water bill, Verizon and the Venmo sends", () => {
   const { rows, model } = sampleFlows();
   const loaded = loadTransactions({ rows, useMerchantRules: true, flows: model });
   const names = new Set(loaded.map((entry) => entry.category));
-  for (const category of ["Rent", "Utilities", "Venmo & Zelle"]) {
+  for (const category of ["Utilities", "Venmo & Zelle"]) {
     assert.ok(names.has(category), `no ${category} row`);
   }
+  // The sample pays its rent through Venmo, so there is no "Rent" row until the
+  // visitor files the rent series — which is the point of the series list.
+  assert.ok(!names.has("Rent"), "the rent is a Venmo send until it is filed");
 });
 
 test("a matched card payment is in neither the card chart nor the account's", () => {
@@ -394,7 +397,9 @@ test("the analyzer's month total leaves transfers and income out", () => {
   const loaded = loadTransactions({ rows, useMerchantRules: true, flows: model });
   const analyzer = buildSpendAnalyzerModel({ rows: loaded, month: "2026-12", today: "2026-12-31" });
   const names = analyzer.breakdown.map((entry) => entry.name);
-  assert.ok(names.includes("Rent"), "the December rent is in the breakdown");
+  // The rent is a Venmo send until the visitor files the rent series, so the
+  // biggest December outflow is the rent-sized Venmo payment.
+  assert.ok(names.includes("Venmo & Zelle"), "the December rent-sized Venmo send is in the breakdown");
   assert.ok(!names.includes("Payments"), "and no payments row is");
   assert.ok(!names.includes(UNMATCHED_PAYMENT_CATEGORY), "nothing is unmatched in the sample");
   const sum = analyzer.breakdown.reduce((total, entry) => total + entry.amount, 0);

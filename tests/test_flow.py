@@ -88,7 +88,7 @@ class RowFlowTests(unittest.TestCase):
                 "account_kind": "bank",
             }
 
-        self.assertEqual(flow_from_row(bank("RENT PAYMENT PARK AVENUE APTS", "1850.00", "out"))[0], SPENDING)
+        self.assertEqual(flow_from_row(bank("VENMO PAYMENT TO R ELLISON", "1850.00", "out"))[0], SPENDING)
         self.assertEqual(flow_from_row(bank("CITY WATER UTILITY", "46.80", "out"))[0], SPENDING)
         self.assertEqual(flow_from_row(bank("VENMO PAYMENT TO MARCUS L", "65.00", "out"))[0], SPENDING)
         self.assertEqual(flow_from_row(bank("ACME CORP DIRECT DEP", "-2875.44", "in"))[0], INCOME)
@@ -100,7 +100,7 @@ class RowFlowTests(unittest.TestCase):
     def test_readings(self):
         self.assertTrue(looks_like_card_payment("CAPITAL ONE CARD PAYMENT"))
         self.assertTrue(looks_like_card_payment("AMEX EPAYMENT"))
-        self.assertFalse(looks_like_card_payment("RENT PAYMENT PARK AVENUE APTS"))
+        self.assertFalse(looks_like_card_payment("VENMO PAYMENT TO R ELLISON"))
         self.assertFalse(looks_like_card_payment("VENMO PAYMENT TO MARCUS L"))
         self.assertFalse(looks_like_card_payment("INTEREST PAYMENT"))
         self.assertFalse(looks_like_card_payment("ONLINE BANKING TRANSFER TO CHECKING"))
@@ -283,8 +283,12 @@ class TotalsTests(unittest.TestCase):
             self.assertNotIn(entry["flow"], (TRANSFER, INCOME, REFUND), entry["description"])
             self.assertGreater(entry["amount"], 0)
         categories = {entry["category"] for entry in loaded}
-        for expected in ("Rent", "Utilities", "Venmo & Zelle"):
+        for expected in ("Utilities", "Venmo & Zelle"):
             self.assertIn(expected, categories)
+        # The sample pays its rent through Venmo, so there is no "Rent" row
+        # until the visitor files the rent series — which is the point of the
+        # series list.
+        self.assertNotIn("Rent", categories)
 
     def test_the_card_chart_has_no_payment_series(self):
         rows = sample_rows()

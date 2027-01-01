@@ -198,7 +198,7 @@ class DetectionTests(unittest.TestCase):
 
     def test_an_ordinary_bill_is_never_investing(self):
         for line in (
-            "RENT PAYMENT PARK AVENUE APTS",
+            "VENMO PAYMENT TO R ELLISON",
             "CITY WATER UTILITY",
             "VERIZON WIRELESS",
             "KROGER #118",
@@ -225,7 +225,7 @@ class FlowTests(unittest.TestCase):
         # Money arriving from a broker is a withdrawal: money coming back.
         self.assertEqual(flow_from_row(bank("ROBINHOOD SECURITIES", -250))[0], INCOME)
         # And an ordinary bill is still spending.
-        self.assertEqual(flow_from_row(bank("RENT PAYMENT PARK AVENUE APTS", 1850))[0], SPENDING)
+        self.assertEqual(flow_from_row(bank("VENMO PAYMENT TO R ELLISON", 1850))[0], SPENDING)
 
     def test_the_sample_contributions_are_detected(self):
         rows = sample_rows()
@@ -258,7 +258,7 @@ class TotalsTests(unittest.TestCase):
         self.assertNotIn(INVESTING_CATEGORY, categories)
         self.assertEqual(
             round(sum(totals.values()), 2),
-            61742.37,
+            62282.37,
             "the spending total, with the 8400 of contributions left out",
         )
 
@@ -294,7 +294,7 @@ class CapitalOneTests(unittest.TestCase):
         "3756,Withdrawal to ROBINHOOD,2026-03-25,Credit,100.00,4100.00\n"
         "3756,Debit Card Purchase - Cash App Cash App Ca,2026-03-04,Debit,18.00,3982.00\n"
         "3756,FIDELITY INSURANCE PREMIUM,2026-03-05,Debit,180.00,3802.00\n"
-        "3756,RENT PAYMENT PARK AVENUE APTS,2026-03-02,Debit,1850.00,1952.00\n"
+        "3756,VENMO PAYMENT TO R ELLISON,2026-03-02,Debit,1850.00,1952.00\n"
         "3756,ACME CORP DIRECT DEP,2026-03-01,Credit,2875.44,3802.44\n"
     )
 
@@ -331,7 +331,7 @@ class CapitalOneTests(unittest.TestCase):
         for description in (
             "Debit Card Purchase - Cash App Cash App Ca",
             "FIDELITY INSURANCE PREMIUM",
-            "RENT PAYMENT PARK AVENUE APTS",
+            "VENMO PAYMENT TO R ELLISON",
         ):
             row = self.find(description)
             self.assertEqual(self.flows.flow_for(row)["kind"], SPENDING, description)

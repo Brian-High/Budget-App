@@ -141,7 +141,7 @@ test("the sample's year adds up", () => {
   // And the out side is the same total the spending charts show, because both
   // read the same flows: every spending row, nothing else. Money invested is
   // its own piece, not part of this.
-  assert.ok(Math.abs(model.totalOut - 61742.37) < 0.01, `out ${model.totalOut}`);
+  assert.ok(Math.abs(model.totalOut - 62282.37) < 0.01, `out ${model.totalOut}`);
   // 12 months × (250 Robinhood + 300 Fidelity + 150 Roth IRA).
   assert.ok(Math.abs(model.totalInvested - 8400) < 0.01, `invested ${model.totalInvested}`);
   assert.ok(Math.abs(model.net - (model.totalIn - model.totalOut)) < 1e-9);
@@ -215,7 +215,7 @@ test("the rate is said once, in the tiles, with no sentence repeating it", () =>
   assert.ok(!/You kept/.test(html), "no sentence repeating the tiles");
   // The rate itself is still there, in its tile.
   assert.match(html, /Savings rate/);
-  assert.match(html, /10\.6%/);
+  assert.match(html, /9\.8%/);
 });
 
 test("a dash for the rate is the one case that gets a line", () => {
@@ -256,11 +256,11 @@ test("an account filter drops the others", () => {
 });
 
 test("a switched-off category is out of the cash flow too", () => {
-  const model = sampleModel({ isOff: (category) => category === "Rent" });
-  assert.ok(model.totalOut < sampleModel().totalOut, "rent is out");
-  const detail = sampleModel({ isOff: (category) => category === "Rent", month: "2026-12" });
+  const model = sampleModel({ isOff: (category) => category === "Utilities" });
+  assert.ok(model.totalOut < sampleModel().totalOut, "the water bill is out");
+  const detail = sampleModel({ isOff: (category) => category === "Utilities", month: "2026-12" });
   const names = detail.selectedDetail.outCategories.map((entry) => entry.name);
-  assert.ok(!names.includes("Rent"));
+  assert.ok(!names.includes("Utilities"));
 });
 
 test("One-offs off by default means a one-off charge is not counted", () => {
@@ -292,8 +292,10 @@ test("a month's detail names its income sources and its outflow categories", () 
   assert.ok(Math.abs(detail.out - model.bars[11].out) < 1e-6);
   // Income reads by description, so the employer is named.
   assert.equal(detail.inSources[0].name, "ACME CORP DIRECT DEP");
-  // Outflows read by display category, the same words the analyzer uses.
-  assert.equal(detail.outCategories[0].name, "Rent");
+  // Outflows read by display category, the same words the analyzer uses. The
+  // rent is a Venmo send until the visitor files the rent series, so the biggest
+  // outflow in the sample's December is the rent-sized Venmo payment.
+  assert.equal(detail.outCategories[0].name, "Venmo & Zelle");
   for (const group of [...detail.inSources, ...detail.outCategories]) {
     assert.ok(group.amount > 0);
     assert.ok(group.rows.length >= 1);
@@ -414,7 +416,7 @@ test("the summary shows in, out, kept and the rate", () => {
   assert.match(html, /Money out/);
   assert.match(html, /Kept/);
   assert.match(html, /Savings rate/);
-  assert.match(html, /10\.6%/);
+  assert.match(html, /9\.8%/);
 });
 
 test("the chart says the year in one sentence", () => {
@@ -463,7 +465,7 @@ test("monthCountLabel reads as a person would say it", () => {
 
 test("a charge the visitor marked income moves to the money-in side", () => {
   const rows = sampleRows();
-  const target = rows.find((r) => r.description === "RENT PAYMENT PARK AVENUE APTS");
+  const target = rows.find((r) => r.description === "VENMO PAYMENT TO R ELLISON");
   const decisions = setTransactionDecision(emptyDecisions(), target, { flow: "income" });
   const flows = buildFlowModel({
     rows,

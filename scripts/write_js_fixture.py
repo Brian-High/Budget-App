@@ -38,6 +38,7 @@ from bank_accounts import is_bank_row  # noqa: E402
 from flow import (  # noqa: E402
     INCOME,
     TRANSFER,
+    _tx_key,
     build_flow_model,
     flow_from_row,
     issuer_hints,
@@ -47,6 +48,16 @@ from flow import (  # noqa: E402
 )
 from investing import investment_name, looks_like_investment  # noqa: E402
 from merchant_rules import load_rules, match_merchant_rule, normalize_description  # noqa: E402
+from repeating import (  # noqa: E402
+    day_matches,
+    day_offset,
+    detect_series,
+    is_worth_showing,
+    merchant_key,
+    merchant_name,
+    series_rule_for,
+    series_when,
+)
 from plot_categories import (  # noqa: E402
     CORE_CATEGORIES,
     aggregate,
@@ -125,7 +136,7 @@ BANK_HEADER_CASES = [
 
 BANK_ROWS = [
     ("2026-01-01", "ACME CORP DIRECT DEP", "Credit", "2875.44"),
-    ("2026-01-02", "RENT PAYMENT PARK AVENUE APTS", "Debit", "1850.00"),
+    ("2026-01-02", "VENMO PAYMENT TO R ELLISON", "Debit", "1850.00"),
     ("2026-01-08", "CAPITAL ONE CARD PAYMENT", "Debit", "616.55"),
     ("2026-01-28", "INTEREST PAYMENT", "Credit", "1.85"),
 ]
@@ -317,7 +328,7 @@ def build_fixture() -> dict:
             ("TRANSFER FROM CHECKING", "bank", "-400.00"),
             ("ACME CORP DIRECT DEP", "bank", "-2875.44"),
             ("INTEREST PAYMENT", "bank", "-1.85"),
-            ("RENT PAYMENT PARK AVENUE APTS", "bank", "1850.00"),
+            ("VENMO PAYMENT TO R ELLISON", "bank", "1850.00"),
             ("CITY WATER UTILITY", "bank", "46.80"),
             ("VENMO PAYMENT TO MARCUS L", "bank", "65.00"),
             ("CHECK #1042", "bank", "250.00"),
@@ -362,7 +373,7 @@ def build_fixture() -> dict:
             "MERRILL STREET CAFE",
             "ROBINHOOD WITHDRAWAL",
             "FIDELITY BROKERAGE FEE",
-            "RENT PAYMENT PARK AVENUE APTS",
+            "VENMO PAYMENT TO R ELLISON",
             "CITY WATER UTILITY",
             # The wording a Capital One 360 export uses for money leaving
             # checking, and the firms the owner named.
@@ -423,8 +434,94 @@ def build_fixture() -> dict:
         investing_in_spending=True,
     )
 
+    # Repeating payments: the same detection both apps run, so the two agree on
+    # what a series is and on how it is worded. A rule saved for one series is
+    # fed back in, because applying it to the rows is the half that has to agree
+    # as well.
+    series = detect_series(rows, flow_for=lambda row: flows.flows.get(_tx_key(row)))
+    series_fixture = [
+        {
+            "payee_key": entry["payee_key"],
+            "payee": entry["payee"],
+            "cadence": entry["cadence"],
+            "amount": round(entry["amount"], 2),
+            "amount_low": round(entry["amount_low"], 2),
+            "amount_high": round(entry["amount_high"], 2),
+            "day": entry["day"],
+            "window": entry["window"],
+            "count": entry["count"],
+            "months": entry["months"],
+            "first": entry["first"],
+            "last": entry["last"],
+            "line": series_when(entry),
+            "shown": is_worth_showing(entry),
+        }
+        for entry in series
+    ]
+    # One rule, the Venmo rent, applied to the sample. Every rent charge should
+    # pick it up and no other Venmo send should.
+    rent = next(entry for entry in series if entry["payee_key"] == "VENMO" and entry["amount"] > 1000)
+    rent_rule = {
+        rent["id"]: {
+            "payee": rent["payee_key"],
+            "cadence": rent["cadence"],
+            "amountCents": round(rent["amount"] * 100),
+            "lowCents": round(rent["amount_low"] * 100),
+            "highCents": round(rent["amount_high"] * 100),
+            "day": rent["day"],
+            "window": rent["window"],
+            "category": "Rent",
+        }
+    }
+    rent_matches = [
+        {
+            "date": row["transaction_date"],
+            "description": row["description"],
+            "amount": row["amount"],
+            "covered": series_rule_for({"series": rent_rule}, row) is not None,
+        }
+        for row in rows
+        if merchant_key(row["description"]) == "VENMO"
+    ]
+
     return {
         "today": TODAY.isoformat(),
+        "repeating": {
+            "series": series_fixture,
+            "shown": [entry["line"] for entry in series_fixture if entry["shown"]],
+            "payee_keys": [
+                {"description": description, "key": merchant_key(description), "name": merchant_name(description)}
+                for description in (
+                    "VENMO PAYMENT TO MARCUS L",
+                    "VENMO PAYMENT TO R ELLISON",
+                    "Venmo *Sam Patel",
+                    "ZELLE TO LANDLORD",
+                    "CASH APP*COFFEE",
+                    "CHECK #1042",
+                    "WHOLEFDS MKT #102",
+                    "AMZN Mktp US*2H4KL9",
+                    "SHELL OIL 12991",
+                )
+            ],
+            # The day window, including the month-end clamp: a payment due on the
+            # 31st posts on the 28th in February and still counts.
+            "day_window": [
+                {"date": date, "day": day, "matches": day_matches(date, day), "offset": day_offset(date, day)}
+                for date, day in (
+                    ("2026-01-02", 2),
+                    ("2026-01-05", 2),
+                    ("2026-01-06", 2),
+                    ("2026-02-28", 31),
+                    ("2026-02-27", 31),
+                    ("2026-02-24", 31),
+                    ("2026-04-30", 31),
+                    ("2026-09-01", 31),
+                    ("2026-12-01", 1),
+                )
+            ],
+            "rent_rule": {"id": rent["id"], "category": "Rent"},
+            "rent_matches": rent_matches,
+        },
         "cash_flow": {
             "total_in": cash["total_in"],
             "total_out": cash["total_out"],
@@ -457,7 +554,7 @@ def build_fixture() -> dict:
                     "CAPITAL ONE CARD PAYMENT",
                     "AMEX EPAYMENT",
                     "DISCOVER PAYMENT",
-                    "RENT PAYMENT PARK AVENUE APTS",
+                    "VENMO PAYMENT TO R ELLISON",
                     "VENMO PAYMENT TO MARCUS L",
                     "INTEREST PAYMENT",
                     "ONLINE BANKING TRANSFER TO CHECKING",

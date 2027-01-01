@@ -25,6 +25,7 @@ from matplotlib.figure import Figure
 
 from chart_layout import horizontal_bar_range, matplotlib_category_label, money_label
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
+from decisions import decision_for, rename_category
 from merchant_rules import match_merchant_rule, refine_category
 from flow import INCOME, INVESTING, REFUND, TRANSFER
 
@@ -257,6 +258,7 @@ def load_transactions(
     drop_venmo_paybacks: bool = True,
     flows=None,
     include_non_spending: bool = False,
+    decisions=None,
 ) -> list[dict[str, str | float]]:
     if rows is None:
         if path is None or not Path(path).is_file():
@@ -319,6 +321,17 @@ def load_transactions(
         else:
             category = bank_to_group(raw_cat)
 
+        # A decision outranks everything above it: the visitor was looking at
+        # the charge, not at the pattern that guessed wrong. The order is the
+        # one the sheet offers — this charge, then the repeating payment it
+        # belongs to, then its merchant — so a one-off edit is never overwritten
+        # by a rule saved for the series around it.
+        decision = decision_for(decisions, row) if decisions is not None else None
+        if decision and decision["hidden"]:
+            continue
+        decided = rename_category(decisions, decision["category"]) if decision and decision["category"] else ""
+        shown = decided or rename_category(decisions, category)
+
         # The flow decides whether this row is spending at all. A transfer
         # between the owner's own accounts, income and a merchant refund are not
         # new spending, so they are left out of the category totals unless the
@@ -331,14 +344,15 @@ def load_transactions(
                 # as the web app keeps it for the Investing switch: this side
                 # has no switches, so the default — out of the totals — is the
                 # whole behaviour.
-                category = INVESTING_CATEGORY
+                if not decided:
+                    shown = INVESTING_CATEGORY
             elif not include_non_spending:
                 if flow["kind"] in (INCOME, REFUND, TRANSFER):
                     continue
                 if flow.get("unmatched_payment"):
                     from flow import UNMATCHED_PAYMENT_CATEGORY
 
-                    category = UNMATCHED_PAYMENT_CATEGORY
+                    shown = decided or UNMATCHED_PAYMENT_CATEGORY
 
         loaded.append(
             {
@@ -346,16 +360,17 @@ def load_transactions(
                 "month": tx_date[:7],
                 "date": tx_date,
                 "amount": amount,
-                "category": category,
+                "category": shown,
                 "raw_category": raw_cat,
                 "description": description,
                 "flow": flow["kind"] if flow else "",
                 "flow_hint": (flow or {}).get("hint", ""),
+                "decided": bool(decision and decision["category"]),
                 # A switched-off category keeps its charge: it is marked here and
                 # left out of the arithmetic further down. This side has no
                 # switches, so the defaults apply, which is the same answer a
                 # first visit to the web app gives.
-                "category_off": category in _DEFAULT_OFF_CATEGORIES,
+                "category_off": shown in _DEFAULT_OFF_CATEGORIES,
             }
         )
 

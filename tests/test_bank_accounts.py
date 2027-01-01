@@ -38,7 +38,7 @@ OWNER_HEADER = (
 )
 OWNER_ROWS = [
     ("62913756", "ACME CORP DIRECT DEP", "2026-01-01", "Credit", "2875.44", "6287.99"),
-    ("62913756", "RENT PAYMENT PARK AVENUE APTS", "2026-01-02", "Debit", "1850.00", "4437.99"),
+    ("62913756", "VENMO PAYMENT TO R ELLISON", "2026-01-02", "Debit", "1850.00", "4437.99"),
     ("62913756", "KROGER #118", "2026-01-05", "Debit", "90.45", "4347.54"),
     ("62913756", "CAPITAL ONE CARD PAYMENT", "2026-01-08", "Debit", "616.55", "3730.99"),
     ("62913756", "INTEREST PAYMENT", "2026-01-28", "Credit", "1.85", "3732.84"),
@@ -240,7 +240,7 @@ class ImportTests(unittest.TestCase):
             "DISCOVER PAYMENT",
             "AMEX EPAYMENT",
             "ACME CORP DIRECT DEP",
-            "RENT PAYMENT PARK AVENUE APTS",
+            "VENMO PAYMENT TO R ELLISON",
             "TRANSFER TO SAVINGS",
         ):
             self.assertIn(expected, descriptions)
@@ -267,7 +267,7 @@ class ExclusionTests(unittest.TestCase):
         loaded = load_transactions(rows=dicts, use_merchant_rules=False, flows=flows)
         descriptions = {row["description"] for row in loaded}
         # Rent and the everyday outflows count; payroll and interest do not.
-        self.assertIn("RENT PAYMENT PARK AVENUE APTS", descriptions)
+        self.assertIn("VENMO PAYMENT TO R ELLISON", descriptions)
         self.assertIn("KROGER #118", descriptions)
         self.assertNotIn("ACME CORP DIRECT DEP", descriptions)
         self.assertNotIn("INTEREST PAYMENT", descriptions)
