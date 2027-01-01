@@ -55,6 +55,10 @@ from repeating import (  # noqa: E402
     is_worth_showing,
     merchant_key,
     merchant_name,
+    list_series,
+    repayment_suggestions,
+    rule_label,
+    series_line,
     series_rule_for,
     series_when,
 )
@@ -443,6 +447,8 @@ def build_fixture() -> dict:
         {
             "payee_key": entry["payee_key"],
             "payee": entry["payee"],
+            "counterparty": entry.get("counterparty", ""),
+            "direction": entry.get("direction", "out"),
             "cadence": entry["cadence"],
             "amount": round(entry["amount"], 2),
             "amount_low": round(entry["amount_low"], 2),
@@ -454,16 +460,18 @@ def build_fixture() -> dict:
             "first": entry["first"],
             "last": entry["last"],
             "line": series_when(entry),
+            "series_line": series_line(entry),
             "shown": is_worth_showing(entry),
         }
         for entry in series
     ]
-    # One rule, the Venmo rent, applied to the sample. Every rent charge should
-    # pick it up and no other Venmo send should.
-    rent = next(entry for entry in series if entry["payee_key"] == "VENMO" and entry["amount"] > 1000)
+    # One rule, the Cash App rent, applied to the sample. Every rent charge
+    # should pick it up and no other Cash App row should.
+    rent = next(entry for entry in series if entry["payee_key"] == "CASH APP")
     rent_rule = {
         rent["id"]: {
             "payee": rent["payee_key"],
+            "direction": rent.get("direction", "out"),
             "cadence": rent["cadence"],
             "amountCents": round(rent["amount"] * 100),
             "lowCents": round(rent["amount_low"] * 100),
@@ -481,7 +489,47 @@ def build_fixture() -> dict:
             "covered": series_rule_for({"series": rent_rule}, row) is not None,
         }
         for row in rows
+        if merchant_key(row["description"]) == "CASH APP"
+    ]
+
+    # The repayment the owner asked for: the roommate's half, filed against the
+    # rent. Every one of those charges should pick the rule up, no other Venmo
+    # send should, and the series list should say what the money is.
+    half = next(entry for entry in series if entry.get("direction") == "in" and entry["amount"] == 925)
+    repayment_rule = {
+        half["id"]: {
+            "payee": half["payee_key"],
+            "direction": "in",
+            "cadence": half["cadence"],
+            "amountCents": round(half["amount"] * 100),
+            "lowCents": round(half["amount_low"] * 100),
+            "highCents": round(half["amount_high"] * 100),
+            "day": half["day"],
+            "window": half["window"],
+            "category": "",
+            "flow": "repayment",
+            "repaymentFor": "Rent",
+        }
+    }
+    repayment_matches = [
+        {
+            "date": row["transaction_date"],
+            "description": row["description"],
+            "amount": row["amount"],
+            "covered": series_rule_for({"series": repayment_rule}, row) is not None,
+        }
+        for row in rows
         if merchant_key(row["description"]) == "VENMO"
+    ]
+    repayment_hints = [
+        {
+            "series": entry["series"]["id"],
+            "bill": entry["bill"]["payee_key"],
+            "bill_amount": round(entry["bill"]["amount"], 2),
+            "share": entry["share"],
+            "days": entry["days"],
+        }
+        for entry in repayment_suggestions(series)
     ]
 
     return {
@@ -489,6 +537,25 @@ def build_fixture() -> dict:
         "repeating": {
             "series": series_fixture,
             "shown": [entry["line"] for entry in series_fixture if entry["shown"]],
+            "listed": [series_line(entry) for entry in list_series(series)],
+            "suggestions": repayment_hints,
+            "repayment_rule": {
+                "id": half["id"],
+                "repaymentFor": "Rent",
+                "label": rule_label(
+                    {
+                        "payee": half["payee_key"],
+                        "direction": "in",
+                        "counterparty": half.get("counterparty", ""),
+                        "cadence": half["cadence"],
+                        "amountCents": round(half["amount"] * 100),
+                        "day": half["day"],
+                        "flow": "repayment",
+                        "repaymentFor": "Rent",
+                    }
+                ),
+            },
+            "repayment_matches": repayment_matches,
             "payee_keys": [
                 {"description": description, "key": merchant_key(description), "name": merchant_name(description)}
                 for description in (

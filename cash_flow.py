@@ -20,7 +20,7 @@ apply: One-offs and Investing are out of the spending.
 
 from __future__ import annotations
 
-from flow import INCOME, INVESTING, REFUND, SPENDING, TRANSFER
+from flow import INCOME, INVESTING, REFUND, REPAYMENT, SPENDING, TRANSFER
 from plot_categories import INVESTING_CATEGORY
 
 IN = "in"
@@ -31,12 +31,21 @@ SIDE_LABELS = {IN: "Money in", OUT: "Money out"}
 
 
 def cash_side(flow) -> str:
-    """The side of the cash flow a row belongs on, or "" when it is neither."""
+    """The side of the cash flow a row belongs on, or "" when it is neither.
+
+    A repayment is money in by its sign, but it belongs on the **out** side: it
+    is someone paying back a bill the visitor already paid, so counting it as
+    income would inflate both sides and make the savings rate say the visitor
+    kept money they only got back. It comes off the out side instead, which is
+    where the bill it repays already is.
+    """
     if not flow:
         return ""
     kind = flow["kind"]
     if kind == TRANSFER:
         return ""
+    if kind == REPAYMENT:
+        return OUT
     if kind in (INCOME, REFUND):
         return IN
     if kind == SPENDING:
@@ -52,6 +61,8 @@ def signed_amount(row, flow) -> float:
     if not side:
         return 0.0
     amount = abs(float(row.get("amount") or 0))
+    if flow and flow.get("kind") == REPAYMENT:
+        return amount
     return amount if side == IN else -amount
 
 
@@ -148,6 +159,7 @@ def build_cash_flow_model(
                 "out_count": 0,
                 "invested_count": 0,
                 "refund_in": 0.0,
+                "repaid_out": 0.0,
                 "rows": [],
             },
         )
@@ -159,6 +171,14 @@ def build_cash_flow_model(
         elif side == INVESTED:
             entry["invested"] += amount
             entry["invested_count"] += 1
+        elif flow["kind"] == REPAYMENT:
+            # Money back off a bill, not money spent. Subtracting it from the out
+            # side is what keeps both sides honest: the bill is already there at
+            # its full amount, and the repayment is the part that turned out not
+            # to be the visitor's to pay.
+            entry["out"] -= amount
+            entry["repaid_out"] += amount
+            entry["out_count"] += 1
         else:
             entry["out"] += amount
             entry["out_count"] += 1
@@ -186,6 +206,7 @@ def build_cash_flow_model(
                 "out_count": entry["out_count"] if entry else 0,
                 "invested_count": entry["invested_count"] if entry else 0,
                 "refund_in": entry["refund_in"] if entry else 0.0,
+                "repaid_out": entry["repaid_out"] if entry else 0.0,
                 "has_data": entry is not None,
             }
         )
@@ -222,4 +243,5 @@ def month_detail(model: dict, month: str) -> dict | None:
         "invested": bar["invested"],
         "net": bar["net"],
         "refund_in": bar["refund_in"],
+        "repaid_out": bar.get("repaid_out", 0.0),
     }

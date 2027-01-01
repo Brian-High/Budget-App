@@ -11,11 +11,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { assignTransactionIds } from "../js/dedupe.js";
-import { emptyDecisions, normalizeDecisions, setTransactionDecision } from "../js/decisions.js";
+import { decisionFor, emptyDecisions, normalizeDecisions, setSeriesDecision, setTransactionDecision } from "../js/decisions.js";
 import { buildFlowModel, flowForRow } from "../js/flow.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import { displayCategoryFor, normalizeCategory } from "../js/plot_categories.js";
+import { detectSeries } from "../js/repeating.js";
 import {
   IN,
   OUT,
@@ -55,7 +56,28 @@ function sampleRows() {
 
 function sampleModel(options = {}) {
   const rows = sampleRows();
-  return buildCashFlowModel({ rows, flows: buildFlowModel({ rows }), categoryFor: shownFor, ...options });
+  const decisions = options.decisions || null;
+  const flows = buildFlowModel({
+    rows,
+    decisions,
+    flowFor: decisions ? (row) => decisionFor(decisions, row).flow : null,
+    repaymentFor: decisions ? (row) => decisionFor(decisions, row).repaymentFor : null,
+  });
+  return buildCashFlowModel({ rows, flows, categoryFor: shownFor, ...options });
+}
+
+/**
+ * The sample with the roommate's half filed as a repayment for Rent.
+ *
+ * Built from the detection the app runs, not from a hand-written rule, so the
+ * test would fail if detection stopped finding the series.
+ */
+function repaymentDecisions() {
+  const rows = sampleRows();
+  const series = detectSeries(rows, { flowFor: (row) => flowForRow(buildFlowModel({ rows }), row) });
+  const half = series.find((entry) => entry.direction === "in" && entry.amount === 925);
+  assert.ok(half, "the roommate's half is detected as an incoming series");
+  return setSeriesDecision(emptyDecisions(), half, { flow: "repayment", repaymentFor: "Rent" });
 }
 
 /**
@@ -135,9 +157,15 @@ test("signedAmount puts income positive and spending negative", () => {
 test("the sample's year adds up", () => {
   const model = sampleModel();
   assert.equal(model.monthCount, 12);
-  // Two payroll deposits a month (the 1st and the 15th) plus interest at month
-  // end: 24 × 2875.44 + 12 × 1.85.
-  assert.ok(Math.abs(model.totalIn - (24 * 2875.44 + 12 * 1.85)) < 0.01, `in ${model.totalIn}`);
+  // Two payroll deposits a month (the 1st and the 15th), a roommate's half of
+  // the rent back on the 3rd, and interest at month end:
+  // 24 × 2875.44 + 12 × 925 + 12 × 1.85. The repayment is money in until the
+  // visitor says what it pays back, which is the whole problem this file exists
+  // for.
+  assert.ok(
+    Math.abs(model.totalIn - (24 * 2875.44 + 12 * 925 + 12 * 1.85)) < 0.01,
+    `in ${model.totalIn}`,
+  );
   // And the out side is the same total the spending charts show, because both
   // read the same flows: every spending row, nothing else. Money invested is
   // its own piece, not part of this.
@@ -148,6 +176,23 @@ test("the sample's year adds up", () => {
   assert.ok(Math.abs(model.savingsRate - model.net / model.totalIn) < 1e-12);
   // Investing is money kept, not money spent, so it is not subtracted twice.
   assert.ok(model.net > 0, "saving into a brokerage is not a loss");
+});
+
+test("filing the roommate's half moves it off both sides of the cash flow", () => {
+  // The owner's ask, in one test. Unfiled, the Venmo is income and the rent is
+  // the full amount: both sides inflated, and the savings rate flattered by
+  // money that was never the visitor's. Filed as a repayment for Rent, it comes
+  // off the out side and stops counting as money in.
+  const before = sampleModel();
+  const after = sampleModel({ decisions: repaymentDecisions() });
+  assert.ok(Math.abs(before.totalIn - after.totalIn - 12 * 925) < 0.01, "the half is out of money in");
+  assert.ok(Math.abs(before.totalOut - after.totalOut - 12 * 925) < 0.01, "and off money out");
+  // What was kept does not move: the same money either way, said honestly.
+  assert.ok(Math.abs(before.net - after.net) < 0.01, `net ${before.net} → ${after.net}`);
+  assert.ok(after.savingsRate > before.savingsRate, "the rate stops counting the half as income");
+  // And the bar for a month agrees.
+  const january = after.bars[0];
+  assert.ok(Math.abs(january.repaidOut - 925) < 0.01, `repaid ${january.repaidOut}`);
 });
 
 test("every month is present, in order, with a net", () => {
@@ -215,7 +260,7 @@ test("the rate is said once, in the tiles, with no sentence repeating it", () =>
   assert.ok(!/You kept/.test(html), "no sentence repeating the tiles");
   // The rate itself is still there, in its tile.
   assert.match(html, /Savings rate/);
-  assert.match(html, /9\.8%/);
+  assert.match(html, /22\.3%/);
 });
 
 test("a dash for the rate is the one case that gets a line", () => {
@@ -293,9 +338,9 @@ test("a month's detail names its income sources and its outflow categories", () 
   // Income reads by description, so the employer is named.
   assert.equal(detail.inSources[0].name, "ACME CORP DIRECT DEP");
   // Outflows read by display category, the same words the analyzer uses. The
-  // rent is a Venmo send until the visitor files the rent series, so the biggest
-  // outflow in the sample's December is the rent-sized Venmo payment.
-  assert.equal(detail.outCategories[0].name, "Venmo & Zelle");
+  // rent is the biggest outflow in the sample's December, and it is filed as
+  // Rent because the description names the landlord.
+  assert.equal(detail.outCategories[0].name, "Rent");
   for (const group of [...detail.inSources, ...detail.outCategories]) {
     assert.ok(group.amount > 0);
     assert.ok(group.rows.length >= 1);
@@ -416,7 +461,7 @@ test("the summary shows in, out, kept and the rate", () => {
   assert.match(html, /Money out/);
   assert.match(html, /Kept/);
   assert.match(html, /Savings rate/);
-  assert.match(html, /9\.8%/);
+  assert.match(html, /22\.3%/);
 });
 
 test("the chart says the year in one sentence", () => {
@@ -465,7 +510,7 @@ test("monthCountLabel reads as a person would say it", () => {
 
 test("a charge the visitor marked income moves to the money-in side", () => {
   const rows = sampleRows();
-  const target = rows.find((r) => r.description === "VENMO PAYMENT TO R ELLISON");
+  const target = rows.find((r) => r.description === "CASH APP*PARK AVENUE APTS RENT");
   const decisions = setTransactionDecision(emptyDecisions(), target, { flow: "income" });
   const flows = buildFlowModel({
     rows,
@@ -476,6 +521,32 @@ test("a charge the visitor marked income moves to the money-in side", () => {
   const after = buildCashFlowModel({ rows, flows, categoryFor: shownFor });
   assert.ok(after.totalOut < before.totalOut, "the rent left the out side");
   assert.ok(after.totalIn > before.totalIn, "and joined the in side");
+});
+
+test("a repayment comes off money out, and is not money in", () => {
+  // The owner's case: the rent leaves at its full amount, and the roommate's
+  // half comes back. Counting the half as income would inflate both sides and
+  // flatter the savings rate; it comes off the out side instead.
+  const rows = sampleRows();
+  const target = rows.find((r) => r.description === "VENMO PAYMENT FROM J KIM");
+  const decisions = setTransactionDecision(emptyDecisions(), target, {
+    flow: "repayment",
+    repaymentFor: "Rent",
+  });
+  const flows = buildFlowModel({
+    rows,
+    decisions,
+    flowFor: (r) => (r.tx_id === target.tx_id ? "repayment" : ""),
+    repaymentFor: (r) => (r.tx_id === target.tx_id ? "Rent" : ""),
+  });
+  const before = buildCashFlowModel({ rows, flows: buildFlowModel({ rows }), categoryFor: shownFor });
+  const after = buildCashFlowModel({ rows, flows, categoryFor: shownFor });
+  assert.ok(Math.abs(before.totalIn - after.totalIn - 925) < 0.01, "the half is out of money in");
+  assert.ok(Math.abs(before.totalOut - after.totalOut - 925) < 0.01, "and off money out");
+  assert.ok(Math.abs(before.net - after.net) < 0.01, "what was kept does not move");
+  // The month says so rather than only the total doing it.
+  const january = buildCashFlowModel({ rows, flows, categoryFor: shownFor, month: "2026-01" });
+  assert.ok(Math.abs(january.selectedDetail.repaidOut - 925) < 0.01);
 });
 
 test("the view preference is kept in the decisions record", () => {

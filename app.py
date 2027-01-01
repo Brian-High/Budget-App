@@ -49,11 +49,14 @@ from plot_spending import (
 from plotly_categories import plot_categories_plotly, plot_category_averages_plotly
 from plotly_spending import plot_monthly_plotly
 from repeating import (
+    INCOMING,
     detect_series,
-    is_worth_showing,
+    list_series,
+    repayment_suggestions,
     saved_rule_id,
     series_line,
     series_rule_label,
+    share_label,
 )
 from statement_memory import bump_memory_revision, sync_statement_memory
 
@@ -1186,10 +1189,14 @@ def repeating_payments_block(rows: list[dict]) -> None:
     Mirrors the web app's "Repeating payments" list. A series is one payee, one
     amount and one day of the month, so filing the rent does not file every
     other Venmo send — which is the whole reason this exists.
+
+    Money coming in is on the list only when it looks like a repayment: the
+    roommate's half of the rent is worth filing, a paycheque is not.
     """
     flows = _flows_for(rows)
     series = detect_series(rows, flow_for=lambda row: flows.flow_for(row))
-    shown = [entry for entry in series if is_worth_showing(entry)]
+    decisions = _decision_store()
+    shown = list_series(series, decisions)
     st.divider()
     st.subheader("Repeating payments")
     if not shown:
@@ -1198,11 +1205,11 @@ def repeating_payments_block(rows: list[dict]) -> None:
             "that comes back every month shows up here."
         )
         return
+    hints = {entry["series"]["id"]: entry for entry in repayment_suggestions(series)}
     st.caption(
         "Tap one to give it a category. It is not every charge from that payee — "
         "just this payment."
     )
-    decisions = _decision_store()
     labels = [series_line(entry) for entry in shown]
     chosen = st.radio(
         "Repeating payment",
@@ -1213,7 +1220,12 @@ def repeating_payments_block(rows: list[dict]) -> None:
     )
     entry = shown[chosen]
     rule_id = saved_rule_id(decisions, entry)
-    current = decisions["series"].get(rule_id, {}).get("category", "") if rule_id else ""
+    rule = decisions["series"].get(rule_id, {}) if rule_id else {}
+    current = rule.get("category", "")
+    incoming = entry.get("direction") == INCOMING
+    if incoming:
+        _repayment_controls(entry, decisions, rule_id, rule, hints.get(entry["id"]))
+        return
     categories = ["No category", *CORE_CATEGORIES, "Rent", "Utilities", "Venmo & Zelle", "Checks", "Other"]
     if current and current not in categories:
         categories.insert(1, current)
@@ -1245,6 +1257,48 @@ def repeating_payments_block(rows: list[dict]) -> None:
         "whatever its merchant rule says."
     )
 
+
+def _repayment_controls(entry: dict, decisions: dict, rule_id: str, rule: dict, hint: dict | None) -> None:
+    """What an incoming series pays back.
+
+    Money coming back is not filed under a category of its own: it comes off the
+    bill it pays for. The suggestion is offered, never applied — the visitor may
+    well be paying that money back out again, and only they know.
+    """
+    categories = ["No category", *CORE_CATEGORIES, "Rent", "Utilities", "Venmo & Zelle", "Checks", "Other"]
+    repays = rule.get("repaymentFor", "") if rule.get("flow") == "repayment" else ""
+    if repays and repays not in categories:
+        categories.insert(1, repays)
+    if hint and not repays:
+        st.caption(
+            f"Looks like {share_label(hint['share'])} of {hint['bill']['payee']}."
+        )
+    picked = st.selectbox(
+        "What it pays back",
+        options=categories,
+        index=categories.index(repays) if repays in categories else 0,
+        key=f"repayment_target_{entry['id']}",
+    )
+    left, right = st.columns([1, 1])
+    with left:
+        if st.button("File this repayment", type="primary", use_container_width=True):
+            if picked == "No category":
+                st.warning("Pick what this money pays back.")
+            else:
+                st.session_state["decisions"] = set_series_decision(
+                    decisions,
+                    entry,
+                    {"category": "", "flow": "repayment", "repaymentFor": picked},
+                )
+                st.success(f"{series_rule_label(entry)} is a repayment for {picked} from now on.")
+                st.rerun()
+    with right:
+        if rule_id and st.button("Stop filing it", use_container_width=True):
+            st.session_state["decisions"] = remove_decision(decisions, "series", rule_id)
+            st.rerun()
+    st.caption(
+        f"Filed now: repayment for {repays}." if repays else "Not filed yet — it counts as income."
+    )
 
 
 if __name__ == "__main__":

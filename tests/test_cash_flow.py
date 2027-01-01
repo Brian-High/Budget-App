@@ -20,7 +20,8 @@ from cash_flow import (
     month_detail,
     signed_amount,
 )
-from flow import INCOME, INVESTING, REFUND, SPENDING, TRANSFER, build_flow_model
+from decisions import empty_decisions, set_transaction_decision
+from flow import INCOME, INVESTING, REFUND, REPAYMENT, SPENDING, TRANSFER, build_flow_model
 from import_mapping import import_statement_files
 from plot_categories import INVESTING_CATEGORY, display_category_for
 
@@ -47,6 +48,12 @@ class SideTests(unittest.TestCase):
     def test_spending_is_money_out_and_investing_is_its_own_piece(self):
         self.assertEqual(cash_side({"kind": SPENDING}), OUT)
         self.assertEqual(cash_side({"kind": INVESTING}), INVESTED)
+
+    def test_a_repayment_comes_off_money_out(self):
+        # Money in by its sign, but it belongs on the out side: counting it as
+        # income would inflate both sides and flatter the savings rate.
+        self.assertEqual(cash_side({"kind": REPAYMENT}), OUT)
+        self.assertEqual(signed_amount({"amount": "-925"}, {"kind": REPAYMENT}), 925)
 
     def test_signed_amount(self):
         self.assertEqual(signed_amount({"amount": "-100"}, {"kind": INCOME}), 100)
@@ -75,11 +82,47 @@ class SampleTotalsTests(unittest.TestCase):
     def test_the_sample_year_adds_up(self):
         model = self.model
         self.assertEqual(model["month_count"], 12)
-        self.assertAlmostEqual(model["total_in"], 24 * 2875.44 + 12 * 1.85, places=2)
+        # Two payroll deposits a month (the 1st and the 15th), a roommate's half
+        # of the rent back on the 3rd, and interest at month end. The repayment
+        # is money in until the visitor says what it pays back, which is the
+        # whole problem this file exists for.
+        self.assertAlmostEqual(
+            model["total_in"], 24 * 2875.44 + 12 * 925 + 12 * 1.85, places=2
+        )
         self.assertAlmostEqual(model["total_out"], 62282.37, places=2)
         self.assertAlmostEqual(model["total_invested"], 8400.00, places=2)
         self.assertAlmostEqual(model["net"], model["total_in"] - model["total_out"], places=6)
         self.assertAlmostEqual(model["savings_rate"], model["net"] / model["total_in"], places=9)
+
+    def test_filing_the_roommates_half_moves_it_off_both_sides(self):
+        # The owner's ask, in one test. Unfiled, the Venmo is income and the rent
+        # is the full amount: both sides inflated, and the savings rate flattered
+        # by money that was never the visitor's. Filed as a repayment for Rent,
+        # it comes off the out side and stops counting as money in.
+        rows = [{**row, "tx_id": f"tx-{index}"} for index, row in enumerate(self.rows)]
+        half = next(row for row in rows if row["description"] == "VENMO PAYMENT FROM J KIM")
+        decisions = set_transaction_decision(
+            empty_decisions(), half, {"flow": "repayment", "repaymentFor": "Rent"}
+        )
+        flows = build_flow_model(
+            rows,
+            flow_for=lambda row: (
+                "repayment" if row.get("description") == "VENMO PAYMENT FROM J KIM" else ""
+            ),
+            repayment_for=lambda row: (
+                "Rent" if row.get("description") == "VENMO PAYMENT FROM J KIM" else ""
+            ),
+        )
+        after = self.build(rows=rows, flows=flows)
+        before = self.model
+        self.assertAlmostEqual(before["total_in"] - after["total_in"], 12 * 925, places=2)
+        self.assertAlmostEqual(before["total_out"] - after["total_out"], 12 * 925, places=2)
+        # What was kept does not move: the same money either way, said honestly.
+        self.assertAlmostEqual(before["net"], after["net"], places=2)
+        self.assertGreater(after["savings_rate"], before["savings_rate"])
+        # And the bar for a month agrees.
+        self.assertAlmostEqual(after["bars"][0]["repaid_out"], 925, places=2)
+        self.assertEqual(decisions["tx"][half["tx_id"]]["repaymentFor"], "Rent")
 
     def test_investing_counts_as_kept_not_spent(self):
         model = self.model

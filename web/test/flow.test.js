@@ -344,7 +344,7 @@ test("a flow the visitor set outranks the guess and takes the row out of matchin
 
 test("a flow survives the decisions round trip and is listed as a change", () => {
   const rows = sampleRows();
-  const target = rows.find((r) => r.description === "VENMO PAYMENT TO R ELLISON");
+  const target = rows.find((r) => r.description === "CASH APP*PARK AVENUE APTS RENT");
   const decisions = setTransactionDecision(emptyDecisions(), target, { flow: "transfer" });
   assert.equal(decisions.tx[target.tx_id].flow, "transfer");
   // Re-normalising (a reload, an imported backup) keeps it.
@@ -364,16 +364,18 @@ test("a transfer, income and a refund are all out of the category totals", () =>
   assert.ok(loaded.every((entry) => entry.amount > 0), "only money out is in the totals");
 });
 
-test("bank spending counts: the water bill, Verizon and the Venmo sends", () => {
+test("bank spending counts: the rent, the water bill and the Venmo sends", () => {
   const { rows, model } = sampleFlows();
   const loaded = loadTransactions({ rows, useMerchantRules: true, flows: model });
   const names = new Set(loaded.map((entry) => entry.category));
-  for (const category of ["Utilities", "Venmo & Zelle"]) {
+  for (const category of ["Rent", "Utilities", "Venmo & Zelle"]) {
     assert.ok(names.has(category), `no ${category} row`);
   }
-  // The sample pays its rent through Venmo, so there is no "Rent" row until the
-  // visitor files the rent series — which is the point of the series list.
-  assert.ok(!names.has("Rent"), "the rent is a Venmo send until it is filed");
+  // The rent is paid through Cash App and its description names the landlord,
+  // so it files as Rent rather than as a wallet send.
+  const rent = loaded.filter((entry) => entry.category === "Rent");
+  assert.equal(rent.length, 12);
+  assert.ok(rent.every((entry) => entry.description.startsWith("CASH APP")));
 });
 
 test("a matched card payment is in neither the card chart nor the account's", () => {

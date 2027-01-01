@@ -108,12 +108,12 @@
     {"pattern": "CHEGG", "category": "Education"},
 
     {"pattern": "NEW MEXICO GAME", "category": "Fees & interest"},
-    {"pattern": "CASH APP", "category": "Other"},
 
     {"pattern": "RENT PAYMENT", "category": "Rent"},
     {"pattern": "PARK AVENUE APTS", "category": "Rent"},
     {"pattern": "PROPERTY MGMT", "category": "Rent"},
     {"pattern": "MORTGAGE", "category": "Rent"},
+    {"pattern": "CASH APP", "category": "Other"},
     {"pattern": "CITY WATER", "category": "Utilities"},
     {"pattern": "WATER UTILITY", "category": "Utilities"},
     {"pattern": "SEWER", "category": "Utilities"},

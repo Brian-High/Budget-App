@@ -21,7 +21,7 @@
  */
 
 import { BANK, isBankRow } from "./bank_accounts.js";
-import { INCOME, INVESTING, REFUND, SPENDING, TRANSFER, flowForRow } from "./flow.js";
+import { INCOME, INVESTING, REFUND, REPAYMENT, SPENDING, TRANSFER, flowForRow } from "./flow.js";
 import { INVESTING_CATEGORY, normalizeCategory } from "./plot_categories.js";
 
 export const IN = "in";
@@ -37,10 +37,17 @@ export const SIDE_LABELS = { [IN]: "Money in", [OUT]: "Money out" };
  * Transfers are excluded entirely — that is the whole point of the mode — and
  * so is any row whose flow is missing (a caller that passed raw rows), because
  * guessing would be worse than leaving it out.
+ *
+ * A repayment is money in by its sign, but it belongs on the **out** side: it
+ * is someone paying back a bill the visitor already paid, so counting it as
+ * income would inflate both sides and make the savings rate say the visitor
+ * kept money they only got back. It comes off the out side instead, which is
+ * where the bill it repays already is.
  */
 export function cashSide(flow) {
   if (!flow) return "";
   if (flow.kind === TRANSFER) return "";
+  if (flow.kind === REPAYMENT) return OUT;
   if (flow.kind === INCOME || flow.kind === REFUND) return IN;
   if (flow.kind === SPENDING) return OUT;
   // Investing is money out of the account, but it gets its own piece of the
@@ -54,6 +61,7 @@ export function signedAmount(row, flow) {
   const side = cashSide(flow);
   if (!side) return 0;
   const amount = Math.abs(Number(row?.amount) || 0);
+  if (flow?.kind === REPAYMENT) return amount;
   return side === IN ? amount : -amount;
 }
 
@@ -206,6 +214,7 @@ export function buildCashFlowModel({
       outCount: 0,
       investedCount: 0,
       refundIn: 0,
+      repaidOut: 0,
       rows: [],
     };
     if (side === IN) {
@@ -215,6 +224,14 @@ export function buildCashFlowModel({
     } else if (side === INVESTED) {
       entry.invested += amount;
       entry.investedCount += 1;
+    } else if (flow.kind === REPAYMENT) {
+      // Money back off a bill, not money spent. Subtracting it from the out side
+      // is what keeps both sides honest: the bill is already there at its full
+      // amount, and the repayment is the part that turned out not to be the
+      // visitor's to pay.
+      entry.out -= amount;
+      entry.repaidOut += amount;
+      entry.outCount += 1;
     } else {
       entry.out += amount;
       entry.outCount += 1;
@@ -246,6 +263,7 @@ export function buildCashFlowModel({
       outCount: entry ? entry.outCount : 0,
       investedCount: entry ? entry.investedCount : 0,
       refundIn: entry ? entry.refundIn : 0,
+      repaidOut: entry ? entry.repaidOut : 0,
       hasData: Boolean(entry),
     };
   });
@@ -285,14 +303,19 @@ function monthDetail(entry, ym) {
     const byName = new Map();
     for (const item of entry.rows) {
       if (item.side !== side) continue;
+      // A repayment is money back against a bill, so it belongs in that bill's
+      // group rather than among the income. That is what makes the group read
+      // as a net: Rent $1,850 and a $925 repayment are one line at $925.
+      const repayment = item.flow?.kind === REPAYMENT ? String(item.flow.repaymentFor || "").trim() : "";
       // Income and investing read by description — the employer, the brokerage —
       // because neither is a spending category. Spending reads by category.
-      const name =
-        side === IN || side === INVESTED
+      const name = repayment
+        ? repayment
+        : side === IN || side === INVESTED
           ? String(item.row.description || "").trim() || (side === IN ? "Money in" : "Invested")
           : item.category || "Uncategorized";
       const bucket = byName.get(name) || { name, amount: 0, rows: [] };
-      bucket.amount += item.amount;
+      bucket.amount += repayment ? -item.amount : item.amount;
       bucket.rows.push(item.row);
       byName.set(name, bucket);
     }
@@ -310,6 +333,7 @@ function monthDetail(entry, ym) {
     investedGroups: group(INVESTED),
     rows: entry.rows.map((item) => item.row),
     refundIn: entry.refundIn,
+    repaidOut: entry.repaidOut || 0,
   };
 }
 

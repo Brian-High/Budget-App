@@ -57,6 +57,17 @@ export const DAY_COVERAGE = 0.6;
 export const MIN_SHOWN_TOTAL = 240;
 export const MIN_SHOWN_AMOUNT = 15;
 
+/** Which way the money goes. A repayment is a series coming *in*. */
+export const OUTGOING = "out";
+export const INCOMING = "in";
+
+/** The shares a repayment of a bill plausibly is: all of it, or a split. */
+export const REPAYMENT_SHARES = [1, 2, 3, 4];
+
+/** How close a suggested repayment has to land to the bill it splits. */
+export const SUGGESTION_DAYS = 10;
+export const SUGGESTION_TOLERANCE = 0.15;
+
 /* ---------- the payee ---------- */
 
 /** Names that mean the same shop across exports and processors. */
@@ -124,6 +135,26 @@ export function merchantName(description) {
     .toLowerCase()
     .replace(/\b[a-z]/g, (ch) => ch.toUpperCase())
     .replace(/\b(Usa|Us|Inc|Llc)\b/g, (word) => word.toUpperCase());
+}
+
+/**
+ * The person on the other end of a wallet send, when the bank names them.
+ *
+ * A wallet collapses to one payee on purpose — that is what makes "every charge
+ * from Venmo" mean anything — but a repayment list that says "Venmo" three times
+ * is not readable. The bank writes the name after "TO" or "FROM", so this pulls
+ * it back out for display only; nothing is keyed on it.
+ */
+export function counterpartyName(description) {
+  const text = String(description ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+  const match = /\b(?:PAYMENT\s+)?(?:TO|FROM)\s+([A-Z][A-Z'.\- ]{1,40})$/.exec(text);
+  if (!match) return "";
+  const raw = match[1].trim().replace(/\s+/g, " ");
+  if (!raw || raw.length < 2) return "";
+  return raw
+    .toLowerCase()
+    .replace(/\b[a-z]/g, (ch) => ch.toUpperCase())
+    .replace(/\b([A-Z])\./g, "$1.");
 }
 
 /* ---------- dates ---------- */
@@ -384,17 +415,23 @@ function seriesId(payeeKey, cadence, low, high, day) {
   return `${payeeKey}|${cadence}|${Math.round(low * 100)}|${Math.round(high * 100)}|${day}`;
 }
 
-function makeSeries(payeeKey, fit) {
+function makeSeries(payeeKey, fit, direction = OUTGOING) {
   const amounts = fit.entries.map((entry) => entry.amount).sort((a, b) => a - b);
   const typical = median(amounts);
   const amountLow = Math.max(0, amounts[0] - ruleSlack(amounts[0]));
   const amountHigh = amounts[amounts.length - 1] + ruleSlack(amounts[amounts.length - 1]);
   const dates = fit.entries.map((entry) => entry.date).sort();
   return {
-    id: seriesId(payeeKey, fit.cadence, amountLow, amountHigh, fit.day),
+    // The direction is part of the identity: a payee that both bills and pays
+    // back is two series, and a rule for one must not answer for the other.
+    id: `${direction}|${seriesId(payeeKey, fit.cadence, amountLow, amountHigh, fit.day)}`,
     payeeKey,
     payee: merchantName(payeeKey),
+    // The name the bank gave, for a list that would otherwise say "Venmo"
+    // three times. Display only: nothing is keyed on it.
+    counterparty: direction === INCOMING ? counterpartyName(fit.entries[0]?.row?.description) : "",
     cadence: fit.cadence,
+    direction,
     amount: typical,
     amountLow,
     amountHigh,
@@ -413,29 +450,47 @@ function makeSeries(payeeKey, fit) {
 /**
  * Every repeating series in the rows, largest first.
  *
- * ``flowFor`` is optional: pass the flow model and a row that is not spending
- * (a transfer, a paycheque, a card payment with no statement) is left out, so
- * the list is about expenses. Without it, every positive amount is a candidate.
+ * ``flowFor`` is optional: pass the flow model and the rows are split by what
+ * they are. An outgoing series is a bill — spending, and not a transfer or a
+ * card payment with no statement. An incoming series is money arriving that is
+ * not a transfer or a refund: a roommate's Venmo, a shared bill paid back. Both
+ * are worth detecting, because a repayment comes back every month just as
+ * reliably as the rent does.
+ *
+ * Without ``flowFor`` the sign decides: an outflow is a bill, an inflow is money
+ * coming in. That is what lets the Python mirror and a caller with raw rows get
+ * the same answer.
  */
 export function detectSeries(rows, { flowFor = null } = {}) {
   const byPayee = new Map();
   for (const row of rows || []) {
     const date = isoDate(row?.transaction_date ?? row?.date);
     if (!date) continue;
-    const amount = Math.abs(Number(row?.amount) || 0);
+    const raw = Number(row?.amount) || 0;
+    const amount = Math.abs(raw);
     if (!(amount > 0)) continue;
+    let direction;
     if (flowFor) {
       const flow = flowFor(row);
-      if (!flow || flow.kind !== "spending" || flow.unmatchedPayment) continue;
+      if (!flow) continue;
+      if (flow.kind === "spending" && !flow.unmatchedPayment) direction = OUTGOING;
+      else if (flow.kind === "income" || flow.kind === "repayment") direction = INCOMING;
+      else continue;
+    } else {
+      // The sign is the direction when nothing else says. A bank export writes
+      // money out as positive and money in as negative; a card statement writes
+      // a purchase as positive and a credit as negative.
+      direction = raw < 0 ? INCOMING : OUTGOING;
     }
     const key = merchantKey(row?.description);
     if (!key) continue;
-    if (!byPayee.has(key)) byPayee.set(key, []);
-    byPayee.get(key).push({ row, date, amount });
+    const bucket = `${direction}\u0001${key}`;
+    if (!byPayee.has(bucket)) byPayee.set(bucket, { key, direction, entries: [] });
+    byPayee.get(bucket).entries.push({ row, date, amount });
   }
 
   const out = [];
-  for (const [key, entries] of byPayee) {
+  for (const { key, direction, entries } of byPayee.values()) {
     for (const cluster of clusterAmounts(entries)) {
       if (cluster.entries.length < MIN_MONTHS) continue;
       // Whichever cadence explains the most charges wins. A fortnightly
@@ -454,11 +509,16 @@ export function detectSeries(rows, { flowFor = null } = {}) {
         if (distinctMonths(fit, entries) < DISTINCT_RATIO * fit.months.length) continue;
         if (dayCoverage(fit, entries) < DAY_COVERAGE) continue;
       }
-      out.push(makeSeries(key, fit));
+      out.push(makeSeries(key, fit, direction));
     }
   }
   out.sort((a, b) => b.amount - a.amount || a.payee.localeCompare(b.payee));
   return out;
+}
+
+/** Which way a row's money goes, for matching it to a series of that direction. */
+export function rowDirection(row) {
+  return (Number(row?.amount) || 0) < 0 ? INCOMING : OUTGOING;
 }
 
 /** The series a charge belongs to, if one of them covers it. */
@@ -466,9 +526,13 @@ export function seriesForRow(series, row) {
   const key = merchantKey(row?.description);
   const amount = Math.abs(Number(row?.amount) || 0);
   const date = isoDate(row?.transaction_date ?? row?.date);
+  const direction = rowDirection(row);
   if (!key || !date) return null;
   for (const candidate of series || []) {
     if (candidate.payeeKey !== key) continue;
+    // A payee that both bills and pays back is two series. The direction is
+    // what keeps a rule for the rent from answering for the repayment of it.
+    if ((candidate.direction || OUTGOING) !== direction) continue;
     if (amount < candidate.amountLow || amount > candidate.amountHigh) continue;
     if (candidate.cadence !== BIWEEKLY && !dayMatches(date, candidate.day, candidate.window)) continue;
     return candidate;
@@ -484,6 +548,10 @@ export function seriesRuleFrom(series) {
   return {
     id: series.id,
     payee: series.payeeKey,
+    direction: series.direction || OUTGOING,
+    // The person the bank named, so the change line can say "Venmo from J Kim"
+    // long after the charges it was read from are gone.
+    counterparty: series.counterparty || "",
     cadence: CADENCES.includes(series.cadence) ? series.cadence : MONTHLY,
     amountCents: Math.round(Number(series.amount) * 100),
     lowCents: Math.round(Number(series.amountLow) * 100),
@@ -501,9 +569,11 @@ export function seriesRuleFor(decisions, row) {
   if (!key) return null;
   const cents = Math.round(Math.abs(Number(row?.amount) || 0) * 100);
   const date = isoDate(row?.transaction_date ?? row?.date);
+  const direction = rowDirection(row);
   if (!date) return null;
   for (const [id, rule] of Object.entries(rules)) {
     if (!rule || rule.payee !== key) continue;
+    if ((rule.direction || OUTGOING) !== direction) continue;
     if (cents < rule.lowCents || cents > rule.highCents) continue;
     if (rule.cadence !== BIWEEKLY && !dayMatches(date, rule.day, rule.window)) continue;
     return { id, ...rule };
@@ -516,12 +586,57 @@ export function savedRuleId(decisions, series) {
   const rules = decisions?.series || {};
   for (const [id, rule] of Object.entries(rules)) {
     if (!rule || rule.payee !== series?.payeeKey) continue;
+    if ((rule.direction || OUTGOING) !== (series.direction || OUTGOING)) continue;
     if (Number(rule.lowCents) > Math.round(series.amountHigh * 100)) continue;
     if (Number(rule.highCents) < Math.round(series.amountLow * 100)) continue;
     if (rule.cadence !== BIWEEKLY && !dayMatches(series.first, rule.day, rule.window)) continue;
     return id;
   }
   return "";
+}
+
+/* ---------- the suggestion ---------- */
+
+/**
+ * An incoming series that looks like a split of an outgoing one.
+ *
+ * This is the owner's own situation: he pays the whole rent and his roommates
+ * pay him back. The rent leaves on the 2nd at $1,850 and the Venmo arrives on
+ * the 3rd at $925 — half, a day later. When an incoming series is a simple
+ * fraction of a bill (half, a third, a quarter) and lands close to it, that is
+ * worth *offering*, never applying: the visitor may well be paying that money
+ * back out again, and only they know.
+ *
+ * Deliberately strict, because a wrong suggestion is worse than none: the share
+ * has to be exact within 15%, the day within ten, and the bill has to be worth
+ * more than the repayment.
+ */
+export function repaymentSuggestions(series) {
+  const list = series || [];
+  const bills = list.filter((entry) => (entry.direction || OUTGOING) === OUTGOING);
+  const incoming = list.filter((entry) => entry.direction === INCOMING);
+  const out = [];
+  for (const credit of incoming) {
+    let best = null;
+    for (const bill of bills) {
+      if (bill.amount <= credit.amount) continue;
+      const ratio = bill.amount / credit.amount;
+      const share = REPAYMENT_SHARES.find(
+        (candidate) => Math.abs(ratio - candidate) / candidate <= SUGGESTION_TOLERANCE,
+      );
+      if (!share) continue;
+      const days = Math.abs((dayOfMonth(credit.first) || 0) - (bill.day || 0));
+      if (bill.cadence !== BIWEEKLY && days > SUGGESTION_DAYS) continue;
+      // The closest fit wins: a bill this credit splits almost exactly beats one
+      // it only roughly divides.
+      const miss = Math.abs(ratio - share) / share;
+      if (!best || miss < best.miss || (miss === best.miss && days < best.days)) {
+        best = { series: credit, bill, share, days, miss };
+      }
+    }
+    if (best) out.push(best);
+  }
+  return out;
 }
 
 /* ---------- wording ---------- */
@@ -562,6 +677,11 @@ export function seriesWhen(series) {
 /** "Venmo · about $1,850 · around the 2nd · 12 payments". */
 export function seriesLine(series) {
   if (!series) return "";
+  // Money coming in reads "from" the person, because that is how a repayment is
+  // said out loud: "Venmo from J Kim".
+  if (series.direction === INCOMING && series.counterparty) {
+    return `${series.payee} from ${series.counterparty} · ${seriesWhen(series)}`;
+  }
   return `${series.payee} · ${seriesWhen(series)}`;
 }
 
@@ -574,7 +694,11 @@ export function seriesRuleLabel(series) {
       : series.cadence === ANNUAL
         ? "once a year"
         : `around ${dayLabel(series.day)}`;
-  return `${series.payee}, about ${moneyWhole(series.amount)} ${when}`;
+  const who =
+    series.direction === INCOMING && series.counterparty
+      ? `${series.payee} from ${series.counterparty}`
+      : series.payee;
+  return `${who}, about ${moneyWhole(series.amount)} ${when}`;
 }
 
 /** The same wording for a stored rule, which carries no count. */
@@ -586,7 +710,19 @@ export function ruleLabel(rule) {
       : rule.cadence === ANNUAL
         ? "once a year"
         : `around ${dayLabel(rule.day)}`;
-  return `${merchantName(rule.payee)}, about ${moneyWhole(Number(rule.amountCents) / 100)} ${when}`;
+  const who =
+    rule.direction === INCOMING && rule.counterparty
+      ? `${merchantName(rule.payee)} from ${rule.counterparty}`
+      : merchantName(rule.payee);
+  const target =
+    rule.flow === "repayment" && rule.repaymentFor ? ` → repayment for ${rule.repaymentFor}` : "";
+  return `${who}, about ${moneyWhole(Number(rule.amountCents) / 100)} ${when}${target}`;
+}
+
+/** "repayment for Rent" — what a repayment decision is, in three words. */
+export function repaymentLabel(category) {
+  const name = String(category || "").trim();
+  return name ? `repayment for ${name}` : "a repayment";
 }
 
 /** Whether a series is worth a line in the list. */
@@ -594,4 +730,24 @@ export function isWorthShowing(series) {
   const amount = Number(series?.amount) || 0;
   const count = Number(series?.count) || 0;
   return amount >= MIN_SHOWN_AMOUNT && amount * count >= MIN_SHOWN_TOTAL;
+}
+
+/**
+ * The series worth a line in "Repeating payments".
+ *
+ * Every bill is worth a line. Money *in* is not: a paycheque and a month of
+ * interest are repeating and neither is something to file, so listing them
+ * would bury the one line that matters. An incoming series earns a line only
+ * when it looks like a repayment of a bill, or when the visitor has already
+ * filed it as one.
+ */
+export function listSeries(series, decisions = null) {
+  const suggested = new Set(repaymentSuggestions(series).map((entry) => entry.series.id));
+  return (series || []).filter((entry) => {
+    if (!isWorthShowing(entry)) return false;
+    if ((entry.direction || OUTGOING) === OUTGOING) return true;
+    const ruleId = savedRuleId(decisions, entry);
+    const rule = ruleId ? decisions.series[ruleId] : null;
+    return rule?.flow === "repayment" || suggested.has(entry.id);
+  });
 }

@@ -580,7 +580,7 @@ test("a charge filed as Investing is Investing wherever it is read", () => {
 
 test("a per-charge decision to invest reaches the cash flow", () => {
   const rows = sampleRows();
-  const target = rows.find((row) => row.description === "VENMO PAYMENT TO R ELLISON");
+  const target = rows.find((row) => row.description === "CASH APP*PARK AVENUE APTS RENT");
   const decisions = setTransactionDecision(emptyDecisions(), target, { category: INVESTING_CATEGORY });
   const flows = buildFlowModel({ rows });
   const categoryFor = (row) =>

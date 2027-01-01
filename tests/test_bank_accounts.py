@@ -240,7 +240,8 @@ class ImportTests(unittest.TestCase):
             "DISCOVER PAYMENT",
             "AMEX EPAYMENT",
             "ACME CORP DIRECT DEP",
-            "VENMO PAYMENT TO R ELLISON",
+            "CASH APP*PARK AVENUE APTS RENT",
+            "VENMO PAYMENT FROM J KIM",
             "TRANSFER TO SAVINGS",
         ):
             self.assertIn(expected, descriptions)

@@ -27,7 +27,7 @@ from chart_layout import horizontal_bar_range, matplotlib_category_label, money_
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
 from decisions import decision_for, rename_category
 from merchant_rules import match_merchant_rule, refine_category
-from flow import INCOME, INVESTING, REFUND, TRANSFER
+from flow import INCOME, INVESTING, REFUND, REPAYMENT, TRANSFER
 
 DEFAULT_INPUT = Path(__file__).resolve().parent / "data" / "combined_transactions.csv"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "data" / "spending_by_category.png"
@@ -332,12 +332,20 @@ def load_transactions(
         decided = rename_category(decisions, decision["category"]) if decision and decision["category"] else ""
         shown = decided or rename_category(decisions, category)
 
-        # The flow decides whether this row is spending at all. A transfer
-        # between the owner's own accounts, income and a merchant refund are not
-        # new spending, so they are left out of the category totals unless the
-        # caller wants every row.
         flow = flows.flow_for(row) if flows is not None else None
-        if flow is not None:
+        # A repayment is money coming back for something this visitor paid for.
+        # It is not spending of its own, so it does not get a category of its
+        # own: it lands in the category it repays, as a negative, and reduces
+        # that month the way a refund does. Without a target there is nothing to
+        # reduce, so it stays out rather than inventing a category for it.
+        repays = str((flow or {}).get("repayment_for") or "").strip() if (flow or {}).get("kind") == REPAYMENT else ""
+        if repays:
+            shown = rename_category(decisions, repays)
+        elif flow is not None:
+            # The flow decides whether this row is spending at all. A transfer
+            # between the owner's own accounts, income and a merchant refund are
+            # not new spending, so they are left out of the category totals
+            # unless the caller wants every row.
             if flow["kind"] == INVESTING:
                 # Money moved into a brokerage is not a cost of living, so it is
                 # filed under Investing and marked off. The row stays, exactly
@@ -347,7 +355,7 @@ def load_transactions(
                 if not decided:
                     shown = INVESTING_CATEGORY
             elif not include_non_spending:
-                if flow["kind"] in (INCOME, REFUND, TRANSFER):
+                if flow["kind"] in (INCOME, REFUND, TRANSFER, REPAYMENT):
                     continue
                 if flow.get("unmatched_payment"):
                     from flow import UNMATCHED_PAYMENT_CATEGORY
@@ -359,12 +367,16 @@ def load_transactions(
                 "card": card,
                 "month": tx_date[:7],
                 "date": tx_date,
-                "amount": amount,
+                "amount": -abs(amount) if repays else amount,
                 "category": shown,
                 "raw_category": raw_cat,
                 "description": description,
                 "flow": flow["kind"] if flow else "",
                 "flow_hint": (flow or {}).get("hint", ""),
+                # Money back against a category reads as a credit on that
+                # category, so the lists can show it as a negative line rather
+                # than as spending.
+                "repayment_for": repays,
                 "decided": bool(decision and decision["category"]),
                 # A switched-off category keeps its charge: it is marked here and
                 # left out of the arithmetic further down. This side has no

@@ -25,8 +25,12 @@ import {
   dayOffset,
   detectSeries,
   isWorthShowing,
+  listSeries,
   merchantKey,
   merchantName,
+  repaymentSuggestions,
+  ruleLabel,
+  seriesLine,
   seriesRuleFor,
   seriesWhen,
 } from "../js/repeating.js";
@@ -386,6 +390,8 @@ test("repeating-payment detection matches Python", () => {
     const want = expected[index];
     assert.equal(entry.payeeKey, want.payee_key, `payee ${index}`);
     assert.equal(entry.payee, want.payee, `name ${index}`);
+    assert.equal(entry.direction, want.direction, `direction ${index}`);
+    assert.equal(entry.counterparty, want.counterparty, `counterparty ${index}`);
     assert.equal(entry.cadence, want.cadence, `cadence ${index}`);
     close(entry.amount, want.amount, 0.01);
     close(entry.amountLow, want.amount_low, 0.01);
@@ -403,6 +409,20 @@ test("repeating-payment detection matches Python", () => {
   assert.deepEqual(
     series.filter(isWorthShowing).map((entry) => seriesWhen(entry)),
     fixture.repeating.shown,
+  );
+  // And the list itself: every bill, plus the money in that looks like a
+  // repayment. A paycheque is repeating and is not on it.
+  assert.deepEqual(listSeries(series).map((entry) => seriesLine(entry)), fixture.repeating.listed);
+  // The suggestion is an offer, not an answer.
+  assert.deepEqual(
+    repaymentSuggestions(series).map((entry) => ({
+      series: entry.series.id,
+      bill: entry.bill.payeeKey,
+      bill_amount: Number(entry.bill.amount.toFixed(2)),
+      share: entry.share,
+      days: entry.days,
+    })),
+    fixture.repeating.suggestions,
   );
 });
 
@@ -422,7 +442,8 @@ test("a saved series rule covers the same charges in both apps", () => {
   const decisions = {
     series: {
       [fixture.repeating.rent_rule.id]: {
-        payee: "VENMO",
+        payee: "CASH APP",
+        direction: "out",
         cadence: "monthly",
         amountCents: 185000,
         lowCents: 175750,
@@ -434,7 +455,7 @@ test("a saved series rule covers the same charges in both apps", () => {
     },
   };
   const covered = rows
-    .filter((row) => merchantKey(row.description) === "VENMO")
+    .filter((row) => merchantKey(row.description) === "CASH APP")
     .map((row) => ({
       date: row.transaction_date,
       description: row.description,
@@ -443,4 +464,35 @@ test("a saved series rule covers the same charges in both apps", () => {
     }));
   assert.deepEqual(covered, fixture.repeating.rent_matches);
   assert.equal(covered.filter((row) => row.covered).length, 12);
+});
+
+test("a saved repayment rule covers the same charges in both apps", () => {
+  const rows = fixture.import.transactions;
+  const decisions = { series: { [fixture.repeating.repayment_rule.id]: {
+    payee: "VENMO",
+    direction: "in",
+    counterparty: "J Kim",
+    cadence: "monthly",
+    amountCents: 92500,
+    lowCents: 87875,
+    highCents: 97125,
+    day: 3,
+    window: 4,
+    category: "",
+    flow: "repayment",
+    repaymentFor: fixture.repeating.repayment_rule.repaymentFor,
+  } } };
+  const covered = rows
+    .filter((row) => merchantKey(row.description) === "VENMO")
+    .map((row) => ({
+      date: row.transaction_date,
+      description: row.description,
+      amount: row.amount,
+      covered: Boolean(seriesRuleFor(decisions, row)),
+    }));
+  assert.deepEqual(covered, fixture.repeating.repayment_matches);
+  assert.equal(covered.filter((row) => row.covered).length, 12);
+  // And the change line says the same thing in both apps, "from J Kim" and the
+  // target included.
+  assert.equal(ruleLabel({ ...decisions.series[fixture.repeating.repayment_rule.id], key: fixture.repeating.repayment_rule.id }), fixture.repeating.repayment_rule.label);
 });

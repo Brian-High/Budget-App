@@ -1195,6 +1195,26 @@ button.sa-year { color: var(--accent); }
 .repeating-where.filed { color: var(--text); border-color: rgba(125, 211, 192, 0.4); }
 .repeating-more { color: var(--muted); }
 .repeating-note { margin: 0.55rem 0.75rem 0.7rem; font-size: 0.78rem; }
+/* "Looks like half of Cash App": an offer, not an answer. Quiet on purpose, so
+   it reads as a hint beside the line rather than a second thing to press. */
+.repeating-hint {
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-style: italic;
+}
+
+/* The repayment picker in the edit sheet. Part of the sheet's one scroll, and
+   the same chip wrap as the category list, so nothing is a second scroll. */
+.repayment-target { margin-top: 0.75rem; }
+.repayment-target .cat-list { margin-top: 0.35rem; }
+.sheet-suggestion {
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(125, 211, 192, 0.3);
+  border-radius: 10px;
+  background: rgba(125, 211, 192, 0.06);
+}
+.sheet-suggestion .ghost { margin-left: 0.35rem; }
 
 .sheet-actions {
   display: flex;
@@ -1363,6 +1383,16 @@ button.sa-year { color: var(--accent); }
   background: rgba(134, 239, 172, 0.14);
   color: var(--good);
 }
+/* Money back against a category. Distinct from a card credit: a credit is the
+   shop's own negative row, a repayment is someone else paying the visitor back. */
+.tx-repayment-tag {
+  border-radius: 999px;
+  padding: 0.06rem 0.42rem;
+  font-size: 0.68rem;
+  background: rgba(125, 211, 192, 0.16);
+  color: var(--accent);
+}
+.tx-row.tx-repayment .tx-amount { color: var(--accent); }
 .tx-note {
   border-radius: 999px;
   padding: 0.06rem 0.42rem;

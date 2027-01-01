@@ -38,7 +38,7 @@ DECISION_VERSION = 3
 NOT_SPENDING = "not-spending"
 
 #: The flows a visitor can put a charge into by hand.
-DECIDABLE_FLOWS = ("spending", "income", "refund", "transfer", "investing")
+DECIDABLE_FLOWS = ("spending", "income", "refund", "transfer", "investing", "repayment")
 
 #: The two views the app opens in.
 DECIDABLE_VIEWS = ("spending", "cashflow")
@@ -151,6 +151,13 @@ def normalize_decisions(raw: Any) -> tuple[dict, int]:
         category = _text(value.get("category"), 60)
         hidden = value.get("hidden") is True
         flow = value.get("flow") if value.get("flow") in DECIDABLE_FLOWS else ""
+        repayment_for = _text(value.get("repaymentFor"), 60) if flow == "repayment" else ""
+        # A repayment with no target would take the money out of income and put
+        # it nowhere, so it is not an answer. The flow is dropped and the charge
+        # falls back to what its statement said, which is safer than a row that
+        # silently counts as neither.
+        if flow == "repayment" and not repayment_for:
+            flow = ""
         if not category and not hidden and not flow:
             dropped += 1
             continue
@@ -158,6 +165,9 @@ def normalize_decisions(raw: Any) -> tuple[dict, int]:
             "category": category,
             "hidden": hidden,
             "flow": flow,
+            # What a repayment pays back. Kept beside the flow because the pair
+            # is the whole answer: "this is money back, against Rent".
+            "repaymentFor": repayment_for,
             "merchant": _text(value.get("merchant")),
             "snapshot": _clean_snapshot(value.get("snapshot")),
             "at": _text(value.get("at"), 40),
@@ -171,7 +181,8 @@ def normalize_decisions(raw: Any) -> tuple[dict, int]:
         category = _text(value.get("category"), 60)
         low = _cents(value.get("lowCents", value.get("low_cents")))
         high = _cents(value.get("highCents", value.get("high_cents")))
-        if not payee or (not category and value.get("hidden") is not True):
+        flow = value.get("flow") if value.get("flow") in DECIDABLE_FLOWS else ""
+        if not payee or (not category and value.get("hidden") is not True and flow != "repayment"):
             dropped += 1
             continue
         if high < low:
@@ -180,6 +191,13 @@ def normalize_decisions(raw: Any) -> tuple[dict, int]:
         cadence = value.get("cadence") if value.get("cadence") in CADENCES else "monthly"
         out["series"][rule_id] = {
             "payee": payee,
+            # Which way the money goes. A payee that both bills and pays back is
+            # two series, and the direction keeps a rule for the rent from
+            # answering for the repayment of it.
+            "direction": "in" if value.get("direction") == "in" else "out",
+            # The person the bank named, so a change line can say "Venmo from
+            # J Kim" long after the charges it was read from are gone.
+            "counterparty": _text(value.get("counterparty"), 60),
             "cadence": cadence,
             "amountCents": _cents(value.get("amountCents", value.get("amount_cents")))
             or round((low + high) / 2),
@@ -188,6 +206,10 @@ def normalize_decisions(raw: Any) -> tuple[dict, int]:
             "day": min(31, max(0, int(value.get("day") or 0))),
             "window": min(31, max(0, int(value.get("window") or 0))),
             "category": category,
+            # A series can be a repayment too: the roommate's Venmo comes back
+            # every month for the same half of the rent.
+            "flow": flow,
+            "repaymentFor": _text(value.get("repaymentFor"), 60) if flow == "repayment" else "",
             "hidden": value.get("hidden") is True,
             "at": _text(value.get("at"), 40),
         }
@@ -272,6 +294,13 @@ def set_transaction_decision(decisions: Any, row: dict, patch: dict | None = Non
         merged["hidden"] = patch["hidden"] is True
     if "flow" in patch:
         merged["flow"] = patch["flow"] if patch["flow"] in DECIDABLE_FLOWS else ""
+    # What a repayment pays back. It travels with the flow rather than beside it,
+    # because a repayment with no target is not an answer: it would take the money
+    # out of income and put it nowhere.
+    if "repaymentFor" in patch:
+        merged["repaymentFor"] = _text(patch["repaymentFor"], 60)
+    if merged.get("flow") != "repayment":
+        merged["repaymentFor"] = ""
     merged["merchant"] = current.get("merchant") or merchant_key(row.get("description"))
     merged["snapshot"] = current.get("snapshot") or _snapshot_of(row)
     merged["at"] = _stamp()
@@ -332,6 +361,8 @@ def set_series_decision(decisions: Any, series: dict, patch: dict | None = None)
     rule_id = _text((series or {}).get("id"), 160) or payee
     current = next_decisions["series"].get(rule_id) or {
         "payee": payee,
+        "direction": "in" if (series or {}).get("direction") == "in" else "out",
+        "counterparty": _text((series or {}).get("counterparty"), 60),
         "cadence": "monthly",
         "amountCents": _cents(series.get("amountCents", float(series.get("amount") or 0) * 100)),
         "lowCents": _cents(series.get("lowCents", float(series.get("amount_low") or 0) * 100)),
@@ -339,6 +370,8 @@ def set_series_decision(decisions: Any, series: dict, patch: dict | None = None)
         "day": int(series.get("day") or 0),
         "window": int(series.get("window") or DAY_WINDOW),
         "category": "",
+        "flow": "",
+        "repaymentFor": "",
         "hidden": False,
         "at": "",
     }
@@ -348,7 +381,16 @@ def set_series_decision(decisions: Any, series: dict, patch: dict | None = None)
         merged["category"] = _text(patch["category"], 60)
     if "hidden" in patch:
         merged["hidden"] = patch["hidden"] is True
-    if merged["category"] or merged["hidden"]:
+    if "flow" in patch:
+        merged["flow"] = patch["flow"] if patch["flow"] in DECIDABLE_FLOWS else ""
+    if "repaymentFor" in patch:
+        merged["repaymentFor"] = _text(patch["repaymentFor"], 60)
+    if merged.get("flow") != "repayment":
+        merged["repaymentFor"] = ""
+    # A repayment series is an answer on its own: the roommate's Venmo comes back
+    # every month and there is no category to file it under, because it is money
+    # back rather than money spent.
+    if merged["category"] or merged["hidden"] or merged.get("flow") == "repayment":
         next_decisions["series"][rule_id] = merged
     else:
         next_decisions["series"].pop(rule_id, None)
@@ -400,12 +442,26 @@ def decision_for(decisions: Any, row: dict) -> dict:
     rule = series_rule_for(d, row)
     merchant = (d.get("merchant") or {}).get(key) if key else None
     note = (d.get("note") or {}).get(tx_id, "") if tx_id else ""
+    # What the visitor said this money is. A charge's own answer wins, then the
+    # repeating payment it belongs to, then its merchant — the same order the
+    # category follows, so the two never disagree about who is in charge.
+    flow = (tx or {}).get("flow") or (rule or {}).get("flow") or ""
+    if flow == "repayment":
+        repayment_for = (
+            (tx or {}).get("repaymentFor")
+            if (tx or {}).get("flow") == "repayment"
+            else (rule or {}).get("repaymentFor", "")
+        )
+    else:
+        repayment_for = ""
     return {
         "category": (tx or {}).get("category") or (rule or {}).get("category") or (merchant or {}).get("category") or "",
         "hidden": bool((tx or {}).get("hidden") or (rule or {}).get("hidden") or (merchant or {}).get("hidden")),
         # A flow is per charge: "this one was a transfer" is about this row, not
         # every row from the merchant.
-        "flow": (tx or {}).get("flow") or "",
+        "flow": flow,
+        # Which category a repayment pays back, for the row that is money back.
+        "repaymentFor": repayment_for or "",
         "note": note,
         "merchant_key": key,
         "from_series": bool(not (tx or {}).get("category") and (rule or {}).get("category")),
@@ -415,6 +471,7 @@ def decision_for(decisions: Any, row: dict) -> dict:
         ),
         "hidden_from_merchant": bool(not (tx or {}).get("hidden") and (merchant or {}).get("hidden")),
         "hidden_from_series": bool(not (tx or {}).get("hidden") and (rule or {}).get("hidden")),
+        "from_series_flow": bool(not (tx or {}).get("flow") and (rule or {}).get("flow")),
     }
 
 
@@ -430,6 +487,7 @@ def list_decisions(decisions: Any) -> list[dict]:
                 "category": value["category"],
                 "hidden": value["hidden"],
                 "flow": value.get("flow") or "",
+                "repaymentFor": value.get("repaymentFor") or "",
                 "merchant": value.get("merchant"),
                 "snapshot": value.get("snapshot"),
                 "note": d["note"].get(tx_id, ""),
@@ -442,6 +500,8 @@ def list_decisions(decisions: Any) -> list[dict]:
                 "kind": "series",
                 "key": rule_id,
                 "payee": value["payee"],
+                "direction": value.get("direction", "out"),
+                "counterparty": value.get("counterparty", ""),
                 "cadence": value["cadence"],
                 "amountCents": value["amountCents"],
                 "lowCents": value["lowCents"],
@@ -449,6 +509,8 @@ def list_decisions(decisions: Any) -> list[dict]:
                 "day": value["day"],
                 "window": value["window"],
                 "category": value["category"],
+                "flow": value.get("flow") or "",
+                "repaymentFor": value.get("repaymentFor") or "",
                 "hidden": value["hidden"],
                 "at": value.get("at"),
             }

@@ -39,7 +39,9 @@ export const INCOME = "income";
 export const REFUND = "refund";
 export const TRANSFER = "transfer";
 export const INVESTING = "investing";
-export const FLOW_KINDS = [SPENDING, INCOME, REFUND, TRANSFER, INVESTING];
+/** Money someone sent back for something the visitor paid for. */
+export const REPAYMENT = "repayment";
+export const FLOW_KINDS = [SPENDING, INCOME, REFUND, TRANSFER, INVESTING, REPAYMENT];
 
 export const FLOW_LABELS = {
   [SPENDING]: "Spending",
@@ -47,6 +49,7 @@ export const FLOW_LABELS = {
   [REFUND]: "Refund",
   [TRANSFER]: "Transfer",
   [INVESTING]: "Investing",
+  [REPAYMENT]: "Repayment",
 };
 
 /** How far apart two sides of one transfer may be posted, in days. */
@@ -381,22 +384,28 @@ export function matchAccountTransfers(rows, { windowDays = MATCH_WINDOW_DAYS, ex
  * @param {Function} [options.flowFor]  (row) -> "spending"|"income"|"refund"|"transfer"|"" override
  * @returns {{flows: Map<string, object>, pairs: Array, unmatchedPayments: Array, counts: object}}
  */
-export function buildFlowModel({ rows = [], decisions = null, flowFor = null } = {}) {
+export function buildFlowModel({ rows = [], decisions = null, flowFor = null, repaymentFor = null } = {}) {
   const decided = (row) => {
     const fromDecision = flowFor ? String(flowFor(row) || "") : "";
     return FLOW_KINDS.includes(fromDecision) ? fromDecision : "";
   };
 
   // Rows the visitor has settled take no part in matching: their answer is final.
+  // A repayment is settled too — it is money coming back, not the other half of
+  // a transfer, so letting the matcher claim it would undo the visitor's answer.
   const open = [];
   const flows = new Map();
   for (const row of rows) {
     const override = decided(row);
     if (override) {
+      const target = override === REPAYMENT && repaymentFor ? String(repaymentFor(row) || "") : "";
       flows.set(rowFlowKey(row), {
         kind: override,
         reason: "your choice",
         decided: true,
+        // Which category the money is coming back for. Every total reads this
+        // to know what to reduce; a repayment with no target reduces nothing.
+        repaymentFor: target,
       });
     } else {
       open.push(row);
@@ -463,7 +472,7 @@ export function buildFlowModel({ rows = [], decisions = null, flowFor = null } =
     unmatchedPayments.push({ row, hints, category: UNMATCHED_PAYMENT_CATEGORY, hint });
   }
 
-  const counts = { spending: 0, income: 0, refund: 0, transfer: 0, investing: 0, matched: 0, unmatched: 0 };
+  const counts = { spending: 0, income: 0, refund: 0, transfer: 0, investing: 0, repayment: 0, matched: 0, unmatched: 0 };
   for (const flow of flows.values()) {
     counts[flow.kind] = (counts[flow.kind] || 0) + 1;
     if (flow.matched) counts.matched += 1;

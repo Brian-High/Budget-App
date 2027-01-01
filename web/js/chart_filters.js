@@ -1,6 +1,6 @@
 /** Shared chart-filter helpers for the static dashboard. */
 
-import { INCOME, REFUND, TRANSFER, flowForRow } from "./flow.js";
+import { INCOME, REFUND, REPAYMENT, TRANSFER, flowForRow } from "./flow.js";
 
 export function resolveSelectedCards(selectedCards, cards) {
   if (selectedCards == null) return [...cards];
@@ -44,13 +44,15 @@ export function matchingSpendRows(rows, { cards = null, dateRange = null, flows 
     // resolves — a decision, a bank label, a flow.
     if (off(row)) return false;
     if (dateRange && !dateRange.containsIso(row.transaction_date)) return false;
-    // The count beside the charts has to agree with the charts: a transfer,
-    // income or refund is not in the totals, so it is not in this count. Money
-    // moved into a brokerage is not spending either — unless the Investing
-    // switch puts it in, which shows up as the row being counted above.
+    // The count beside the charts has to agree with the charts: a transfer or
+    // income is not in the totals, so it is not in this count. Money moved into
+    // a brokerage is not spending either — unless the Investing switch puts it
+    // in, which shows up as the row being counted above. A repayment *is* in the
+    // totals, as a negative against the category it repays, so it counts.
     if (flows) {
       const flow = flowForRow(flows, row);
       if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) return false;
+      if (flow && flow.kind === REPAYMENT && !String(flow.repaymentFor || "").trim()) return false;
     }
     return true;
   });

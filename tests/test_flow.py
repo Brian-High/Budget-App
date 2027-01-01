@@ -283,12 +283,13 @@ class TotalsTests(unittest.TestCase):
             self.assertNotIn(entry["flow"], (TRANSFER, INCOME, REFUND), entry["description"])
             self.assertGreater(entry["amount"], 0)
         categories = {entry["category"] for entry in loaded}
-        for expected in ("Utilities", "Venmo & Zelle"):
+        for expected in ("Rent", "Utilities", "Venmo & Zelle"):
             self.assertIn(expected, categories)
-        # The sample pays its rent through Venmo, so there is no "Rent" row
-        # until the visitor files the rent series — which is the point of the
-        # series list.
-        self.assertNotIn("Rent", categories)
+        # The rent is paid through Cash App and its description names the
+        # landlord, so it files as Rent rather than as a wallet send.
+        self.assertEqual(
+            len([entry for entry in loaded if entry["category"] == "Rent"]), 12
+        )
 
     def test_the_card_chart_has_no_payment_series(self):
         rows = sample_rows()
