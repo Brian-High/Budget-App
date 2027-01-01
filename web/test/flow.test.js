@@ -16,6 +16,7 @@ import { assignTransactionIds } from "../js/dedupe.js";
 import { emptyDecisions, setTransactionDecision } from "../js/decisions.js";
 import {
   INCOME,
+  INVESTING,
   REFUND,
   SPENDING,
   TRANSFER,
@@ -430,11 +431,14 @@ test("the sample's move to savings has no partner, and is still a transfer", () 
   }
 });
 
-test("every flow is one of the four kinds", () => {
+test("every flow is one of the five kinds", () => {
   const { model } = sampleFlows();
   for (const flow of model.flows.values()) {
-    assert.ok([SPENDING, INCOME, REFUND, TRANSFER].includes(flow.kind), flow.kind);
+    assert.ok([SPENDING, INCOME, REFUND, TRANSFER, INVESTING].includes(flow.kind), flow.kind);
   }
+  // The sample contributes to a brokerage every month, so the fifth kind is
+  // actually exercised rather than merely allowed.
+  assert.ok(model.counts[INVESTING] > 0, "the sample has money moved into investments");
 });
 
 test("the flow model is stable across a re-upload", () => {

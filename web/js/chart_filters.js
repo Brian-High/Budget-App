@@ -27,7 +27,10 @@ export function filtersAreActive({ preset, selectedCards, cards, categoriesOff =
   return preset !== "ytd" || cardsNarrowed || Boolean(categoriesOff);
 }
 
-export function matchingSpendRows(rows, { cards = null, dateRange = null, flows = null } = {}) {
+export function matchingSpendRows(rows, { cards = null, dateRange = null, flows = null, isOff = null } = {}) {
+  // The switch test. With none passed, the row's own mark is the answer, which
+  // is what ``loadTransactions`` wrote when it was read.
+  const off = (row) => (isOff ? isOff(row) : Boolean(row.categoryOff));
   return rows.filter((row) => {
     const card = String(row.card || "").trim();
     if (!card) return false;
@@ -36,11 +39,15 @@ export function matchingSpendRows(rows, { cards = null, dateRange = null, flows 
     // leaving it out would make this count disagree with the totals beside it.
     if (Number(row.amount) === 0) return false;
     // A switched-off category is out of the totals, so it is out of this count
-    // too; otherwise the caption would promise more than the charts show.
-    if (row.categoryOff) return false;
+    // too; otherwise the caption would promise more than the charts show. The
+    // caller passes the switch test because only it knows how a row's category
+    // resolves — a decision, a bank label, a flow.
+    if (off(row)) return false;
     if (dateRange && !dateRange.containsIso(row.transaction_date)) return false;
     // The count beside the charts has to agree with the charts: a transfer,
-    // income or refund is not in the totals, so it is not in this count.
+    // income or refund is not in the totals, so it is not in this count. Money
+    // moved into a brokerage is not spending either — unless the Investing
+    // switch puts it in, which shows up as the row being counted above.
     if (flows) {
       const flow = flowForRow(flows, row);
       if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) return false;

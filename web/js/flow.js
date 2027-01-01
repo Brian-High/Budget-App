@@ -15,6 +15,7 @@
  *   income    money arriving that is not a refund (payroll, interest, deposits)
  *   refund    a merchant giving money back
  *   transfer  money moving between the owner's own accounts
+ *   investing money moved into a brokerage or a retirement account
  *
  * A flow is decided in two passes. First from the row itself: its direction, its
  * sign, and its description. Then from what the statements show *together*: a
@@ -30,19 +31,22 @@
  */
 
 import { BANK, IN, OUT, isBankRow } from "./bank_accounts.js";
+import { looksLikeInvestment } from "./investing.js";
 import { looksLikePayment } from "./payments.js";
 
 export const SPENDING = "spending";
 export const INCOME = "income";
 export const REFUND = "refund";
 export const TRANSFER = "transfer";
-export const FLOW_KINDS = [SPENDING, INCOME, REFUND, TRANSFER];
+export const INVESTING = "investing";
+export const FLOW_KINDS = [SPENDING, INCOME, REFUND, TRANSFER, INVESTING];
 
 export const FLOW_LABELS = {
   [SPENDING]: "Spending",
   [INCOME]: "Income",
   [REFUND]: "Refund",
   [TRANSFER]: "Transfer",
+  [INVESTING]: "Investing",
 };
 
 /** How far apart two sides of one transfer may be posted, in days. */
@@ -143,7 +147,8 @@ export function looksLikeIncome(description) {
  * otherwise income too, because money arriving in a checking account from a
  * merchant is rare and money arriving from an employer is not. An outflow is a
  * transfer when it moves between the owner's accounts, a transfer when it pays
- * a card, and spending otherwise — rent, utilities, a Venmo send, a cheque.
+ * a card, investing when it goes to a brokerage, and spending otherwise — rent,
+ * utilities, a Venmo send, a cheque.
  *
  * @param {object} row  a parsed transaction
  * @returns {{kind: string, reason: string}}
@@ -168,6 +173,9 @@ export function flowFromRow(row) {
     }
     if (looksLikeCardPayment(description)) return { kind: TRANSFER, reason: "card payment sent" };
     if (looksLikeOwnAccountMove(description)) return { kind: TRANSFER, reason: "own account move" };
+    // Money leaving for a brokerage is not a bill and not a move between two
+    // accounts the app can see, so it gets its own kind.
+    if (looksLikeInvestment(description)) return { kind: INVESTING, reason: "money invested" };
     return { kind: SPENDING, reason: "money out" };
   }
 
@@ -450,7 +458,7 @@ export function buildFlowModel({ rows = [], decisions = null, flowFor = null } =
     unmatchedPayments.push({ row, hints, category: UNMATCHED_PAYMENT_CATEGORY, hint });
   }
 
-  const counts = { spending: 0, income: 0, refund: 0, transfer: 0, matched: 0, unmatched: 0 };
+  const counts = { spending: 0, income: 0, refund: 0, transfer: 0, investing: 0, matched: 0, unmatched: 0 };
   for (const flow of flows.values()) {
     counts[flow.kind] = (counts[flow.kind] || 0) + 1;
     if (flow.matched) counts.matched += 1;

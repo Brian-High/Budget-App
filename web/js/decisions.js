@@ -23,9 +23,9 @@ export const DECISION_VERSION = 2;
 export const NOT_SPENDING = "not-spending";
 
 /** The flows a visitor can put a charge into by hand. A flow is what the row
- * *is* — spending, income, a refund, a transfer — and it outranks the guess the
- * statements support. */
-export const DECIDABLE_FLOWS = ["spending", "income", "refund", "transfer"];
+ * *is* — spending, income, a refund, a transfer, money invested — and it
+ * outranks the guess the statements support. */
+export const DECIDABLE_FLOWS = ["spending", "income", "refund", "transfer", "investing"];
 
 /** The two views the app opens in. Remembered, because a visitor who wants cash
  * flow wants it every time. */

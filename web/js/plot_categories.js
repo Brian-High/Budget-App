@@ -3,9 +3,9 @@
 import { matchMerchantRule, refineCategory } from "./merchant_rules.js";
 import { shouldDropVenmoPayback } from "./import_mapping.js";
 import { BANK, isBankRow } from "./bank_accounts.js";
-import { INCOME, REFUND, SPENDING, TRANSFER, UNMATCHED_PAYMENT_CATEGORY, flowForRow } from "./flow.js";
+import { INCOME, INVESTING, REFUND, SPENDING, TRANSFER, UNMATCHED_PAYMENT_CATEGORY, flowForRow } from "./flow.js";
 import { decisionFor, renameCategory } from "./decisions.js";
-import { isCategoryOff } from "./category_toggles.js";
+import { defaultDisabledCategories, isCategoryOff } from "./category_toggles.js";
 import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
 
 export const CORE_CATEGORIES = ["Gas", "Groceries", "Restaurant"];
@@ -20,11 +20,25 @@ export const CORE_CATEGORIES = ["Gas", "Groceries", "Restaurant"];
  */
 export const ONE_OFFS = "One-offs";
 
+/**
+ * Money moved into a brokerage or a retirement account.
+ *
+ * Its switch starts off for the same reason One-offs' does, but for a stronger
+ * one: investing is not spending at all. Left on, a transfer to a brokerage
+ * would say the visitor spent the money they saved. The switch is there for the
+ * visitor who does want to see it in the spending picture.
+ */
+export const INVESTING_CATEGORY = "Investing";
+
 /** Categories that exist whether or not any charge uses them yet. */
 export const ALWAYS_PRESENT_CATEGORIES = [ONE_OFFS];
 
 export function isOneOffs(category) {
   return String(category ?? "") === ONE_OFFS;
+}
+
+export function isInvestingCategory(category) {
+  return String(category ?? "") === INVESTING_CATEGORY;
 }
 
 export const CATEGORY_EXACT = {
@@ -69,6 +83,11 @@ export const CATEGORY_EXACT = {
   "Check": "Checks",
   "Checks Paid": "Checks",
   "Paper Check": "Checks",
+  // A broker's own label for a contribution.
+  "Investments": "Investing",
+  "Investment": "Investing",
+  "Brokerage": "Investing",
+  "Retirement": "Investing",
 };
 
 export const CATEGORY_RULES = [
@@ -116,6 +135,12 @@ export const CATEGORY_RULES = [
   ["paypal", "Venmo & Zelle"],
   ["check", "Checks"],
   ["cheque", "Checks"],
+  // Bank wording for a contribution, for the rows the flow reads as investing.
+  ["brokerage", "Investing"],
+  ["roth ira", "Investing"],
+  ["401k", "Investing"],
+  ["401(k)", "Investing"],
+  ["ira contribution", "Investing"],
 ];
 
 export const GROUP_ORDER = [
@@ -141,6 +166,8 @@ export const GROUP_ORDER = [
   "Venmo & Zelle",
   "Checks",
   "Fees & interest",
+  // Last of the named groups, and off by default: it is not a cost of living.
+  "Investing",
   "Other",
   "Uncategorized",
 ];
@@ -207,10 +234,15 @@ export function getLastRuleHits() {
  * One definition, so a raw bank label resolves the same way wherever it is
  * read: the charts, the analyzer and the cash flow. A merchant rule wins over
  * the bank's own label, and "One-offs" written into a statement is an answer.
+ *
+ * A row filed as Investing is Investing, whatever its description says: the
+ * visitor's own answer is the most specific thing there is, and the cash flow
+ * reads this to know a charge was filed as an investment by hand.
  */
 export function displayCategoryFor(row) {
   const rawCat = String(row?.category || "").trim();
   if (rawCat && isOneOffs(rawCat)) return ONE_OFFS;
+  if (rawCat && isInvestingCategory(rawCat)) return INVESTING_CATEGORY;
   return refineCategory(row?.description || "", rawCat, {
     normalizeBank: normalizeCategory,
     useRules: true,
@@ -229,6 +261,9 @@ export function loadTransactions({
   flows = null,
   includeNonSpending = false,
 } = {}) {
+  // The switches the visitor has set. With none passed, the defaults apply:
+  // One-offs and Investing are off, exactly as a first visit sees them.
+  const switchedOff = disabled || defaultDisabledCategories();
   const bankToGroup = (raw) => {
     if (normalize) return normalizeCategory(raw);
     return String(raw || "").trim() || "Uncategorized";
@@ -295,10 +330,16 @@ export function loadTransactions({
     if (flow && !includeNonSpending) {
       if (flow.kind === INCOME || flow.kind === REFUND) continue;
       if (flow.kind === TRANSFER) continue;
-      // An unmatched card payment is spending, but it is one lump: what the
-      // money bought is not in these statements, so it gets its own bucket and
-      // never a guessed category.
-      if (flow.unmatchedPayment) {
+      // Money moved into a brokerage is filed as Investing and is not spending
+      // unless the visitor's Investing switch says otherwise. The row is still
+      // loaded and marked, so it stays listed, editable and countable when the
+      // switch is turned on.
+      if (flow.kind === INVESTING) {
+        if (!decided) shown = INVESTING_CATEGORY;
+      } else if (flow.unmatchedPayment) {
+        // An unmatched card payment is spending, but it is one lump: what the
+        // money bought is not in these statements, so it gets its own bucket
+        // and never a guessed category.
         shown = decided || UNMATCHED_PAYMENT_CATEGORY;
       }
     }
@@ -319,7 +360,7 @@ export function loadTransactions({
       // A switched-off category keeps its charges: they are marked here and
       // left out of the arithmetic further down, so the lists can still show
       // them, dimmed, and still let the visitor edit them.
-      categoryOff: isCategoryOff(disabled, shown),
+      categoryOff: isCategoryOff(switchedOff, shown),
     });
   }
 

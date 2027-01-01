@@ -50,6 +50,9 @@ export const CATEGORY_COLORS = {
   "Venmo & Zelle": "#d892d8",
   Checks: "#acd2c1",
   "Card payment (no statement)": "#75d178",
+  // A deeper green than --good, and clear of Groceries (#44975a) by ΔE 20.7,
+  // so a stack segment reads as its own thing rather than as groceries.
+  Investing: "#4aa540",
 };
 
 export const CARD_COLORS = {
@@ -125,6 +128,9 @@ export const CSS_PALETTE_VARS = {
   "--chart-tick": CHART_CHROME.tick,
   "--chart-label": CHART_CHROME.label,
   "--chart-missing": MISSING_COLOR,
+  // The cash flow chart's Investing piece. One colour for the category and the
+  // bar, so a segment and its legend entry cannot drift apart.
+  "--chart-invested": CATEGORY_COLORS.Investing,
 };
 
 /** Push the palette into CSS custom properties so CSS and SVG cannot drift. */

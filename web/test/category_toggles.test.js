@@ -28,7 +28,7 @@ import {
 import { cardSpendTransactions } from "../js/drilldown.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
-import { CORE_CATEGORIES, ONE_OFFS, aggregate, loadTransactions } from "../js/plot_categories.js";
+import { CORE_CATEGORIES, INVESTING_CATEGORY, ONE_OFFS, aggregate, loadTransactions } from "../js/plot_categories.js";
 import { loadMonthlyByCard } from "../js/plot_spending.js";
 import { buildSpendAnalyzerModel } from "../js/spend_analyzer.js";
 
@@ -152,15 +152,15 @@ test("switches round-trip through the decisions record and the backup file", () 
   let decisions = setMerchantDecision(emptyDecisions(), "SHELL OIL", { category: "Gas" });
   decisions = normalizeDecisions({
     ...decisions,
-    categories: { off: ["Travel"], on: [ONE_OFFS] },
+    categories: { off: ["Travel"], on: [ONE_OFFS, INVESTING_CATEGORY] },
   }).decisions;
 
   const payload = JSON.parse(JSON.stringify(exportDecisions(decisions)));
-  assert.deepEqual(payload.decisions.categories, { off: ["Travel"], on: [ONE_OFFS] });
+  assert.deepEqual(payload.decisions.categories, { off: ["Travel"], on: [ONE_OFFS, INVESTING_CATEGORY] });
 
   const back = importDecisions(payload);
   assert.equal(back.ok, true);
-  assert.deepEqual(back.decisions.categories, { off: ["Travel"], on: [ONE_OFFS] });
+  assert.deepEqual(back.decisions.categories, { off: ["Travel"], on: [ONE_OFFS, INVESTING_CATEGORY] });
   // The switches resolve the same way after the round trip.
   assert.deepEqual(
     [...disabledCategories(back.decisions.categories)].sort(),
@@ -187,6 +187,6 @@ test("stored switches are cleaned on the way in", () => {
     off: ["Travel"],
     on: [],
   });
-  assert.deepEqual(defaultOffCategories(), [ONE_OFFS]);
+  assert.deepEqual(defaultOffCategories(), [ONE_OFFS, INVESTING_CATEGORY]);
   assert.equal(excludedLine(disabledCategories(allCategoriesOn())), "");
 });

@@ -6,17 +6,19 @@
  * the analyzer, the charts, the Cards tab and the Averages tab — so the rest
  * of the picture reads without it.
  *
- * One-offs is off until the visitor says otherwise, because a single big
- * purchase is not what a month usually costs. That default is the reason a
- * switch is stored as "what the visitor turned off" rather than "what is on":
- * the default can change without rewriting anyone's saved settings.
+ * Two start off, for the same reason: neither is what a month usually costs.
+ * One-offs is a single big purchase. Investing is not spending at all — it is
+ * money moved into a brokerage, which is still the visitor's — so counting it
+ * would say they spent their savings. That default is the reason a switch is
+ * stored as "what the visitor turned off" rather than "what is on": the default
+ * can change without rewriting anyone's saved settings.
  */
 
-import { ONE_OFFS } from "./plot_categories.js";
+import { INVESTING_CATEGORY, ONE_OFFS } from "./plot_categories.js";
 
 /** Categories that are counted unless the visitor turns them off. */
 export function defaultOffCategories() {
-  return [ONE_OFFS];
+  return [ONE_OFFS, INVESTING_CATEGORY];
 }
 
 /**
@@ -38,6 +40,17 @@ export function disabledCategories(switches) {
   }
   for (const name of on) off.delete(name);
   return off;
+}
+
+/**
+ * The defaults, as a set: what a visitor who has never touched a switch sees.
+ *
+ * Kept here rather than in ``plot_categories.js`` so a caller with no switches
+ * to pass — a script, or a test — still gets the answer the app gives on a
+ * first visit.
+ */
+export function defaultDisabledCategories() {
+  return disabledCategories({ off: [], on: [] });
 }
 
 /** Store a category as counted. Overrides the default when it is a default-off one. */

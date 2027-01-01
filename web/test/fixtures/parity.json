@@ -1,9 +1,33 @@
 {
   "today": "2026-12-24",
+  "cash_flow": {
+    "total_in": 69032.76000000001,
+    "total_out": 61742.37,
+    "total_invested": 8400.0,
+    "net": 7290.390000000007,
+    "savings_rate": 0.10560768539458665,
+    "months": [
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11",
+      "2026-12"
+    ],
+    "as_spent_total_out": 70142.37,
+    "as_spent_net": -1109.609999999986
+  },
   "flow": {
     "counts": {
       "income": 36,
       "spending": 877,
+      "investing": 36,
       "transfer": 84
     },
     "pairs": 36,
@@ -84,6 +108,42 @@
         "kind": "spending"
       },
       {
+        "description": "ROBINHOOD SECURITIES",
+        "account_kind": "bank",
+        "amount": "250.00",
+        "kind": "investing"
+      },
+      {
+        "description": "FIDELITY INVESTMENTS",
+        "account_kind": "bank",
+        "amount": "300.00",
+        "kind": "investing"
+      },
+      {
+        "description": "ROTH IRA CONTRIBUTION",
+        "account_kind": "bank",
+        "amount": "150.00",
+        "kind": "investing"
+      },
+      {
+        "description": "FIDELITY INSURANCE PREMIUM",
+        "account_kind": "bank",
+        "amount": "180.00",
+        "kind": "spending"
+      },
+      {
+        "description": "FIDELITY BROKERAGE FEE",
+        "account_kind": "bank",
+        "amount": "4.95",
+        "kind": "spending"
+      },
+      {
+        "description": "ROBINHOOD SECURITIES",
+        "account_kind": "bank",
+        "amount": "-250.00",
+        "kind": "income"
+      },
+      {
         "description": "AMAZON RETURN",
         "account_kind": "",
         "amount": "-42.00",
@@ -128,7 +188,99 @@
       "INTEREST PAYMENT": false,
       "ONLINE BANKING TRANSFER TO CHECKING": false,
       "WATER BILL PAYMENT": false
-    }
+    },
+    "investment_cases": [
+      {
+        "description": "ROBINHOOD SECURITIES",
+        "investing": true,
+        "name": "Robinhood"
+      },
+      {
+        "description": "FIDELITY INVESTMENTS",
+        "investing": true,
+        "name": "Fidelity Investments"
+      },
+      {
+        "description": "VANGUARD BUY",
+        "investing": true,
+        "name": "Vanguard"
+      },
+      {
+        "description": "CHARLES SCHWAB BROKERAGE",
+        "investing": true,
+        "name": "Charles Schwab"
+      },
+      {
+        "description": "WEBULL",
+        "investing": true,
+        "name": "Webull"
+      },
+      {
+        "description": "M1 FINANCE",
+        "investing": true,
+        "name": "M1 Finance"
+      },
+      {
+        "description": "MERRILL LYNCH",
+        "investing": true,
+        "name": "Merrill Lynch"
+      },
+      {
+        "description": "ROTH IRA CONTRIBUTION",
+        "investing": true,
+        "name": ""
+      },
+      {
+        "description": "401K CONTRIBUTION",
+        "investing": true,
+        "name": ""
+      },
+      {
+        "description": "BROKERAGE TRANSFER",
+        "investing": true,
+        "name": ""
+      },
+      {
+        "description": "FIDELITY INSURANCE PREMIUM",
+        "investing": false,
+        "name": "Fidelity"
+      },
+      {
+        "description": "FIDELITY TITLE COMPANY",
+        "investing": false,
+        "name": "Fidelity"
+      },
+      {
+        "description": "THE STASH HOTEL",
+        "investing": false,
+        "name": "Stash"
+      },
+      {
+        "description": "MERRILL STREET CAFE",
+        "investing": false,
+        "name": "Merrill"
+      },
+      {
+        "description": "ROBINHOOD WITHDRAWAL",
+        "investing": false,
+        "name": "Robinhood"
+      },
+      {
+        "description": "FIDELITY BROKERAGE FEE",
+        "investing": false,
+        "name": "Fidelity Brokerage"
+      },
+      {
+        "description": "RENT PAYMENT PARK AVENUE APTS",
+        "investing": false,
+        "name": ""
+      },
+      {
+        "description": "CITY WATER UTILITY",
+        "investing": false,
+        "name": ""
+      }
+    ]
   },
   "parse_date": [
     {
@@ -678,10 +830,10 @@
       "unrecognized": 0,
       "empty": 0,
       "errors": 0,
-      "rows_kept": 997,
+      "rows_kept": 1033,
       "duplicates_removed": 0,
       "redundant_files": 0,
-      "final": 997
+      "final": 1033
     },
     "reports": [
       {
@@ -699,7 +851,7 @@
         "accounts": [
           "Checking \u2022\u20223756"
         ],
-        "rows_kept": 168,
+        "rows_kept": 204,
         "columns_used": "Transaction Date \u2192 date, Transaction Description \u2192 description, Transaction Amount \u2192 amount, Account Number \u2192 last 4, Balance \u2192 balance, Transaction Type \u2192 type"
       },
       {
@@ -799,6 +951,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-01-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "4187.99"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-01-03",
@@ -869,7 +1034,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4347.54"
+        "balance": "4097.54"
       },
       {
         "card": "Discover",
@@ -1002,7 +1167,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4298.34"
+        "balance": "4048.34"
       },
       {
         "card": "Discover",
@@ -1075,7 +1240,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4203.34"
+        "balance": "3953.34"
       },
       {
         "card": "Discover",
@@ -1168,6 +1333,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-01-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "3653.34"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-01-14",
@@ -1208,7 +1386,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7078.78"
+        "balance": "6528.78"
       },
       {
         "card": "Discover",
@@ -1251,7 +1429,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7023.38"
+        "balance": "6473.38"
       },
       {
         "card": "Discover",
@@ -1374,6 +1552,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-01-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "6323.38"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-01-20",
@@ -1444,7 +1635,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7005.08"
+        "balance": "6305.08"
       },
       {
         "card": "Discover",
@@ -1507,7 +1698,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6585.08"
+        "balance": "5885.08"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -1520,7 +1711,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6185.08"
+        "balance": "5485.08"
       },
       {
         "card": "Journey",
@@ -1543,7 +1734,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5875.08"
+        "balance": "5175.08"
       },
       {
         "card": "Discover",
@@ -1576,7 +1767,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5375.08"
+        "balance": "4675.08"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -1589,7 +1780,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5305.08"
+        "balance": "4605.08"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -1602,7 +1793,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "5306.93"
+        "balance": "4606.93"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -1615,7 +1806,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "8182.37"
+        "balance": "7482.37"
       },
       {
         "card": "Journey",
@@ -1638,7 +1829,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6332.37"
+        "balance": "5632.37"
       },
       {
         "card": "Discover",
@@ -1669,6 +1860,19 @@
         "amount": "64.10",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-02-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "5382.37"
       },
       {
         "card": "Discover",
@@ -1741,7 +1945,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6235.77"
+        "balance": "5285.77"
       },
       {
         "card": "Discover",
@@ -1874,7 +2078,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6184.17"
+        "balance": "5234.17"
       },
       {
         "card": "Discover",
@@ -1947,7 +2151,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6089.17"
+        "balance": "5139.17"
       },
       {
         "card": "Discover",
@@ -2040,6 +2244,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-02-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "4839.17"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-02-14",
@@ -2080,7 +2297,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "8964.61"
+        "balance": "7714.61"
       },
       {
         "card": "Discover",
@@ -2123,7 +2340,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8905.91"
+        "balance": "7655.91"
       },
       {
         "card": "Discover",
@@ -2246,6 +2463,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-02-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "7505.91"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-02-20",
@@ -2316,7 +2546,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8886.16"
+        "balance": "7486.16"
       },
       {
         "card": "Discover",
@@ -2379,7 +2609,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8466.16"
+        "balance": "7066.16"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2392,7 +2622,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8066.16"
+        "balance": "6666.16"
       },
       {
         "card": "Journey",
@@ -2415,7 +2645,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7756.16"
+        "balance": "6356.16"
       },
       {
         "card": "Discover",
@@ -2448,7 +2678,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7256.16"
+        "balance": "5856.16"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2461,7 +2691,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7181.16"
+        "balance": "5781.16"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2474,7 +2704,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7183.01"
+        "balance": "5783.01"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2487,7 +2717,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10058.45"
+        "balance": "8658.45"
       },
       {
         "card": "Journey",
@@ -2510,7 +2740,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8208.45"
+        "balance": "6808.45"
       },
       {
         "card": "Discover",
@@ -2541,6 +2771,19 @@
         "amount": "58.40",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-03-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "6558.45"
       },
       {
         "card": "Discover",
@@ -2613,7 +2856,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8105.70"
+        "balance": "6455.70"
       },
       {
         "card": "Discover",
@@ -2746,7 +2989,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8058.90"
+        "balance": "6408.90"
       },
       {
         "card": "Discover",
@@ -2819,7 +3062,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7963.90"
+        "balance": "6313.90"
       },
       {
         "card": "Discover",
@@ -2912,6 +3155,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-03-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "6013.90"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-03-14",
@@ -2952,7 +3208,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10839.34"
+        "balance": "8889.34"
       },
       {
         "card": "Discover",
@@ -2995,7 +3251,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10777.34"
+        "balance": "8827.34"
       },
       {
         "card": "Discover",
@@ -3118,6 +3374,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-03-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "8677.34"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-03-20",
@@ -3188,7 +3457,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10760.49"
+        "balance": "8660.49"
       },
       {
         "card": "Discover",
@@ -3251,7 +3520,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10340.49"
+        "balance": "8240.49"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3264,7 +3533,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9940.49"
+        "balance": "7840.49"
       },
       {
         "card": "Journey",
@@ -3287,7 +3556,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9630.49"
+        "balance": "7530.49"
       },
       {
         "card": "Discover",
@@ -3320,7 +3589,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9130.49"
+        "balance": "7030.49"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3333,7 +3602,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9050.49"
+        "balance": "6950.49"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3346,7 +3615,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "9052.34"
+        "balance": "6952.34"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3359,7 +3628,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "11927.78"
+        "balance": "9827.78"
       },
       {
         "card": "Journey",
@@ -3382,7 +3651,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10077.78"
+        "balance": "7977.78"
       },
       {
         "card": "Discover",
@@ -3413,6 +3682,19 @@
         "amount": "20.00",
         "category": "Business Services",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-04-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "7727.78"
       },
       {
         "card": "Discover",
@@ -3485,7 +3767,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9993.48"
+        "balance": "7643.48"
       },
       {
         "card": "Discover",
@@ -3618,7 +3900,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9944.28"
+        "balance": "7594.28"
       },
       {
         "card": "Discover",
@@ -3691,7 +3973,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9849.28"
+        "balance": "7499.28"
       },
       {
         "card": "Discover",
@@ -3784,6 +4066,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-04-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "7199.28"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-04-14",
@@ -3824,7 +4119,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "12724.72"
+        "balance": "10074.72"
       },
       {
         "card": "Discover",
@@ -3867,7 +4162,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12659.42"
+        "balance": "10009.42"
       },
       {
         "card": "Discover",
@@ -3990,6 +4285,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-04-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "9859.42"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-04-20",
@@ -4060,7 +4368,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12641.12"
+        "balance": "9841.12"
       },
       {
         "card": "Discover",
@@ -4123,7 +4431,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12221.12"
+        "balance": "9421.12"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4136,7 +4444,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11821.12"
+        "balance": "9021.12"
       },
       {
         "card": "Journey",
@@ -4159,7 +4467,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11511.12"
+        "balance": "8711.12"
       },
       {
         "card": "Discover",
@@ -4192,7 +4500,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11011.12"
+        "balance": "8211.12"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4205,7 +4513,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10946.12"
+        "balance": "8146.12"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4218,7 +4526,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10947.97"
+        "balance": "8147.97"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4231,7 +4539,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "13823.41"
+        "balance": "11023.41"
       },
       {
         "card": "Journey",
@@ -4254,7 +4562,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11973.41"
+        "balance": "9173.41"
       },
       {
         "card": "Discover",
@@ -4285,6 +4593,19 @@
         "amount": "79.95",
         "category": "Merchandise-Sporting Goods",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-05-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "8923.41"
       },
       {
         "card": "Discover",
@@ -4357,7 +4678,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11882.96"
+        "balance": "8832.96"
       },
       {
         "card": "Discover",
@@ -4490,7 +4811,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11831.36"
+        "balance": "8781.36"
       },
       {
         "card": "Discover",
@@ -4563,7 +4884,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11736.36"
+        "balance": "8686.36"
       },
       {
         "card": "Discover",
@@ -4656,6 +4977,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-05-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "8386.36"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-05-14",
@@ -4696,7 +5030,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14611.80"
+        "balance": "11261.80"
       },
       {
         "card": "Discover",
@@ -4739,7 +5073,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14559.70"
+        "balance": "11209.70"
       },
       {
         "card": "Discover",
@@ -4862,6 +5196,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-05-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "11059.70"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-05-20",
@@ -4932,7 +5279,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14539.95"
+        "balance": "11039.95"
       },
       {
         "card": "Discover",
@@ -4995,7 +5342,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14119.95"
+        "balance": "10619.95"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5008,7 +5355,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13719.95"
+        "balance": "10219.95"
       },
       {
         "card": "Journey",
@@ -5031,7 +5378,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13409.95"
+        "balance": "9909.95"
       },
       {
         "card": "Discover",
@@ -5064,7 +5411,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12909.95"
+        "balance": "9409.95"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5077,7 +5424,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12839.95"
+        "balance": "9339.95"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5090,7 +5437,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "12841.80"
+        "balance": "9341.80"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5103,7 +5450,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "15717.24"
+        "balance": "12217.24"
       },
       {
         "card": "Journey",
@@ -5126,7 +5473,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13867.24"
+        "balance": "10367.24"
       },
       {
         "card": "Discover",
@@ -5157,6 +5504,19 @@
         "amount": "46.20",
         "category": "Restaurant-Bar & Caf\u00e9",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-06-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "10117.24"
       },
       {
         "card": "Discover",
@@ -5229,7 +5589,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13770.64"
+        "balance": "10020.64"
       },
       {
         "card": "Discover",
@@ -5362,7 +5722,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13723.84"
+        "balance": "9973.84"
       },
       {
         "card": "Discover",
@@ -5435,7 +5795,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13628.84"
+        "balance": "9878.84"
       },
       {
         "card": "Discover",
@@ -5528,6 +5888,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-06-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "9578.84"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-06-14",
@@ -5568,7 +5941,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "16504.28"
+        "balance": "12454.28"
       },
       {
         "card": "Discover",
@@ -5611,7 +5984,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16448.88"
+        "balance": "12398.88"
       },
       {
         "card": "Discover",
@@ -5734,6 +6107,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-06-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "12248.88"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-06-20",
@@ -5804,7 +6190,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16432.03"
+        "balance": "12232.03"
       },
       {
         "card": "Discover",
@@ -5867,7 +6253,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16012.03"
+        "balance": "11812.03"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5880,7 +6266,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15612.03"
+        "balance": "11412.03"
       },
       {
         "card": "Journey",
@@ -5903,7 +6289,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15302.03"
+        "balance": "11102.03"
       },
       {
         "card": "Discover",
@@ -5936,7 +6322,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14802.03"
+        "balance": "10602.03"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5949,7 +6335,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14727.03"
+        "balance": "10527.03"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5962,7 +6348,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14728.88"
+        "balance": "10528.88"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5975,7 +6361,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "17604.32"
+        "balance": "13404.32"
       },
       {
         "card": "Journey",
@@ -5998,7 +6384,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15754.32"
+        "balance": "11554.32"
       },
       {
         "card": "Discover",
@@ -6029,6 +6415,19 @@
         "amount": "64.10",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-07-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "11304.32"
       },
       {
         "card": "Discover",
@@ -6101,7 +6500,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15651.57"
+        "balance": "11201.57"
       },
       {
         "card": "Discover",
@@ -6234,7 +6633,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15602.37"
+        "balance": "11152.37"
       },
       {
         "card": "Discover",
@@ -6307,7 +6706,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15507.37"
+        "balance": "11057.37"
       },
       {
         "card": "Discover",
@@ -6400,6 +6799,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-07-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "10757.37"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-07-14",
@@ -6440,7 +6852,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "18382.81"
+        "balance": "13632.81"
       },
       {
         "card": "Discover",
@@ -6483,7 +6895,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18324.11"
+        "balance": "13574.11"
       },
       {
         "card": "Discover",
@@ -6606,6 +7018,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-07-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "13424.11"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-07-20",
@@ -6676,7 +7101,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18305.81"
+        "balance": "13405.81"
       },
       {
         "card": "Discover",
@@ -6739,7 +7164,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17885.81"
+        "balance": "12985.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6752,7 +7177,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17485.81"
+        "balance": "12585.81"
       },
       {
         "card": "Journey",
@@ -6775,7 +7200,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17175.81"
+        "balance": "12275.81"
       },
       {
         "card": "Discover",
@@ -6808,7 +7233,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16675.81"
+        "balance": "11775.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6821,7 +7246,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16595.81"
+        "balance": "11695.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6834,7 +7259,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "16597.66"
+        "balance": "11697.66"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6847,7 +7272,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "19473.10"
+        "balance": "14573.10"
       },
       {
         "card": "Journey",
@@ -6870,7 +7295,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17623.10"
+        "balance": "12723.10"
       },
       {
         "card": "Discover",
@@ -6901,6 +7326,19 @@
         "amount": "58.40",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-08-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "12473.10"
       },
       {
         "card": "Discover",
@@ -6973,7 +7411,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17538.80"
+        "balance": "12388.80"
       },
       {
         "card": "Discover",
@@ -7106,7 +7544,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17487.20"
+        "balance": "12337.20"
       },
       {
         "card": "Discover",
@@ -7179,7 +7617,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17392.20"
+        "balance": "12242.20"
       },
       {
         "card": "Discover",
@@ -7272,6 +7710,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-08-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "11942.20"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-08-14",
@@ -7312,7 +7763,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "20267.64"
+        "balance": "14817.64"
       },
       {
         "card": "Discover",
@@ -7355,7 +7806,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "20205.64"
+        "balance": "14755.64"
       },
       {
         "card": "Discover",
@@ -7478,6 +7929,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-08-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "14605.64"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-08-20",
@@ -7548,7 +8012,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "20185.89"
+        "balance": "14585.89"
       },
       {
         "card": "Discover",
@@ -7611,7 +8075,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19765.89"
+        "balance": "14165.89"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7624,7 +8088,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19365.89"
+        "balance": "13765.89"
       },
       {
         "card": "Journey",
@@ -7647,7 +8111,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19055.89"
+        "balance": "13455.89"
       },
       {
         "card": "Discover",
@@ -7680,7 +8144,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18555.89"
+        "balance": "12955.89"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7693,7 +8157,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18490.89"
+        "balance": "12890.89"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7706,7 +8170,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "18492.74"
+        "balance": "12892.74"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7719,7 +8183,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "21368.18"
+        "balance": "15768.18"
       },
       {
         "card": "Journey",
@@ -7742,7 +8206,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19518.18"
+        "balance": "13918.18"
       },
       {
         "card": "Discover",
@@ -7773,6 +8237,19 @@
         "amount": "20.00",
         "category": "Business Services",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-09-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "13668.18"
       },
       {
         "card": "Discover",
@@ -7845,7 +8322,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19427.73"
+        "balance": "13577.73"
       },
       {
         "card": "Discover",
@@ -7978,7 +8455,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19380.93"
+        "balance": "13530.93"
       },
       {
         "card": "Discover",
@@ -8051,7 +8528,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19285.93"
+        "balance": "13435.93"
       },
       {
         "card": "Discover",
@@ -8144,6 +8621,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-09-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "13135.93"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-09-14",
@@ -8184,7 +8674,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "22161.37"
+        "balance": "16011.37"
       },
       {
         "card": "Discover",
@@ -8227,7 +8717,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "22096.07"
+        "balance": "15946.07"
       },
       {
         "card": "Discover",
@@ -8350,6 +8840,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-09-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "15796.07"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-09-20",
@@ -8420,7 +8923,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "22079.22"
+        "balance": "15779.22"
       },
       {
         "card": "Discover",
@@ -8483,7 +8986,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "21659.22"
+        "balance": "15359.22"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8496,7 +8999,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "21259.22"
+        "balance": "14959.22"
       },
       {
         "card": "Journey",
@@ -8519,7 +9022,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "20949.22"
+        "balance": "14649.22"
       },
       {
         "card": "Discover",
@@ -8552,7 +9055,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "20449.22"
+        "balance": "14149.22"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8565,7 +9068,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "20379.22"
+        "balance": "14079.22"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8578,7 +9081,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "20381.07"
+        "balance": "14081.07"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8591,7 +9094,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "23256.51"
+        "balance": "16956.51"
       },
       {
         "card": "Journey",
@@ -8614,7 +9117,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "21406.51"
+        "balance": "15106.51"
       },
       {
         "card": "Discover",
@@ -8645,6 +9148,19 @@
         "amount": "79.95",
         "category": "Merchandise-Sporting Goods",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-10-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "14856.51"
       },
       {
         "card": "Discover",
@@ -8717,7 +9233,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "21309.91"
+        "balance": "14759.91"
       },
       {
         "card": "Discover",
@@ -8850,7 +9366,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "21260.71"
+        "balance": "14710.71"
       },
       {
         "card": "Discover",
@@ -8923,7 +9439,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "21165.71"
+        "balance": "14615.71"
       },
       {
         "card": "Discover",
@@ -9016,6 +9532,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-10-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "14315.71"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-10-14",
@@ -9056,7 +9585,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "24041.15"
+        "balance": "17191.15"
       },
       {
         "card": "Discover",
@@ -9099,7 +9628,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23989.05"
+        "balance": "17139.05"
       },
       {
         "card": "Discover",
@@ -9222,6 +9751,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-10-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "16989.05"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-10-20",
@@ -9292,7 +9834,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23970.75"
+        "balance": "16970.75"
       },
       {
         "card": "Discover",
@@ -9355,7 +9897,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23550.75"
+        "balance": "16550.75"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9368,7 +9910,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23150.75"
+        "balance": "16150.75"
       },
       {
         "card": "Journey",
@@ -9391,7 +9933,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "22840.75"
+        "balance": "15840.75"
       },
       {
         "card": "Discover",
@@ -9424,7 +9966,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "22340.75"
+        "balance": "15340.75"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9437,7 +9979,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "22265.75"
+        "balance": "15265.75"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9450,7 +9992,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "22267.60"
+        "balance": "15267.60"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9463,7 +10005,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "25143.04"
+        "balance": "18143.04"
       },
       {
         "card": "Journey",
@@ -9486,7 +10028,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23293.04"
+        "balance": "16293.04"
       },
       {
         "card": "Discover",
@@ -9517,6 +10059,19 @@
         "amount": "46.20",
         "category": "Restaurant-Bar & Caf\u00e9",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-11-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "16043.04"
       },
       {
         "card": "Discover",
@@ -9589,7 +10144,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23190.29"
+        "balance": "15940.29"
       },
       {
         "card": "Discover",
@@ -9722,7 +10277,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23138.69"
+        "balance": "15888.69"
       },
       {
         "card": "Discover",
@@ -9795,7 +10350,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "23043.69"
+        "balance": "15793.69"
       },
       {
         "card": "Discover",
@@ -9888,6 +10443,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-11-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "15493.69"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-11-14",
@@ -9928,7 +10496,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "25919.13"
+        "balance": "18369.13"
       },
       {
         "card": "Discover",
@@ -9971,7 +10539,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "25863.73"
+        "balance": "18313.73"
       },
       {
         "card": "Discover",
@@ -10094,6 +10662,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-11-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "18163.73"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-11-20",
@@ -10164,7 +10745,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "25843.98"
+        "balance": "18143.98"
       },
       {
         "card": "Discover",
@@ -10227,7 +10808,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "25423.98"
+        "balance": "17723.98"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10240,7 +10821,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "25023.98"
+        "balance": "17323.98"
       },
       {
         "card": "Journey",
@@ -10263,7 +10844,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "24713.98"
+        "balance": "17013.98"
       },
       {
         "card": "Discover",
@@ -10296,7 +10877,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "24213.98"
+        "balance": "16513.98"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10309,7 +10890,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "24133.98"
+        "balance": "16433.98"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10322,7 +10903,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "24135.83"
+        "balance": "16435.83"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10335,7 +10916,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "27011.27"
+        "balance": "19311.27"
       },
       {
         "card": "Journey",
@@ -10358,7 +10939,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "25161.27"
+        "balance": "17461.27"
       },
       {
         "card": "Discover",
@@ -10389,6 +10970,19 @@
         "amount": "64.10",
         "category": "Merchandise-Groceries",
         "source_file": "2026 Amex.csv"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-12-03",
+        "posted_date": "",
+        "description": "ROBINHOOD SECURITIES",
+        "amount": "250.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "17211.27"
       },
       {
         "card": "Discover",
@@ -10461,7 +11055,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "25076.97"
+        "balance": "17126.97"
       },
       {
         "card": "Discover",
@@ -10594,7 +11188,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "25030.17"
+        "balance": "17080.17"
       },
       {
         "card": "Discover",
@@ -10667,7 +11261,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "24935.17"
+        "balance": "16985.17"
       },
       {
         "card": "Discover",
@@ -10760,6 +11354,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-12-14",
+        "posted_date": "",
+        "description": "FIDELITY INVESTMENTS",
+        "amount": "300.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "16685.17"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-12-14",
@@ -10800,7 +11407,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "27810.61"
+        "balance": "19560.61"
       },
       {
         "card": "Discover",
@@ -10843,7 +11450,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "27751.91"
+        "balance": "19501.91"
       },
       {
         "card": "Discover",
@@ -10966,6 +11573,19 @@
         "source_file": "2026 Amex.csv"
       },
       {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-12-20",
+        "posted_date": "",
+        "description": "ROTH IRA CONTRIBUTION",
+        "amount": "150.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "out",
+        "balance": "19351.91"
+      },
+      {
         "card": "Discover",
         "card_last4": "",
         "transaction_date": "2026-12-20",
@@ -11036,7 +11656,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "27735.06"
+        "balance": "19335.06"
       },
       {
         "card": "Discover",
@@ -11099,7 +11719,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "27315.06"
+        "balance": "18915.06"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11112,7 +11732,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "26915.06"
+        "balance": "18515.06"
       },
       {
         "card": "Journey",
@@ -11135,7 +11755,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "26605.06"
+        "balance": "18205.06"
       },
       {
         "card": "Discover",
@@ -11168,7 +11788,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "26105.06"
+        "balance": "17705.06"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11181,7 +11801,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "26040.06"
+        "balance": "17640.06"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11194,7 +11814,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "26041.91"
+        "balance": "17641.91"
       }
     ]
   },
@@ -11215,8 +11835,8 @@
   },
   "categories": {
     "rule_hits": 877,
-    "loaded_count": 877,
-    "trimmed_count": 877,
+    "loaded_count": 913,
+    "trimmed_count": 913,
     "categories": [
       "Rent",
       "Groceries",
@@ -11460,7 +12080,7 @@
     ]
   },
   "ytd": {
-    "count": 876,
+    "count": 912,
     "first": "2026-01-01",
     "last": "2026-12-24"
   },
@@ -11488,104 +12108,104 @@
     "data": {
       "2026-01": {
         "Journey": 886.1399999999999,
-        "Checking \u2022\u20223756": 2228.3500000000004,
+        "Checking \u2022\u20223756": 2928.35,
         "Discover": 668.9,
         "Amex": 1201.6999999999998
       },
       "2026-02": {
         "Journey": 915.4799999999999,
-        "Checking \u2022\u20223756": 2246.6499999999996,
+        "Checking \u2022\u20223756": 2946.6499999999996,
         "Discover": 724.1,
         "Amex": 1407.0500000000002
       },
       "2026-03": {
         "Journey": 893.5699999999999,
-        "Checking \u2022\u20223756": 2253.4,
+        "Checking \u2022\u20223756": 2953.4,
         "Discover": 751.66,
         "Amex": 1169.8000000000002
       },
       "2026-04": {
         "Journey": 892.83,
-        "Checking \u2022\u20223756": 2227.1000000000004,
+        "Checking \u2022\u20223756": 2927.1000000000004,
         "Discover": 690.2599999999999,
         "Amex": 1383.4499999999998
       },
       "2026-05": {
         "Journey": 903.6200000000001,
-        "Checking \u2022\u20223756": 2228.9,
+        "Checking \u2022\u20223756": 2928.8999999999996,
         "Discover": 669.71,
         "Amex": 1409.65
       },
       "2026-06": {
         "Journey": 891.4699999999999,
-        "Checking \u2022\u20223756": 2235.6499999999996,
+        "Checking \u2022\u20223756": 2935.65,
         "Discover": 668.9,
         "Amex": 1201.6999999999998
       },
       "2026-07": {
         "Journey": 937.32,
-        "Checking \u2022\u20223756": 2253.95,
+        "Checking \u2022\u20223756": 2953.95,
         "Discover": 724.1,
         "Amex": 1407.0500000000002
       },
       "2026-08": {
         "Journey": 878.5400000000002,
-        "Checking \u2022\u20223756": 2227.6499999999996,
+        "Checking \u2022\u20223756": 2927.65,
         "Discover": 751.66,
         "Amex": 1169.8000000000002
       },
       "2026-09": {
         "Journey": 843.8099999999998,
-        "Checking \u2022\u20223756": 2234.4,
+        "Checking \u2022\u20223756": 2934.4,
         "Discover": 690.2599999999999,
         "Amex": 1383.4499999999998
       },
       "2026-10": {
         "Journey": 915.4799999999999,
-        "Checking \u2022\u20223756": 2236.2000000000003,
+        "Checking \u2022\u20223756": 2936.2,
         "Discover": 669.71,
         "Amex": 1409.65
       },
       "2026-11": {
         "Journey": 893.5699999999999,
-        "Checking \u2022\u20223756": 2254.5,
+        "Checking \u2022\u20223756": 2954.5,
         "Discover": 668.9,
         "Amex": 1201.6999999999998
       },
       "2026-12": {
         "Journey": 892.83,
-        "Checking \u2022\u20223756": 2216.6499999999996,
+        "Checking \u2022\u20223756": 2916.65,
         "Discover": 724.1,
         "Amex": 1407.0500000000002
       }
     },
     "totals": [
-      4985.09,
-      5293.28,
-      5068.43,
-      5193.64,
-      5211.88,
-      4997.719999999999,
-      5322.42,
-      5027.65,
-      5151.92,
-      5231.04,
-      5018.67,
-      5240.63
+      5685.089999999999,
+      5993.28,
+      5768.43,
+      5893.64,
+      5911.88,
+      5697.719999999999,
+      6022.42,
+      5727.650000000001,
+      5851.92,
+      5931.04,
+      5718.67,
+      5940.63
     ],
     "moving_average": [
       null,
       null,
-      5115.599999999999,
-      5185.116666666667,
-      5157.983333333334,
-      5134.413333333333,
-      5177.34,
-      5115.929999999999,
-      5167.33,
-      5136.87,
-      5133.876666666667,
-      5163.446666666667
+      5815.599999999999,
+      5885.116666666666,
+      5857.983333333334,
+      5834.413333333333,
+      5877.34,
+      5815.93,
+      5867.330000000001,
+      5836.87,
+      5833.876666666667,
+      5863.446666666667
     ]
   },
   "rule_report": {
@@ -11658,6 +12278,7 @@
       "Uncategorized": 26843.39999999999,
       "Entertainment": 1025.4,
       "Merchandise": 12094.250000000002,
+      "Investing": 8400.0,
       "Services": 2348.129999999999,
       "Groceries": 10153.199999999992,
       "Travel": 1747.2
@@ -11668,6 +12289,7 @@
       "Rent": 22200.0,
       "Entertainment": 1025.4,
       "Home improvement": 2089.03,
+      "Investing": 8400.0,
       "Subscriptions": 2348.129999999999,
       "Groceries": 16056.209999999994,
       "Amazon": 1015.6600000000002,

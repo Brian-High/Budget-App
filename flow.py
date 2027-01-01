@@ -1,4 +1,4 @@
-"""What a transaction *is*: spending, income, a refund, or a transfer.
+"""What a transaction *is*: spending, income, a refund, a transfer or investing.
 
 Mirrors ``web/js/flow.js``. A flow is decided in two passes: first from the row
 itself (its direction, its sign and its description), then from what the
@@ -17,18 +17,21 @@ import re
 from datetime import date
 
 from bank_accounts import BANK, IN, OUT, is_bank_row
+from investing import looks_like_investment
 
 SPENDING = "spending"
 INCOME = "income"
 REFUND = "refund"
 TRANSFER = "transfer"
-FLOW_KINDS = (SPENDING, INCOME, REFUND, TRANSFER)
+INVESTING = "investing"
+FLOW_KINDS = (SPENDING, INCOME, REFUND, TRANSFER, INVESTING)
 
 FLOW_LABELS = {
     SPENDING: "Spending",
     INCOME: "Income",
     REFUND: "Refund",
     TRANSFER: "Transfer",
+    INVESTING: "Investing",
 }
 
 # How far apart two sides of one transfer may be posted, in days.
@@ -210,6 +213,10 @@ def flow_from_row(row) -> tuple[str, str]:
             return TRANSFER, "card payment sent"
         if looks_like_own_account_move(description):
             return TRANSFER, "own account move"
+        # Money leaving for a brokerage is not a bill and not a move between two
+        # accounts the app can see, so it gets its own kind.
+        if looks_like_investment(description):
+            return INVESTING, "money invested"
         return SPENDING, "money out"
 
     if incoming:
@@ -501,7 +508,15 @@ def build_flow_model(rows=None, *, flow_for=None) -> FlowModel:
             }
         )
 
-    counts = {SPENDING: 0, INCOME: 0, REFUND: 0, TRANSFER: 0, "matched": 0, "unmatched": 0}
+    counts = {
+        SPENDING: 0,
+        INCOME: 0,
+        REFUND: 0,
+        TRANSFER: 0,
+        INVESTING: 0,
+        "matched": 0,
+        "unmatched": 0,
+    }
     for flow in flows.values():
         counts[flow["kind"]] = counts.get(flow["kind"], 0) + 1
         if flow.get("matched"):
