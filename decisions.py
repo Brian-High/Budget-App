@@ -52,6 +52,7 @@ __all__ = [
     "DECISION_KINDS",
     "DECISION_VERSION",
     "NOT_SPENDING",
+    "add_category",
     "count_decisions",
     "decision_for",
     "empty_decisions",
@@ -91,6 +92,11 @@ def empty_decisions() -> dict:
         "merchant": {},
         "category": {},
         "note": {},
+        # The categories the visitor invented in the sheet, under their own
+        # names. A category is otherwise only real because a statement row, a
+        # rename or a rule names it; one made up in the sheet and filed on a
+        # single charge has nothing durable naming it, so it is kept here.
+        "known": [],
         # Which categories the visitor has switched off. Kept here so it travels
         # with the backup file and lives in the same record as everything else
         # the visitor decided.
@@ -236,6 +242,11 @@ def normalize_decisions(raw: Any) -> tuple[dict, int]:
     if isinstance(switches, dict):
         out["categories"] = {"off": _clean_list(switches.get("off")), "on": _clean_list(switches.get("on"))}
 
+    # Categories the visitor invented. Names only, in the order they were made,
+    # so a backup made in one browser brings them back in another.
+    if isinstance(raw.get("known"), list):
+        out["known"] = _clean_list(raw["known"])
+
     if raw.get("view") in DECIDABLE_VIEWS:
         out["view"] = raw["view"]
 
@@ -258,6 +269,9 @@ def count_decisions(decisions: Any) -> int:
         + len(d.get("merchant") or {})
         + len(d.get("category") or {})
         + len(d.get("note") or {})
+        # A category the visitor invented is a change worth counting and worth
+        # backing up: nothing in the statements would bring it back.
+        + len(d.get("known") or [])
         # A switched-off category is a change worth counting and worth backing
         # up, but One-offs starting off is the default, not a visitor's change.
         + len((d.get("categories") or {}).get("off") or [])
@@ -411,6 +425,23 @@ def set_category_rename(decisions: Any, source: str, target: str) -> dict:
     return next_decisions
 
 
+def add_category(decisions: Any, name: str) -> dict:
+    """Add a category the visitor invented in the sheet.
+
+    It is stored as a name of its own, not as a rename of a built-in one: there
+    is no bank wording underneath it to go back to, and nothing in the
+    statements names it, so without this it would exist only on the charges it
+    was filed on.
+    """
+    next_decisions, _ = normalize_decisions(decisions)
+    label = _text(name, 60)
+    if not label:
+        return next_decisions
+    if label not in next_decisions["known"]:
+        next_decisions["known"].append(label)
+    return next_decisions
+
+
 def remove_decision(decisions: Any, kind: str, key: str) -> dict:
     """Drop a decision by kind and key."""
     next_decisions, _ = normalize_decisions(decisions)
@@ -549,6 +580,6 @@ def import_decisions(payload: Any) -> dict:
     source = body["decisions"] if isinstance(body.get("decisions"), dict) else body
     decisions, dropped = normalize_decisions(source)
     looks_like_decisions = any(
-        key in source for key in ("tx", "series", "merchant", "category", "note", "categories")
+        key in source for key in ("tx", "series", "merchant", "category", "note", "known", "categories")
     )
     return {"decisions": decisions, "dropped": dropped, "ok": looks_like_decisions}
