@@ -123,6 +123,17 @@ test("a category that only a repeating-payment rule mentions is offered", () => 
   assert.ok(names.includes("Housing"), "a series rule's answer is a category");
 });
 
+test("the category a repayment pays back is offered", () => {
+  // A repayment names the category it belongs against; that category is one the
+  // visitor can see and file under, so it needs a switch like any other.
+  const decisions = setTransactionDecision(emptyDecisions(), rows()[0], {
+    flow: "repayment",
+    repaymentFor: "Rent",
+  });
+  assert.equal(decisions.tx[rows()[0].tx_id].repaymentFor, "Rent");
+  assert.ok(categoryList({ rows: rows(), decisions }).includes("Rent"));
+});
+
 test("a category carried in by an imported backup is offered", () => {
   // Nothing in these statements says "Housing"; the backup does.
   const decisions = { ...emptyDecisions(), known: ["Housing"] };
