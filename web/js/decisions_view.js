@@ -8,7 +8,7 @@
 
 import { escapeHtml, moneyExact } from "./tx_list.js";
 import { merchantName, merchantKey, NOT_SPENDING } from "./decisions.js";
-import { FLOW_LABELS, INCOME, TRANSFER } from "./flow.js";
+import { FLOW_LABELS, INCOME, INVESTING, TRANSFER } from "./flow.js";
 import { colorForCategory } from "./plot_categories.js";
 import { formatTxDate } from "./drilldown.js";
 
@@ -47,18 +47,18 @@ function swatch(decisions, category, index = 0) {
  * merchant-wide line reads as.
  */
 /**
- * The two flows a visitor can put a charge into by hand.
+ * The flows a visitor can put a charge into by hand.
  *
- * Only two: spending is what a charge is unless something says otherwise, so
- * the pair offered is the pair that changes an answer — a transfer between the
- * owner's own accounts, and income. A refund is already the card's own negative
- * row, and a charge marked income that turns out to be spending is a category,
- * which the sheet already covers.
+ * Three: a transfer between the owner's own accounts, income, and money moved
+ * into an investment. Spending is what a charge is unless something says
+ * otherwise, so it is not offered as a button — clearing the choice is how a
+ * visitor takes it back. A refund is already the card's own negative row.
  */
 export function flowChoicesHtml({ flow, decidedFlow }) {
   const choices = [
     [TRANSFER, "This is a transfer", "Money moved between your own accounts. Not spending."],
     [INCOME, "This is income", "Money you received. Not spending."],
+    [INVESTING, "This is investing", "Money moved into a brokerage. Not spending, and counted as kept."],
   ];
   return `
     <p class="section-label">What this is</p>

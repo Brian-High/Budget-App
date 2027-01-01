@@ -128,6 +128,9 @@ export const CSS_PALETTE_VARS = {
   "--chart-tick": CHART_CHROME.tick,
   "--chart-label": CHART_CHROME.label,
   "--chart-missing": MISSING_COLOR,
+  // The cash flow chart's Investing piece. One colour for the category and the
+  // bar, so a segment and its legend entry cannot drift apart.
+  "--chart-invested": CATEGORY_COLORS.Investing,
 };
 
 /** Push the palette into CSS custom properties so CSS and SVG cannot drift. */

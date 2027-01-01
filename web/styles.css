@@ -26,6 +26,7 @@
   --chart-tick: #9aa6b2;
   --chart-label: #e7ecf3;
   --chart-missing: #e0605f;
+  --chart-invested: #4aa540;
   --chart-track: rgba(255, 255, 255, 0.06);
 
   background: var(--bg);
@@ -1789,10 +1790,18 @@ button.sa-year { color: var(--accent); }
 }
 .cf-bar-in { background: var(--good); opacity: 0.75; }
 .cf-bar-out { background: var(--label); opacity: 0.42; border-radius: 0 0 3px 3px; }
+/* The investing piece sits under the spending in the same column, in its own
+   colour, so a month reads as "spent this much, kept that much in a broker". */
+.cf-bar-invested {
+  background: var(--chart-invested);
+  opacity: 0.9;
+  border-radius: 0 0 3px 3px;
+}
 .cf-month:hover .cf-bar-in { opacity: 0.95; }
 .cf-month:hover .cf-bar-out { opacity: 0.6; }
 .cf-month.selected .cf-bar-in { opacity: 1; }
 .cf-month.selected .cf-bar-out { opacity: 0.75; }
+.cf-month.selected .cf-bar-invested { opacity: 1; }
 .cf-zero {
   display: block;
   width: 100%;
@@ -1825,8 +1834,13 @@ button.sa-year { color: var(--accent); }
 }
 .cf-swatch.cf-in { background: var(--good); opacity: 0.75; }
 .cf-swatch.cf-out { background: var(--label); opacity: 0.42; }
+.cf-swatch.cf-invested { background: var(--chart-invested); }
 .cf-swatch.cf-net { background: var(--chart-accent); }
 .cf-hint { margin: 0.55rem 0 0; font-size: 0.78rem; }
+/* Said once, under the tiles and again under the month's Invested group, where
+   it is the one number that needs explaining. */
+.cf-invested { color: var(--chart-invested); }
+.cf-invested-note { margin: 0.3rem 0 0.2rem; font-size: 0.78rem; }
 
 /* The net line under the bars: which months were thin. */
 .cf-net { margin: 0.7rem 0 0; }

@@ -21,6 +21,12 @@
  */
 
 /** A place whose name alone means investing. */
+/**
+ * A place whose name alone means investing.
+ *
+ * These are specific enough that no other business shares them: a line naming
+ * one of these is money going into a brokerage.
+ */
 const INVESTING_PLACES = [
   "ROBINHOOD",
   "FIDELITY INVESTMENTS",
@@ -34,25 +40,26 @@ const INVESTING_PLACES = [
   "WEBULL",
   "BETTERMENT",
   "WEALTHFRONT",
-  "ACORNS",
-  "STASH",
   "M1 FINANCE",
   "COINBASE",
   "KRAKEN",
   "BINANCE",
-  "MERRILL",
   "TD AMERITRADE",
   "AMERITRADE",
   "INTERACTIVE BROKERS",
   "SOFI INVEST",
   "PUBLIC.COM",
+  "MERRILL LYNCH",
+  "MERRILL EDGE",
 ];
 
 /**
- * A firm that also sells something else, so its name has to be paired with a
- * transfer reading. "FIDELITY" is an insurer and a title company too.
+ * Firms whose name is also an ordinary word, a surname or another business, so
+ * it has to be paired with a transfer reading. "FIDELITY" is an insurer and a
+ * title company, "STASH" is a hotel's name, "MERRILL" is a street, "ACORNS" a
+ * café.
  */
-const INVESTING_PLACES_NEEDING_CONTEXT = ["FIDELITY"];
+const INVESTING_PLACES_NEEDING_CONTEXT = ["FIDELITY", "STASH", "MERRILL", "ACORNS"];
 
 /** Words that mean an account rather than a shop. */
 const INVESTING_ACCOUNT_WORDS =
@@ -68,22 +75,37 @@ const COMING_BACK = /\b(SELL|SALE|WITHDRAWAL|WITHDRAW|REDEMPTION|DIVIDEND|INTERE
 /** A broker's fee is a cost, not money invested. */
 const BROKER_FEE = /\b(FEE|FEES|COMMISSION)\b/;
 
+/** Other businesses a firm's name also belongs to, so the line is not a broker. */
+const OTHER_BUSINESS = /\b(INSURANCE|PREMIUM|HOTEL|MOTEL|INN|CAFE|COFFEE|RESTAURANT|DINER|TITLE|ESCROW)\b/;
+
 function upper(value) {
   return String(value ?? "").toUpperCase().replace(/\s+/g, " ").trim();
 }
 
 function patternFor(name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // A word boundary either side, so "STASH" does not match "STASHHOUSE" and
-  // "MERRILL" does not match a street name.
-  return new RegExp(`(^|[^A-Z0-9])${escaped}($|[^A-Z0-9])`);
+  // Alphanumerics either side are what make a match a different word, so
+  // "STASH" does not match "STASHHOUSE". A space is a boundary, which is why an
+  // ambiguous single word also needs a transfer reading before it counts.
+  return new RegExp(`(?<![A-Z0-9])${escaped}(?![A-Z0-9])`);
 }
 
 const PLACE_PATTERNS = INVESTING_PLACES.map((name) => [name, patternFor(name)]);
+// A firm whose name is also an ordinary word, tested only when no specific
+// business of that firm is named: "FIDELITY INVESTMENTS" is a broker, while a
+// bare "FIDELITY" could be the insurer.
 const CONTEXT_PATTERNS = INVESTING_PLACES_NEEDING_CONTEXT.map((name) => [name, patternFor(name)]);
 
 function firstPlace(text) {
   for (const [name, pattern] of PLACE_PATTERNS) {
+    if (pattern.test(text)) return name;
+  }
+  return "";
+}
+
+/** The ambiguous firm a line names, or "". Only asked when no place matched. */
+function ambiguousPlace(text) {
+  for (const [name, pattern] of CONTEXT_PATTERNS) {
     if (pattern.test(text)) return name;
   }
   return "";
@@ -99,12 +121,19 @@ export function looksLikeInvestment(description) {
   const text = upper(description);
   if (!text) return false;
   if (COMING_BACK.test(text) || BROKER_FEE.test(text)) return false;
-  if (firstPlace(text)) return true;
-  // A firm that also sells insurance has to read like a transfer into an
-  // account: "FIDELITY INSURANCE PREMIUM" is a bill, not a contribution.
-  if (CONTEXT_PATTERNS.some(([, pattern]) => pattern.test(text))) {
-    return TRANSFER_READING.test(text) && !/\bINSURANCE\b/.test(text);
+
+  // A specific business of an ambiguous firm is that business: "FIDELITY
+  // INVESTMENTS" is a broker even though "FIDELITY" alone might be an insurer.
+  const place = firstPlace(text);
+  const ambiguous = !place && Boolean(ambiguousPlace(text));
+  if (ambiguous) {
+    // "FIDELITY INSURANCE PREMIUM" is a bill, "THE STASH HOTEL" is a room, and
+    // "MERRILL STREET CAFE" is a street. Only a transfer reading makes an
+    // ambiguous name a contribution.
+    if (OTHER_BUSINESS.test(text)) return false;
+    return TRANSFER_READING.test(text) && !OTHER_BUSINESS.test(text);
   }
+  if (place) return true;
   // An account word with no firm named: "BROKERAGE TRANSFER", "ROTH IRA
   // CONTRIBUTION".
   return INVESTING_ACCOUNT_WORDS.test(text);
@@ -115,7 +144,8 @@ export function investmentName(description) {
   const text = upper(description);
   const place = firstPlace(text);
   if (place) return titleCase(place);
-  if (CONTEXT_PATTERNS.some(([, pattern]) => pattern.test(text))) return "Fidelity";
+  const ambiguous = ambiguousPlace(text);
+  if (ambiguous) return titleCase(ambiguous);
   return "";
 }
 

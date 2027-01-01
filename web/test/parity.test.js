@@ -18,12 +18,16 @@ import {
   suggestColumns,
 } from "../js/import_mapping.js";
 import { buildFlowModel, flowFromRow, issuerHints, looksLikeCardPayment } from "../js/flow.js";
+import { investmentName, looksLikeInvestment } from "../js/investing.js";
 import { loadRules, matchMerchantRule, normalizeDescription, setRules } from "../js/merchant_rules.js";
+import { buildCashFlowModel } from "../js/cash_flow.js";
+import { defaultDisabledCategories } from "../js/category_toggles.js";
 import {
   CORE_CATEGORIES,
   aggregate,
   buildRuleReport,
   categoriesRolledIntoOther,
+  displayCategoryFor,
   dropEdgePartialMonths as dropEdgeCats,
   getLastRuleHits,
   loadTransactions,
@@ -312,6 +316,31 @@ test("the flow model matches Python", () => {
   for (const [description, expected] of Object.entries(fixture.flow.card_payment_readings)) {
     assert.equal(looksLikeCardPayment(description), expected, description);
   }
+});
+
+test("investing detection matches Python", () => {
+  for (const row of fixture.flow.investment_cases) {
+    assert.equal(looksLikeInvestment(row.description), row.investing, row.description);
+    assert.equal(investmentName(row.description), row.name, row.description);
+  }
+});
+
+test("the cash flow totals match Python", () => {
+  const rows = fixture.import.transactions;
+  const flows = buildFlowModel({ rows });
+  const categoryFor = displayCategoryFor;
+  const isOff = (category) => defaultDisabledCategories().has(category);
+  const model = buildCashFlowModel({ rows, flows, categoryFor, isOff });
+  close(model.totalIn, fixture.cash_flow.total_in, 0.01);
+  close(model.totalOut, fixture.cash_flow.total_out, 0.01);
+  close(model.totalInvested, fixture.cash_flow.total_invested, 0.01);
+  close(model.net, fixture.cash_flow.net, 0.01);
+  close(model.savingsRate, fixture.cash_flow.savings_rate, 1e-9);
+  assert.deepEqual(model.months, fixture.cash_flow.months);
+  // And the same year with the Investing switch on.
+  const asSpent = buildCashFlowModel({ rows, flows, categoryFor, isOff, investingInSpending: true });
+  close(asSpent.totalOut, fixture.cash_flow.as_spent_total_out, 0.01);
+  close(asSpent.net, fixture.cash_flow.as_spent_net, 0.01);
 });
 
 test("the flow model keys every row, even without a tx_id", () => {

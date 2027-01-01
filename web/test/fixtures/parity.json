@@ -1,5 +1,28 @@
 {
   "today": "2026-12-24",
+  "cash_flow": {
+    "total_in": 69032.76000000001,
+    "total_out": 61742.37,
+    "total_invested": 8400.0,
+    "net": 7290.390000000007,
+    "savings_rate": 0.10560768539458665,
+    "months": [
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11",
+      "2026-12"
+    ],
+    "as_spent_total_out": 70142.37,
+    "as_spent_net": -1109.609999999986
+  },
   "flow": {
     "counts": {
       "income": 36,
@@ -85,6 +108,42 @@
         "kind": "spending"
       },
       {
+        "description": "ROBINHOOD SECURITIES",
+        "account_kind": "bank",
+        "amount": "250.00",
+        "kind": "investing"
+      },
+      {
+        "description": "FIDELITY INVESTMENTS",
+        "account_kind": "bank",
+        "amount": "300.00",
+        "kind": "investing"
+      },
+      {
+        "description": "ROTH IRA CONTRIBUTION",
+        "account_kind": "bank",
+        "amount": "150.00",
+        "kind": "investing"
+      },
+      {
+        "description": "FIDELITY INSURANCE PREMIUM",
+        "account_kind": "bank",
+        "amount": "180.00",
+        "kind": "spending"
+      },
+      {
+        "description": "FIDELITY BROKERAGE FEE",
+        "account_kind": "bank",
+        "amount": "4.95",
+        "kind": "spending"
+      },
+      {
+        "description": "ROBINHOOD SECURITIES",
+        "account_kind": "bank",
+        "amount": "-250.00",
+        "kind": "income"
+      },
+      {
         "description": "AMAZON RETURN",
         "account_kind": "",
         "amount": "-42.00",
@@ -129,7 +188,99 @@
       "INTEREST PAYMENT": false,
       "ONLINE BANKING TRANSFER TO CHECKING": false,
       "WATER BILL PAYMENT": false
-    }
+    },
+    "investment_cases": [
+      {
+        "description": "ROBINHOOD SECURITIES",
+        "investing": true,
+        "name": "Robinhood"
+      },
+      {
+        "description": "FIDELITY INVESTMENTS",
+        "investing": true,
+        "name": "Fidelity Investments"
+      },
+      {
+        "description": "VANGUARD BUY",
+        "investing": true,
+        "name": "Vanguard"
+      },
+      {
+        "description": "CHARLES SCHWAB BROKERAGE",
+        "investing": true,
+        "name": "Charles Schwab"
+      },
+      {
+        "description": "WEBULL",
+        "investing": true,
+        "name": "Webull"
+      },
+      {
+        "description": "M1 FINANCE",
+        "investing": true,
+        "name": "M1 Finance"
+      },
+      {
+        "description": "MERRILL LYNCH",
+        "investing": true,
+        "name": "Merrill Lynch"
+      },
+      {
+        "description": "ROTH IRA CONTRIBUTION",
+        "investing": true,
+        "name": ""
+      },
+      {
+        "description": "401K CONTRIBUTION",
+        "investing": true,
+        "name": ""
+      },
+      {
+        "description": "BROKERAGE TRANSFER",
+        "investing": true,
+        "name": ""
+      },
+      {
+        "description": "FIDELITY INSURANCE PREMIUM",
+        "investing": false,
+        "name": "Fidelity"
+      },
+      {
+        "description": "FIDELITY TITLE COMPANY",
+        "investing": false,
+        "name": "Fidelity"
+      },
+      {
+        "description": "THE STASH HOTEL",
+        "investing": false,
+        "name": "Stash"
+      },
+      {
+        "description": "MERRILL STREET CAFE",
+        "investing": false,
+        "name": "Merrill"
+      },
+      {
+        "description": "ROBINHOOD WITHDRAWAL",
+        "investing": false,
+        "name": "Robinhood"
+      },
+      {
+        "description": "FIDELITY BROKERAGE FEE",
+        "investing": false,
+        "name": "Fidelity Brokerage"
+      },
+      {
+        "description": "RENT PAYMENT PARK AVENUE APTS",
+        "investing": false,
+        "name": ""
+      },
+      {
+        "description": "CITY WATER UTILITY",
+        "investing": false,
+        "name": ""
+      }
+    ]
   },
   "parse_date": [
     {

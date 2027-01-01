@@ -14,6 +14,7 @@ import {
 } from "./js/bank_accounts.js";
 import {
   INCOME,
+  INVESTING,
   REFUND,
   TRANSFER,
   buildFlowModel,
@@ -36,6 +37,7 @@ import {
 import { loadRules, setRules } from "./js/merchant_rules.js";
 import {
   CORE_CATEGORIES,
+  INVESTING_CATEGORY,
   ONE_OFFS,
   aggregate,
   categoriesRolledIntoOther,
@@ -280,6 +282,24 @@ async function filesFromList(fileList) {
   return records;
 }
 
+/**
+ * The category a row is filed under, for every view that reads it directly.
+ *
+ * Money moved into a brokerage arrives with no category of its own — the bank
+ * only knows the description — so the flow gives it one. Writing it onto the row
+ * here is what makes the sheet's "current" category, the Filters switches and
+ * the transaction lists say Investing, the same word the charts use.
+ */
+function withFlowCategories(rows) {
+  for (const row of rows) {
+    const flow = flowForRow(state.flows, row);
+    if (flow?.kind !== INVESTING) continue;
+    if (String(row.category || "").trim()) continue;
+    row.category = INVESTING_CATEGORY;
+  }
+  return rows;
+}
+
 function parseRows() {
   if (!state.files.length) {
     state.importResult = null;
@@ -300,7 +320,7 @@ function parseRows() {
     decisions: state.decisions,
     flowFor: (row) => decisionFor(state.decisions, row).flow,
   });
-  return rows;
+  return withFlowCategories(rows);
 }
 
 function currentRange() {
@@ -376,11 +396,29 @@ function trimsEdgeMonths(filters) {
   return !filters.ranged;
 }
 
+/**
+ * The category a row is shown under, the visitor's own answer included.
+ *
+ * ``displayCategoryFor`` reads the statement; this reads the decision first, so
+ * a charge filed as Investing is Investing in the cash flow, in the caption and
+ * in the switches — one answer everywhere, which is the promise the sheet makes.
+ */
+function shownCategoryFor(row) {
+  const decided = decisionFor(state.decisions, row).category;
+  if (decided) return renameCategory(state.decisions, decided);
+  return displayCategoryFor(row);
+}
+
 function visibleSpendRows(rows, filters) {
+  const disabled = categoriesOff();
   let matched = matchingSpendRows(rows, {
     cards: filters.cardSet,
     dateRange: filters.dateRange,
     flows: state.flows,
+    // A category switched off is out of the charts, so it is out of the count
+    // beside them; otherwise a charge filed as Investing would be promised in
+    // the caption and missing from the picture.
+    isOff: (row) => disabled.has(shownCategoryFor(row)),
   });
   if (trimsEdgeMonths(filters)) {
     matched = dropEdgeCats(
@@ -403,10 +441,15 @@ function transactionCaption(rows, filters) {
   // The denominator is the rows the charts could count, not every imported row:
   // a transfer between the owner's own accounts and money arriving are listed on
   // Statements but are not spending, so counting them here would promise
-  // transactions the page never shows.
+  // transactions the page never shows. Money moved into a brokerage counts the
+  // same way: it is a transaction the lists show, and not a spending one unless
+  // the Investing switch is on.
+  const disabled = categoriesOff();
   const countable = rows.filter((row) => {
     const flow = flowForRow(state.flows, row);
-    return !flow || (flow.kind !== TRANSFER && flow.kind !== INCOME && flow.kind !== REFUND);
+    if (flow && (flow.kind === TRANSFER || flow.kind === INCOME || flow.kind === REFUND)) return false;
+    if (flow?.kind === INVESTING && disabled.has(INVESTING_CATEGORY)) return false;
+    return !disabled.has(shownCategoryFor(row));
   }).length;
   const count =
     visible.length === countable
@@ -1440,9 +1483,11 @@ function analyzerTxList(rows, heading, listId, extra = {}) {
 /* ---------- decisions ---------- */
 
 const KNOWN_SHEET_CATEGORIES = [
-  // Near the top, because the one-off purchase is the case a visitor reaches
-  // for most: a flight, a couch, a wedding gift.
+  // The two answers that are not ordinary spending sit together at the top:
+  // a one-off purchase (the case a visitor reaches for most) and money moved
+  // into a brokerage. Both are reachable in one tap from anywhere in the list.
   "One-offs",
+  "Investing",
   "Groceries",
   "Restaurant",
   "Gas",
@@ -1640,11 +1685,13 @@ async function applySheet() {
       ? `Marked ${row.description} a transfer`
       : flow === INCOME
         ? `Marked ${row.description} income`
-        : picked
-          ? `Set ${scope} to ${picked}`
-          : draft.note
-            ? "Saved a note"
-            : `Updated ${row.description}`;
+        : flow === INVESTING
+          ? `Marked ${row.description} investing`
+          : picked
+            ? `Set ${scope} to ${picked}`
+            : draft.note
+              ? "Saved a note"
+              : `Updated ${row.description}`;
   state.sheet = null;
   state.sheetDraft = null;
   await commitDecisions(next, what, before);
@@ -2005,8 +2052,11 @@ function cashFlowPage(rows, filters) {
     dateRange: filters.dateRange,
     accounts,
     isOff,
-    categoryFor: displayCategoryFor,
+    categoryFor: shownCategoryFor,
     month: state.cfMonth,
+    // The Investing switch, turned on, counts money moved into a brokerage as
+    // money spent — the same choice it makes in the spending charts.
+    investingInSpending: !isOff(INVESTING_CATEGORY),
   });
   if (!model.monthCount) {
     return {
@@ -2023,14 +2073,15 @@ function cashFlowPage(rows, filters) {
   if (detail) {
     const open = state.cfGroup;
     const group = open
-      ? [...detail.inSources, ...detail.outCategories].find((entry) => entry.name === open)
-      : null;
-    const groupRows = group
-      ? detail.rows.filter((row) =>
-          detail.inSources.includes(group)
-            ? row.description === group.name
-            : displayCategoryFor(row) === group.name,
+      ? [...detail.inSources, ...detail.outCategories, ...detail.investedGroups].find(
+          (entry) => entry.name === open,
         )
+      : null;
+    // Income and investing groups read by description; a spending group reads by
+    // category, which is the word its charges are filed under.
+    const byDescription = Boolean(group) && (detail.inSources.includes(group) || detail.investedGroups.includes(group));
+    const groupRows = group
+      ? detail.rows.filter((row) => (byDescription ? row.description === group.name : shownCategoryFor(row) === group.name))
       : [];
     detailHtml = monthDetailHtml({
       detail,
@@ -2470,7 +2521,10 @@ function sheetHtml() {
       merchantCount: merchantRowCount(row.description),
       scopeToMerchant: Boolean(draft.scopeToMerchant),
       flow: importedFlow ? importedFlow.kind : "",
-      decidedFlow: decision.flow || "",
+      // The draft, not the saved answer: a tap on "This is investing" has to
+      // show as chosen before Done is pressed, or the sheet reads as though the
+      // tap did nothing.
+      decidedFlow: "flow" in draft ? draft.flow || "" : decision.flow || "",
     });
   }
   return "";

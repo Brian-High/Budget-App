@@ -45,6 +45,7 @@ from flow import (  # noqa: E402
     match_account_transfers,
     match_card_payments,
 )
+from investing import investment_name, looks_like_investment  # noqa: E402
 from merchant_rules import load_rules, match_merchant_rule, normalize_description  # noqa: E402
 from plot_categories import (  # noqa: E402
     CORE_CATEGORIES,
@@ -320,14 +321,84 @@ def build_fixture() -> dict:
             ("CITY WATER UTILITY", "bank", "46.80"),
             ("VENMO PAYMENT TO MARCUS L", "bank", "65.00"),
             ("CHECK #1042", "bank", "250.00"),
+            # Money moved into a brokerage, and the two shapes that only look
+            # like it: an insurer at a firm that also sells insurance, and a
+            # withdrawal coming back.
+            ("ROBINHOOD SECURITIES", "bank", "250.00"),
+            ("FIDELITY INVESTMENTS", "bank", "300.00"),
+            ("ROTH IRA CONTRIBUTION", "bank", "150.00"),
+            ("FIDELITY INSURANCE PREMIUM", "bank", "180.00"),
+            ("FIDELITY BROKERAGE FEE", "bank", "4.95"),
+            ("ROBINHOOD SECURITIES", "bank", "-250.00"),
             ("AMAZON RETURN", "", "-42.00"),
             ("PAYMENT RECEIVED", "", "-500.00"),
             ("WHOLEFDS MKT 102", "", "58.40"),
         )
     ]
 
+    # The detection itself, so the two implementations agree on the words and
+    # not only on the sample's rows.
+    investment_cases = [
+        {
+            "description": description,
+            "investing": looks_like_investment(description),
+            "name": investment_name(description),
+        }
+        for description in (
+            "ROBINHOOD SECURITIES",
+            "FIDELITY INVESTMENTS",
+            "VANGUARD BUY",
+            "CHARLES SCHWAB BROKERAGE",
+            "WEBULL",
+            "M1 FINANCE",
+            "MERRILL LYNCH",
+            "ROTH IRA CONTRIBUTION",
+            "401K CONTRIBUTION",
+            "BROKERAGE TRANSFER",
+            "FIDELITY INSURANCE PREMIUM",
+            "FIDELITY TITLE COMPANY",
+            "THE STASH HOTEL",
+            "MERRILL STREET CAFE",
+            "ROBINHOOD WITHDRAWAL",
+            "FIDELITY BROKERAGE FEE",
+            "RENT PAYMENT PARK AVENUE APTS",
+            "CITY WATER UTILITY",
+        )
+    ]
+
+    # The cash flow the web app draws, so the two implementations are pinned to
+    # the same totals. Both read the same flows, and both leave Investing out of
+    # the spending by default.
+    from cash_flow import build_cash_flow_model
+    from plot_categories import display_category_for
+
+    default_off = {"One-offs", "Investing"}
+    cash = build_cash_flow_model(
+        rows=rows,
+        flows=flows,
+        category_for=display_category_for,
+        is_off=lambda category: category in default_off,
+    )
+    cash_as_spent = build_cash_flow_model(
+        rows=rows,
+        flows=flows,
+        category_for=display_category_for,
+        is_off=lambda category: category in default_off,
+        investing_in_spending=True,
+    )
+
     return {
         "today": TODAY.isoformat(),
+        "cash_flow": {
+            "total_in": cash["total_in"],
+            "total_out": cash["total_out"],
+            "total_invested": cash["total_invested"],
+            "net": cash["net"],
+            "savings_rate": cash["savings_rate"],
+            "months": cash["months"],
+            "as_spent_total_out": cash_as_spent["total_out"],
+            "as_spent_net": cash_as_spent["net"],
+        },
         "flow": {
             "counts": flow_counts,
             "pairs": len(flows.pairs),
@@ -357,6 +428,7 @@ def build_fixture() -> dict:
                     "WATER BILL PAYMENT",
                 )
             },
+            "investment_cases": investment_cases,
         },
         "parse_date": dates,
         "parse_money": money,

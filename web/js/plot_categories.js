@@ -234,10 +234,15 @@ export function getLastRuleHits() {
  * One definition, so a raw bank label resolves the same way wherever it is
  * read: the charts, the analyzer and the cash flow. A merchant rule wins over
  * the bank's own label, and "One-offs" written into a statement is an answer.
+ *
+ * A row filed as Investing is Investing, whatever its description says: the
+ * visitor's own answer is the most specific thing there is, and the cash flow
+ * reads this to know a charge was filed as an investment by hand.
  */
 export function displayCategoryFor(row) {
   const rawCat = String(row?.category || "").trim();
   if (rawCat && isOneOffs(rawCat)) return ONE_OFFS;
+  if (rawCat && isInvestingCategory(rawCat)) return INVESTING_CATEGORY;
   return refineCategory(row?.description || "", rawCat, {
     normalizeBank: normalizeCategory,
     useRules: true,

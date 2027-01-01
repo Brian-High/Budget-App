@@ -226,6 +226,26 @@ def normalize_category(raw: str) -> str:
     return label  # unknown raw labels kept as-is
 
 
+def display_category_for(row: dict) -> str:
+    """The category a row is shown under, before any per-charge decision.
+
+    One definition, so a raw bank label resolves the same way wherever it is
+    read. Mirrors ``displayCategoryFor`` in ``web/js/plot_categories.js``: a
+    row filed as One-offs or Investing is that, whatever its description says.
+    """
+    raw = str(row.get("category") or "").strip()
+    if raw == "One-offs":
+        return "One-offs"
+    if raw == INVESTING_CATEGORY:
+        return INVESTING_CATEGORY
+    return refine_category(
+        str(row.get("description") or ""),
+        raw,
+        normalize_bank=normalize_category,
+        use_rules=True,
+    )
+
+
 def load_transactions(
     path: Path | None = None,
     cards: set[str] | None = None,

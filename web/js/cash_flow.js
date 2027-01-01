@@ -22,7 +22,7 @@
 
 import { BANK, isBankRow } from "./bank_accounts.js";
 import { INCOME, INVESTING, REFUND, SPENDING, TRANSFER, flowForRow } from "./flow.js";
-import { normalizeCategory } from "./plot_categories.js";
+import { INVESTING_CATEGORY, normalizeCategory } from "./plot_categories.js";
 
 export const IN = "in";
 export const OUT = "out";
@@ -171,19 +171,25 @@ export function buildCashFlowModel({
     if (keep && !keep.has(account)) continue;
     const flow = flowForRow(flows, row);
     let side = cashSide(flow);
+    // A row the visitor filed as Investing is money invested, whatever the
+    // statement's own wording suggested: the category is their answer, and the
+    // sheet offers it on every charge, one or all from a merchant.
+    const category = shown(row);
+    if (category === INVESTING_CATEGORY && side !== IN) side = INVESTED;
     if (!side) continue;
     const ym = monthOf(row.transaction_date);
     if (!ym) continue;
     if (!dateInRange(row, dateRange)) continue;
-    // A switched-off category is out of the totals everywhere else, so it is out
-    // here too. One-offs starts off, which keeps the mode consistent with the
-    // rest of the app rather than quietly counting what the charts do not.
-    const category = shown(row);
-    if (isOff && isOff(category)) continue;
     // With the Investing switch on, money moved into a brokerage is counted as
     // money spent rather than money kept, so the out side matches the spending
     // charts when the visitor asks it to.
     if (side === INVESTED && investingInSpending) side = OUT;
+    // A switched-off category is out of the totals everywhere else, so it is out
+    // here too. One-offs starts off, which keeps the mode consistent with the
+    // rest of the app rather than quietly counting what the charts do not. The
+    // investing rows have already been moved to the out side by the line above,
+    // so the Investing switch is not asked about them twice.
+    if (side !== INVESTED && isOff && isOff(category)) continue;
 
     const amount = Math.abs(Number(row.amount) || 0);
     if (!amount) continue;
@@ -276,9 +282,11 @@ function monthDetail(entry, ym) {
     const byName = new Map();
     for (const item of entry.rows) {
       if (item.side !== side) continue;
+      // Income and investing read by description — the employer, the brokerage —
+      // because neither is a spending category. Spending reads by category.
       const name =
-        side === IN
-          ? String(item.row.description || "").trim() || "Money in"
+        side === IN || side === INVESTED
+          ? String(item.row.description || "").trim() || (side === IN ? "Money in" : "Invested")
           : item.category || "Uncategorized";
       const bucket = byName.get(name) || { name, amount: 0, rows: [] };
       bucket.amount += item.amount;

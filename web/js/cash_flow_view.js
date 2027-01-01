@@ -7,7 +7,7 @@
 
 import { cardColor } from "./palette.js";
 import { escapeHtml, moneyExact } from "./tx_list.js";
-import { IN, OUT, SIDE_LABELS, monthCountLabel } from "./cash_flow.js";
+import { IN, INVESTED, OUT, SIDE_LABELS, monthCountLabel } from "./cash_flow.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -32,14 +32,18 @@ export function rateLabel(rate) {
 }
 
 /**
- * The three numbers at the top: what came in, what went out, and what was kept.
+ * The numbers at the top: what came in, what went out, what was invested, and
+ * what was kept.
  *
  * The savings rate is the year's net over its income, so it is the share of the
- * money that arrived which did not leave again.
+ * money that arrived which did not leave again. Money moved into a brokerage
+ * counts as kept, which is the whole point of showing it beside the spending
+ * rather than inside it.
  */
 export function summaryHtml(model) {
   if (!model.monthCount) return "";
   const rate = model.savingsRate;
+  const invested = Number(model.totalInvested) || 0;
   return `
     <div class="cf-metrics">
       <div class="cf-metric">
@@ -50,6 +54,14 @@ export function summaryHtml(model) {
         <div class="label">Money out</div>
         <div class="value cf-out">${escapeHtml(moneyWhole(model.totalOut))}</div>
       </div>
+      ${
+        invested
+          ? `<div class="cf-metric">
+        <div class="label">Invested</div>
+        <div class="value cf-invested">${escapeHtml(moneyWhole(invested))}</div>
+      </div>`
+          : ""
+      }
       <div class="cf-metric">
         <div class="label">Kept</div>
         <div class="value ${model.net < 0 ? "cf-net-down" : "cf-net-up"}">${escapeHtml(moneyWhole(model.net))}</div>
@@ -59,7 +71,8 @@ export function summaryHtml(model) {
         <div class="value">${escapeHtml(rateLabel(rate))}</div>
       </div>
     </div>
-    ${rate ? "" : `<p class="caption cf-rate-note">${escapeHtml(rateNote(model))}</p>`}`;
+    ${rate ? "" : `<p class="caption cf-rate-note">${escapeHtml(rateNote(model))}</p>`}
+    ${invested ? `<p class="caption cf-invested-note">Invested money counts as kept, not spent.</p>` : ""}`;
 }
 
 /**
@@ -75,17 +88,23 @@ export function rateNote(model) {
 }
 
 /**
- * The month bars: money in above the line, money out below it.
+ * The month bars: money in above the line, money out and money invested below.
  *
  * A single axis either side of a zero line, so a month where the two are close
  * reads as a short pair rather than two unrelated columns. The net line is drawn
  * on the same scale, which is what makes "this month was thin" visible.
+ *
+ * Investing is drawn as a second, stacked piece under the spending, in its own
+ * colour, so a month's out side is "what I spent, and what I kept in a
+ * brokerage" in one column rather than two charts to compare.
  */
 export function chartHtml(model) {
   if (!model.months.length) return "";
-  // Each side is scaled to the same peak so in and out are comparable.
+  // Each side is scaled to the same peak so in and out are comparable. The out
+  // side is spending plus investing, so the two stacked pieces fit the peak.
   const peak = Math.max(model.peak, 1);
   const barPct = (value) => `${Math.max(1.5, (value / peak) * 100).toFixed(1)}%`;
+  const hasInvested = (model.totalInvested || 0) > 0;
   return `
     <div class="cf-chart" role="img" aria-label="${escapeHtml(chartLabel(model))}">
       <div class="cf-plot">
@@ -98,7 +117,7 @@ export function chartHtml(model) {
               class="cf-month${model.selected === bar.month ? " selected" : ""}"
               data-cf-month="${escapeHtml(bar.month)}"
               aria-pressed="${model.selected === bar.month ? "true" : "false"}"
-              aria-label="${escapeHtml(bar.label)}: ${escapeHtml(moneyWhole(bar.in))} in, ${escapeHtml(moneyWhole(bar.out))} out, ${escapeHtml(moneyWhole(bar.net))} kept"
+              aria-label="${escapeHtml(bar.label)}: ${escapeHtml(moneyWhole(bar.in))} in, ${escapeHtml(moneyWhole(bar.out))} out, ${escapeHtml(moneyWhole(bar.net))} kept${bar.invested ? `, ${escapeHtml(moneyWhole(bar.invested))} invested` : ""}"
             >
               <span class="cf-side cf-side-in">
                 <span class="cf-bar cf-bar-in" style="height:${barPct(bar.in)}"></span>
@@ -106,6 +125,7 @@ export function chartHtml(model) {
               <span class="cf-zero" aria-hidden="true"></span>
               <span class="cf-side cf-side-out">
                 <span class="cf-bar cf-bar-out" style="height:${barPct(bar.out)}"></span>
+                ${bar.invested ? `<span class="cf-bar cf-bar-invested" style="height:${barPct(bar.invested)}"></span>` : ""}
               </span>
               <span class="cf-month-label">${escapeHtml(bar.short)}</span>
             </button>`,
@@ -116,6 +136,7 @@ export function chartHtml(model) {
       <ul class="cf-legend">
         <li><span class="cf-swatch cf-in"></span>${escapeHtml(SIDE_LABELS[IN])}</li>
         <li><span class="cf-swatch cf-out"></span>${escapeHtml(SIDE_LABELS[OUT])}</li>
+        ${hasInvested ? `<li><span class="cf-swatch cf-invested"></span>Invested</li>` : ""}
         <li><span class="cf-swatch cf-net"></span>Kept</li>
       </ul>
       ${netChartHtml(model)}
@@ -124,7 +145,9 @@ export function chartHtml(model) {
 
 /** The chart's text alternative: the year in one sentence. */
 export function chartLabel(model) {
-  return `${monthCountLabel(model.monthCount)} of cash flow: ${moneyWhole(model.totalIn)} in, ${moneyWhole(model.totalOut)} out, ${moneyWhole(model.net)} kept.`;
+  const invested = Number(model.totalInvested) || 0;
+  const investedPart = invested ? `, ${moneyWhole(invested)} invested` : "";
+  return `${monthCountLabel(model.monthCount)} of cash flow: ${moneyWhole(model.totalIn)} in, ${moneyWhole(model.totalOut)} out${investedPart}, ${moneyWhole(model.net)} kept.`;
 }
 
 /**
@@ -178,11 +201,12 @@ export function netNote(model) {
 
 /** The one-line summary of a selected month. */
 function monthSummaryHtml(detail) {
+  const invested = Number(detail.invested) || 0;
   return `
     <button type="button" class="cf-summary" data-cf-month-close aria-label="Close ${escapeHtml(detail.label)}">
       <span class="cf-summary-text">
         <span class="cf-summary-month">${escapeHtml(detail.label)}</span>
-        <span class="cf-summary-count">${escapeHtml(moneyWhole(detail.in))} in · ${escapeHtml(moneyWhole(detail.out))} out</span>
+        <span class="cf-summary-count">${escapeHtml(moneyWhole(detail.in))} in · ${escapeHtml(moneyWhole(detail.out))} out${invested ? ` · ${escapeHtml(moneyWhole(invested))} invested` : ""}</span>
       </span>
       <span class="cf-summary-net ${detail.net < 0 ? "cf-net-down" : "cf-net-up"}">${escapeHtml(moneyWhole(detail.net))} kept <span aria-hidden="true">×</span></span>
     </button>`;
@@ -191,7 +215,7 @@ function monthSummaryHtml(detail) {
 /** One group row: a name, a share, and the way into its charges. */
 function groupRow(group, total, side, { open, openHtml, rowsById }) {
   const pct = total > 0 ? (group.amount / total) * 100 : 0;
-  const tone = side === IN ? "cf-in" : "cf-out";
+  const tone = side === IN ? "cf-in" : side === INVESTED ? "cf-invested" : "cf-out";
   return `
     <div class="cf-group${open ? " open" : ""}" data-cf-group-wrap>
       <button type="button" class="cf-group-row" data-cf-group="${escapeHtml(group.name)}" data-cf-side="${side}" aria-expanded="${open ? "true" : "false"}">
@@ -239,6 +263,14 @@ export function monthDetailHtml({ detail, openGroup = null, openHtml = "" }) {
 
       <p class="section-label">Where it went</p>
       ${groupHtml(detail.outCategories, detail.out, OUT)}
+
+      ${
+        (detail.investedGroups || []).length
+          ? `<p class="section-label">Invested</p>
+      ${groupHtml(detail.investedGroups, detail.invested, INVESTED)}
+      <p class="caption cf-invested-note">Money moved into a brokerage. It is still yours, so it counts as kept.</p>`
+          : ""
+      }
     </section>`;
 }
 

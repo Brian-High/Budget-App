@@ -27,7 +27,7 @@ export function filtersAreActive({ preset, selectedCards, cards, categoriesOff =
   return preset !== "ytd" || cardsNarrowed || Boolean(categoriesOff);
 }
 
-export function matchingSpendRows(rows, { cards = null, dateRange = null, flows = null } = {}) {
+export function matchingSpendRows(rows, { cards = null, dateRange = null, flows = null, isOff = null } = {}) {
   return rows.filter((row) => {
     const card = String(row.card || "").trim();
     if (!card) return false;
@@ -36,8 +36,10 @@ export function matchingSpendRows(rows, { cards = null, dateRange = null, flows 
     // leaving it out would make this count disagree with the totals beside it.
     if (Number(row.amount) === 0) return false;
     // A switched-off category is out of the totals, so it is out of this count
-    // too; otherwise the caption would promise more than the charts show.
-    if (row.categoryOff) return false;
+    // too; otherwise the caption would promise more than the charts show. The
+    // caller passes the switch test because only it knows how a row's category
+    // resolves — a decision, a bank label, a flow.
+    if (isOff ? isOff(row) : row.categoryOff) return false;
     if (dateRange && !dateRange.containsIso(row.transaction_date)) return false;
     // The count beside the charts has to agree with the charts: a transfer,
     // income or refund is not in the totals, so it is not in this count. Money
