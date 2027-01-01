@@ -55,7 +55,20 @@ function sampleRows() {
 
 function sampleModel(options = {}) {
   const rows = sampleRows();
-  return buildCashFlowModel({ rows, flows: buildFlowModel({ rows }), categoryFor: displayCategoryFor, ...options });
+  return buildCashFlowModel({ rows, flows: buildFlowModel({ rows }), categoryFor: shownFor, ...options });
+}
+
+/**
+ * The category resolver the app uses: a decision first, then the statement.
+ *
+ * The cash flow asks ``categoryFor`` whether a row was filed by hand, so a test
+ * that passed the statement-only resolver would look as though every row had
+ * been. This is the same order ``shownCategoryFor`` uses.
+ */
+function shownFor(row) {
+  const shown = displayCategoryFor(row);
+  if (shown) return shown;
+  return "";
 }
 
 function row(overrides) {
@@ -222,7 +235,7 @@ test("a date range narrows the year", () => {
   const range = {
     containsIso: (iso) => String(iso).startsWith("2026-06"),
   };
-  const model = buildCashFlowModel({ rows, flows, dateRange: range, categoryFor: displayCategoryFor });
+  const model = buildCashFlowModel({ rows, flows, dateRange: range, categoryFor: shownFor });
   assert.deepEqual(model.months, ["2026-06"]);
   const june = model.bars[0];
   assert.ok(june.in > 0 && june.out > 0);
@@ -235,7 +248,7 @@ test("an account filter drops the others", () => {
     rows,
     flows,
     accounts: ["Checking ••3756"],
-    categoryFor: displayCategoryFor,
+    categoryFor: shownFor,
   });
   assert.deepEqual(onlyBank.accounts, ["Checking ••3756"]);
   // The cards' own purchases are gone, so the out side is smaller.
@@ -259,11 +272,11 @@ test("One-offs off by default means a one-off charge is not counted", () => {
     row({ description: "WEDDING GIFT", amount: "1500.00", category: "One-offs", card: "Amex" }),
   ];
   const flows = buildFlowModel({ rows });
-  const on = buildCashFlowModel({ rows, flows, categoryFor: displayCategoryFor });
+  const on = buildCashFlowModel({ rows, flows, categoryFor: shownFor });
   const off = buildCashFlowModel({
     rows,
     flows,
-    categoryFor: displayCategoryFor,
+    categoryFor: shownFor,
     isOff: (category) => category === "One-offs",
   });
   assert.ok(Math.abs(on.totalOut - off.totalOut - 1500) < 1e-6);
@@ -457,8 +470,8 @@ test("a charge the visitor marked income moves to the money-in side", () => {
     decisions,
     flowFor: (r) => (r.tx_id === target.tx_id ? "income" : ""),
   });
-  const before = buildCashFlowModel({ rows, flows: buildFlowModel({ rows }), categoryFor: displayCategoryFor });
-  const after = buildCashFlowModel({ rows, flows, categoryFor: displayCategoryFor });
+  const before = buildCashFlowModel({ rows, flows: buildFlowModel({ rows }), categoryFor: shownFor });
+  const after = buildCashFlowModel({ rows, flows, categoryFor: shownFor });
   assert.ok(after.totalOut < before.totalOut, "the rent left the out side");
   assert.ok(after.totalIn > before.totalIn, "and joined the in side");
 });
@@ -476,7 +489,7 @@ test("the view preference is kept in the decisions record", () => {
 test("every row is on at most one side, and a transfer on neither", () => {
   const rows = sampleRows();
   const flows = buildFlowModel({ rows });
-  const model = buildCashFlowModel({ rows, flows, categoryFor: displayCategoryFor });
+  const model = buildCashFlowModel({ rows, flows, categoryFor: shownFor });
   // The out side is exactly the spending rows the charts total.
   const spendingRows = rows.filter((r) => flowForRow(flows, r)?.kind === "spending");
   const spendingTotal = spendingRows.reduce((sum, r) => sum + Math.abs(Number(r.amount)), 0);

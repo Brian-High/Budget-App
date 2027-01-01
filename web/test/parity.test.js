@@ -323,6 +323,15 @@ test("investing detection matches Python", () => {
     assert.equal(looksLikeInvestment(row.description), row.investing, row.description);
     assert.equal(investmentName(row.description), row.name, row.description);
   }
+  // The direction the bank's Type column supplies, which is what decides a
+  // "Withdrawal to ROBINHOOD" contribution.
+  for (const row of fixture.flow.investment_direction_cases) {
+    assert.equal(
+      looksLikeInvestment(row.description, { direction: row.direction }),
+      row.investing,
+      `${row.description} (${row.direction || "no direction"})`,
+    );
+  }
 });
 
 test("the cash flow totals match Python", () => {

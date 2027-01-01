@@ -12,6 +12,7 @@ import unittest
 from dataclasses import asdict
 from pathlib import Path
 
+from cash_flow import build_cash_flow_model
 from flow import (
     INCOME,
     INVESTING,
@@ -24,6 +25,7 @@ from investing import investment_name, looks_like_investment
 from plot_categories import (
     INVESTING_CATEGORY,
     aggregate,
+    display_category_for,
     load_transactions,
 )
 
@@ -84,7 +86,91 @@ class DetectionTests(unittest.TestCase):
             "TRADITIONAL IRA DEPOSIT",
             "INVESTMENT ACCOUNT",
         ):
+            # A line that names a place to invest and reads like money into it
+            # counts without the caller having to say which way the money went.
+            self.assertTrue(looks_like_investment(line, direction="out"), line)
+        # And the ones that name a place on their own count without a direction.
+        for line in (
+            "ROBINHOOD SECURITIES",
+            "FIDELITY INVESTMENTS",
+            "VANGUARD BUY",
+            "CHARLES SCHWAB BROKERAGE",
+            "E*TRADE TRANSFER",
+            "WEBULL",
+            "BETTERMENT",
+            "WEALTHFRONT",
+            "ACORNS INVEST",
+            "STASH TRANSFER",
+            "M1 FINANCE",
+            "COINBASE",
+            "MERRILL LYNCH",
+            "TD AMERITRADE",
+            "BROKERAGE TRANSFER",
+            "ROTH IRA CONTRIBUTION",
+            "401K CONTRIBUTION",
+            "TRADITIONAL IRA DEPOSIT",
+        ):
             self.assertTrue(looks_like_investment(line), line)
+
+    def test_the_big_firms_count(self):
+        for line in (
+            "ROBINHOOD",
+            "ROBINHOOD DEBITS",
+            "Robinhood Funding",
+            "FIDELITY",
+            "FIDELITY ACCOUNT",
+            "FIDELITY INVESTMENTS",
+            "VANGUARD",
+            "VANGUARD BUY INVESTMENT",
+            "CHARLES SCHWAB",
+            "SCHWAB BROKERAGE MONEYLINK",
+            "E*TRADE",
+            "MORGAN STANLEY",
+            "TD AMERITRADE",
+            "MERRILL",
+            "MERRILL EDGE",
+            "INTERACTIVE BROKERS",
+            "IBKR",
+            "WEBULL",
+            "PUBLIC.COM",
+            "SOFI INVEST",
+            "ALLY INVEST",
+            "WEALTHFRONT",
+            "BETTERMENT",
+            "ACORNS INVEST",
+            "STASH TRANSFER",
+            "M1 FINANCE",
+            "COINBASE",
+            "KRAKEN",
+            "GEMINI",
+            "CRYPTO.COM",
+            "FUNDRISE",
+            "EMPOWER",
+            "T. ROWE PRICE",
+            "EDWARD JONES",
+            "JPMORGAN SELF-DIRECTED",
+        ):
+            self.assertTrue(looks_like_investment(line, direction="out"), line)
+
+    def test_a_capital_one_360_withdrawal_to_robinhood_is_a_contribution(self):
+        # The bank's own word for money leaving checking is "Withdrawal", which
+        # at a broker would mean the opposite. The direction comes from the Type
+        # column, so the description's word cannot veto a real contribution.
+        for line in (
+            "Withdrawal to ROBINHOOD",
+            "WITHDRAWAL TO ROBINHOOD SECURITIES",
+            "Withdrawal to Fidelity",
+            "Withdrawal to VANGUARD",
+            "WITHDRAWAL TO CHARLES SCHWAB",
+            "Deposit to ROBINHOOD",
+        ):
+            self.assertTrue(looks_like_investment(line, direction="out"), line)
+        # The same line arriving instead of leaving is money coming back.
+        self.assertFalse(looks_like_investment("Withdrawal to ROBINHOOD", direction="in"))
+        # And a card purchase at a payment app is spending, whatever its name.
+        self.assertFalse(
+            looks_like_investment("Debit Card Purchase - Cash App Cash App Ca", direction="out")
+        )
 
     def test_an_insurance_premium_at_fidelity_is_not_investing(self):
         # The false positive the owner named: Fidelity is an insurer too.
@@ -96,13 +182,17 @@ class DetectionTests(unittest.TestCase):
 
     def test_money_coming_back_out_is_not_a_contribution(self):
         for line in (
-            "ROBINHOOD WITHDRAWAL",
             "VANGUARD SELL",
             "SCHWAB DIVIDEND",
             "FIDELITY INVESTMENTS SALE",
-            "COINBASE WITHDRAWAL",
+            "COINBASE REDEMPTION",
         ):
             self.assertFalse(looks_like_investment(line), line)
+            self.assertFalse(looks_like_investment(line, direction="out"), line)
+        # A bank's "withdrawal" is money leaving checking, so it is a
+        # contribution when the description names a firm.
+        self.assertTrue(looks_like_investment("ROBINHOOD WITHDRAWAL", direction="out"))
+        self.assertFalse(looks_like_investment("COINBASE WITHDRAWAL", direction="in"))
         self.assertFalse(looks_like_investment("FIDELITY BROKERAGE FEE"))
         self.assertFalse(looks_like_investment("SCHWAB COMMISSION"))
 
@@ -186,6 +276,78 @@ class TotalsTests(unittest.TestCase):
         invested = [entry for entry in loaded if entry["category"] == INVESTING_CATEGORY]
         self.assertEqual(len(invested), 36)
         self.assertEqual(round(sum(entry["amount"] for entry in invested), 2), 8400)
+
+
+class CapitalOneTests(unittest.TestCase):
+    """The owner's own statement layout, through the real importer."""
+
+    STATEMENT = (
+        "Account Number,Transaction Description,Transaction Date,Transaction Type,"
+        "Transaction Amount,Balance\n"
+        "3756,Withdrawal to ROBINHOOD,2026-01-03,Debit,250.00,4750.00\n"
+        "3756,Robinhood Funding,2026-02-03,Debit,250.00,4500.00\n"
+        "3756,ROBINHOOD DEBITS,2026-03-03,Debit,250.00,4250.00\n"
+        "3756,Withdrawal to Fidelity,2026-01-14,Debit,300.00,4450.00\n"
+        "3756,FIDELITY INVESTMENTS,2026-02-14,Debit,300.00,4150.00\n"
+        "3756,VANGUARD BUY INVESTMENT,2026-01-20,Debit,150.00,4300.00\n"
+        "3756,SCHWAB BROKERAGE MONEYLINK,2026-02-20,Debit,150.00,4000.00\n"
+        "3756,Withdrawal to ROBINHOOD,2026-03-25,Credit,100.00,4100.00\n"
+        "3756,Debit Card Purchase - Cash App Cash App Ca,2026-03-04,Debit,18.00,3982.00\n"
+        "3756,FIDELITY INSURANCE PREMIUM,2026-03-05,Debit,180.00,3802.00\n"
+        "3756,RENT PAYMENT PARK AVENUE APTS,2026-03-02,Debit,1850.00,1952.00\n"
+        "3756,ACME CORP DIRECT DEP,2026-03-01,Credit,2875.44,3802.44\n"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = numbered([("3756_Checking.csv", cls.STATEMENT.encode())])
+        cls.flows = build_flow_model(cls.rows)
+
+    def find(self, description, direction="out"):
+        return next(
+            row
+            for row in self.rows
+            if row["description"] == description and row["direction"] == direction
+        )
+
+    def test_the_contributions_are_investing(self):
+        for description in (
+            "Withdrawal to ROBINHOOD",
+            "Robinhood Funding",
+            "ROBINHOOD DEBITS",
+            "Withdrawal to Fidelity",
+            "FIDELITY INVESTMENTS",
+            "VANGUARD BUY INVESTMENT",
+            "SCHWAB BROKERAGE MONEYLINK",
+        ):
+            row = self.find(description)
+            self.assertEqual(self.flows.flow_for(row)["kind"], INVESTING, description)
+
+    def test_the_money_coming_back_is_not(self):
+        back = self.find("Withdrawal to ROBINHOOD", "in")
+        self.assertNotEqual(self.flows.flow_for(back)["kind"], INVESTING)
+
+    def test_ordinary_spending_is_still_spending(self):
+        for description in (
+            "Debit Card Purchase - Cash App Cash App Ca",
+            "FIDELITY INSURANCE PREMIUM",
+            "RENT PAYMENT PARK AVENUE APTS",
+        ):
+            row = self.find(description)
+            self.assertEqual(self.flows.flow_for(row)["kind"], SPENDING, description)
+
+    def test_the_contributions_reach_the_cash_flow_as_invested(self):
+        model = build_cash_flow_model(
+            rows=self.rows,
+            flows=self.flows,
+            category_for=display_category_for,
+            is_off=lambda category: category in {"One-offs", INVESTING_CATEGORY},
+        )
+        # January 700, February 700, March 250.
+        self.assertAlmostEqual(model["total_invested"], 1650.00, places=2)
+        # The spending is the rent, the Cash App purchase and the premium.
+        self.assertAlmostEqual(model["total_out"], 1850 + 18 + 180, places=2)
+        self.assertAlmostEqual(model["total_in"], 2875.44 + 100, places=2)
 
 
 if __name__ == "__main__":

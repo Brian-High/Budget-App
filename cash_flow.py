@@ -112,8 +112,13 @@ def build_cash_flow_model(
         flow = flows.flow_for(row) if flows is not None else None
         side = cash_side(flow)
         category = str(category_for(row) or "").strip() if category_for else str(row.get("category") or "").strip()
-        # A row the visitor filed as Investing is money invested, whatever the
-        # statement's own wording suggested.
+        # A row the visitor filed as a spending category is spending, whatever
+        # the detection read. A row they filed as Investing is money invested.
+        # Only a row with no answer of its own takes the flow's reading.
+        # "Uncategorized" is not an answer.
+        filed = bool(category) and category not in (INVESTING_CATEGORY, "Uncategorized")
+        if side == INVESTED and filed:
+            side = OUT
         if category == INVESTING_CATEGORY and side != IN:
             side = INVESTED
         if not side:

@@ -192,93 +192,231 @@
     "investment_cases": [
       {
         "description": "ROBINHOOD SECURITIES",
+        "direction": "",
         "investing": true,
         "name": "Robinhood"
       },
       {
         "description": "FIDELITY INVESTMENTS",
+        "direction": "",
         "investing": true,
         "name": "Fidelity Investments"
       },
       {
         "description": "VANGUARD BUY",
+        "direction": "",
         "investing": true,
         "name": "Vanguard"
       },
       {
         "description": "CHARLES SCHWAB BROKERAGE",
+        "direction": "",
         "investing": true,
         "name": "Charles Schwab"
       },
       {
         "description": "WEBULL",
+        "direction": "",
         "investing": true,
         "name": "Webull"
       },
       {
         "description": "M1 FINANCE",
+        "direction": "",
         "investing": true,
         "name": "M1 Finance"
       },
       {
         "description": "MERRILL LYNCH",
+        "direction": "",
         "investing": true,
         "name": "Merrill Lynch"
       },
       {
         "description": "ROTH IRA CONTRIBUTION",
+        "direction": "",
         "investing": true,
         "name": ""
       },
       {
         "description": "401K CONTRIBUTION",
+        "direction": "",
         "investing": true,
         "name": ""
       },
       {
         "description": "BROKERAGE TRANSFER",
+        "direction": "",
         "investing": true,
         "name": ""
       },
       {
         "description": "FIDELITY INSURANCE PREMIUM",
+        "direction": "",
         "investing": false,
         "name": "Fidelity"
       },
       {
         "description": "FIDELITY TITLE COMPANY",
+        "direction": "",
         "investing": false,
         "name": "Fidelity"
       },
       {
         "description": "THE STASH HOTEL",
+        "direction": "",
         "investing": false,
         "name": "Stash"
       },
       {
         "description": "MERRILL STREET CAFE",
+        "direction": "",
         "investing": false,
         "name": "Merrill"
       },
       {
         "description": "ROBINHOOD WITHDRAWAL",
-        "investing": false,
+        "direction": "",
+        "investing": true,
         "name": "Robinhood"
       },
       {
         "description": "FIDELITY BROKERAGE FEE",
+        "direction": "",
         "investing": false,
         "name": "Fidelity Brokerage"
       },
       {
         "description": "RENT PAYMENT PARK AVENUE APTS",
+        "direction": "",
         "investing": false,
         "name": ""
       },
       {
         "description": "CITY WATER UTILITY",
+        "direction": "",
         "investing": false,
         "name": ""
+      },
+      {
+        "description": "Withdrawal to ROBINHOOD",
+        "direction": "",
+        "investing": true,
+        "name": "Robinhood"
+      },
+      {
+        "description": "ROBINHOOD DEBITS",
+        "direction": "",
+        "investing": true,
+        "name": "Robinhood"
+      },
+      {
+        "description": "Robinhood Funding",
+        "direction": "",
+        "investing": true,
+        "name": "Robinhood"
+      },
+      {
+        "description": "Withdrawal to Fidelity",
+        "direction": "",
+        "investing": false,
+        "name": "Fidelity"
+      },
+      {
+        "description": "SCHWAB BROKERAGE MONEYLINK",
+        "direction": "",
+        "investing": true,
+        "name": "Schwab"
+      },
+      {
+        "description": "IBKR",
+        "direction": "",
+        "investing": true,
+        "name": "IBKR"
+      },
+      {
+        "description": "CRYPTO.COM",
+        "direction": "",
+        "investing": true,
+        "name": "Crypto.com"
+      },
+      {
+        "description": "Debit Card Purchase - Cash App Cash App Ca",
+        "direction": "",
+        "investing": false,
+        "name": ""
+      }
+    ],
+    "investment_direction_cases": [
+      {
+        "description": "Withdrawal to ROBINHOOD",
+        "direction": "out",
+        "investing": true
+      },
+      {
+        "description": "Withdrawal to Fidelity",
+        "direction": "out",
+        "investing": true
+      },
+      {
+        "description": "Withdrawal to ROBINHOOD",
+        "direction": "in",
+        "investing": false
+      },
+      {
+        "description": "ROBINHOOD SECURITIES",
+        "direction": "in",
+        "investing": false
+      },
+      {
+        "description": "FIDELITY",
+        "direction": "out",
+        "investing": true
+      },
+      {
+        "description": "FIDELITY",
+        "direction": "",
+        "investing": false
+      },
+      {
+        "description": "INVESTMENT ACCOUNT",
+        "direction": "out",
+        "investing": true
+      },
+      {
+        "description": "INVESTMENT ACCOUNT",
+        "direction": "",
+        "investing": false
+      },
+      {
+        "description": "ROBINHOOD SELL",
+        "direction": "out",
+        "investing": false
+      },
+      {
+        "description": "ROBINHOOD WITHDRAWAL",
+        "direction": "out",
+        "investing": true
+      },
+      {
+        "description": "ROBINHOOD WITHDRAWAL",
+        "direction": "",
+        "investing": true
+      },
+      {
+        "description": "VANGUARD SELL",
+        "direction": "out",
+        "investing": false
+      },
+      {
+        "description": "FIDELITY BROKERAGE FEE",
+        "direction": "out",
+        "investing": false
+      },
+      {
+        "description": "Debit Card Purchase - Cash App Cash App Ca",
+        "direction": "out",
+        "investing": false
       }
     ]
   },
