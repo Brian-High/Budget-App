@@ -68,6 +68,15 @@ function emptyStore() {
     merchant: {},
     category: {},
     note: {},
+    // The categories the visitor invented in the sheet, under their own names.
+    //
+    // A category is otherwise only real because a statement row, a rename or a
+    // rule names it. One made up in the sheet and filed on a single charge is
+    // real to the visitor — they can see it on that charge and in Filters — but
+    // nothing durable named it, so a re-upload lost it and a backup never
+    // carried it. Kept apart from the renames because it is not a rename: there
+    // is no bank name underneath it to go back to.
+    known: [],
     // Which categories the visitor has switched off. Kept here so it travels
     // with the backup file and lives in the same record as everything else the
     // visitor decided.
@@ -232,6 +241,18 @@ export function normalizeDecisions(raw) {
     out.categories = { off: clean(switches.off), on: clean(switches.on) };
   }
 
+  // Categories the visitor invented. Names only, in the order they were made, so
+  // a backup made on one browser brings them back on another.
+  if (Array.isArray(raw.known)) {
+    const seen = new Set();
+    for (const name of raw.known) {
+      const label = text(name, 60);
+      if (!label || seen.has(label)) continue;
+      seen.add(label);
+      out.known.push(label);
+    }
+  }
+
   if (DECIDABLE_VIEWS.includes(raw.view)) out.view = raw.view;
 
   for (const [id, note] of Object.entries(raw.note || {})) {
@@ -255,6 +276,9 @@ export function countDecisions(decisions) {
     Object.keys(d.merchant || {}).length +
     Object.keys(d.category || {}).length +
     Object.keys(d.note || {}).length +
+    // A category the visitor invented is a change worth counting and worth
+    // backing up: nothing in the statements would bring it back.
+    (d.known || []).length +
     // A switched-off category is a change worth counting and worth backing up,
     // but One-offs starting off is the default, not something the visitor did.
     (d.categories?.off || []).length
@@ -382,6 +406,22 @@ export function setCategoryRename(decisions, from, to) {
   if (!source) return next;
   if (!name || name === source) delete next.category[source];
   else next.category[source] = name;
+  return next;
+}
+
+/**
+ * Add a category the visitor invented in the sheet.
+ *
+ * It is stored as a name of its own, not as a rename of a built-in one: there is
+ * no bank wording underneath it to go back to, and nothing in the statements
+ * names it, so without this it would exist only on the charges it was filed on
+ * and would be gone from Filters after a re-upload or a reload.
+ */
+export function addCategory(decisions, name) {
+  const next = normalizeDecisions(decisions).decisions;
+  const label = text(name, 60);
+  if (!label) return next;
+  if (!next.known.includes(label)) next.known.push(label);
   return next;
 }
 
@@ -603,6 +643,7 @@ export function importDecisions(payload) {
     "merchant" in source ||
     "category" in source ||
     "note" in source ||
+    "known" in source ||
     "categories" in source;
   return { decisions, dropped, ok: looksLikeDecisions };
 }

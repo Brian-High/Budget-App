@@ -19,6 +19,7 @@ import { loadRules, setRules } from "../js/merchant_rules.js";
 import { CATEGORY_COLORS, categoryColor } from "../js/palette.js";
 import { setCategoryRename, emptyDecisions } from "../js/decisions.js";
 import { editSheetHtml, sheetCategories } from "../js/decisions_view.js";
+import { categoryList, sheetCategoryList } from "../js/category_list.js";
 
 const rulesPayload = JSON.parse(
   readFileSync(new URL("../data/merchant_rules.json", import.meta.url), "utf8"),
@@ -167,21 +168,30 @@ test("a category the data invented still gets a colour of its own", () => {
 });
 
 test("the Filters switches use the same display categories as the sheet", () => {
-  const source = readFileSync(new URL("../app.js", import.meta.url), "utf8");
   // One list feeds both, so a category a visitor can file a charge under is a
-  // category they can switch off.
-  const sheetFn = source.slice(source.indexOf("function categoriesForSheet"), source.indexOf("/** The categories switched off"));
-  assert.match(sheetFn, /displayCategories\(\)/, "the sheet uses the shared list");
-  const toggleFn = source.slice(source.indexOf("function categoryTogglesHtml"), source.indexOf("function displayCategories"));
-  assert.match(toggleFn, /displayCategories\(\)/, "the switches use the shared list");
+  // category they can switch off. Checked by building the two lists from the
+  // same rows and decisions rather than by reading the app's source: the point
+  // is the shared list, not the function name it happens to be called through.
+  const decisions = setCategoryRename(emptyDecisions(), "Merchandise", "Household");
+  const rows = [{ category: "Transportation-Auto Services" }];
+  const display = categoryList({ rows, decisions });
+  const sheet = sheetCategoryList({ rows, decisions, current: "Household" });
+  assert.deepEqual(sheet, display, "the sheet offers exactly the switch list");
 });
 
 test("the switch list normalises before it offers anything", () => {
-  const source = readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const fn = source.slice(source.indexOf("function displayCategories"), source.indexOf("function sidebarHtml"));
-  assert.match(fn, /normalizeCategory\(row\.category\)/, "rows are normalised before being offered");
-  assert.ok(!/push\(renameCategory\(state\.decisions, row\.category\)\)/.test(fn),
-    "a raw row category is never pushed straight into the list");
+  const rows = [
+    { category: "Transportation-Auto Services" },
+    { category: "Insurance-Auto Insurance" },
+  ];
+  const offered = categoryList({ rows, decisions: emptyDecisions() });
+  assert.ok(offered.includes("Gas"), "a bank label is offered as its display category");
+  assert.ok(offered.includes("Insurance"));
+  for (const name of offered) {
+    assert.ok(!/-/.test(name) || name === "One-offs" || name === "Fees & interest",
+      `"${name}" looks like a raw bank label`);
+  }
+  assert.ok(!offered.includes("Uncategorized"), "the absence of a category is not a category");
 });
 
 test("choosing a category maps the charge to it, whatever its bank label said", () => {

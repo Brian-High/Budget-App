@@ -108,3 +108,34 @@ export function normalizeSwitches(raw) {
 export function switchesFromDecisions(decisions) {
   return normalizeSwitches(decisions?.categories || {});
 }
+
+/**
+ * Follow a rename, so a category keeps the switch the visitor gave it.
+ *
+ * The switches are stored by display name, which is the name the panel showed.
+ * Renaming a category therefore looked like switching the old one off and
+ * leaving a brand-new one on, which lost the visitor's answer without saying so.
+ * Both lists move with the name, and the default-off answer moves too.
+ */
+export function renameInSwitches(switches, from, to) {
+  const source = String(from || "").trim();
+  const target = String(to || "").trim();
+  if (!source || source === target) return switches;
+  const move = (list) => (list || []).map((name) => (name === source ? target : name));
+  return normalizeSwitches({ off: move(switches?.off), on: move(switches?.on) });
+}
+
+/**
+ * Drop the switches a category no longer has a use for.
+ *
+ * Removing the last charge filed under a category, or un-renaming one, can
+ * leave a stored switch behind for a name that is not offered any more. It is
+ * harmless arithmetic — nothing is filed under it — but it would keep "N
+ * changes" and the backup file counting something the visitor cannot see, so it
+ * is pruned whenever the switches are saved.
+ */
+export function pruneSwitches(switches, names) {
+  const offered = new Set((names || []).map((name) => String(name || "").trim()));
+  const keep = (list) => (list || []).filter((name) => offered.has(String(name || "").trim()));
+  return normalizeSwitches({ off: keep(switches?.off), on: keep(switches?.on) });
+}

@@ -45,7 +45,6 @@ import {
   displayCategoryFor,
   dropEdgePartialMonths as dropEdgeCats,
   loadTransactions,
-  normalizeCategory,
 } from "./js/plot_categories.js";
 import {
   dropEdgePartialMonths as dropEdgeCards,
@@ -77,6 +76,7 @@ import { TX_PAGE_SIZE, transactionListHtml } from "./js/tx_list.js";
 import { accountLabelScore, assignTransactionIds } from "./js/dedupe.js";
 import {
   countDecisions,
+  addCategory,
   decisionFor,
   emptyDecisions,
   exportDecisions,
@@ -118,7 +118,6 @@ import {
   hiddenListHtml,
   repeatingListHtml,
   shareLabel,
-  sheetCategories,
   toastHtml,
 } from "./js/decisions_view.js";
 import {
@@ -130,7 +129,10 @@ import {
   excludedLine,
   hasUserDisabled,
   normalizeSwitches,
+  pruneSwitches,
+  renameInSwitches,
 } from "./js/category_toggles.js";
+import { categoryList, sheetCategoryList } from "./js/category_list.js";
 import {
   BAD_LOAD,
   BAD_SAVE,
@@ -1231,39 +1233,13 @@ function categoryTogglesHtml(rows, idPrefix) {
  *
  * One source for the sheet, the Filters switches and the "Your changes"
  * category chips, so a category a visitor can switch off is the same one they
- * can file a charge under. Bank wording ("Transportation-Auto Services") is
- * normalised before it is offered, and anything that normalises to nothing
- * recognisable is left out rather than shown raw.
- *
- * One-offs is first: it is the case a visitor reaches for most.
+ * can file a charge under. The list is built in ``category_list.js``; it is the
+ * union of the built-in names, the names the statements use, and every name a
+ * saved decision mentions — which is what makes a category created in the sheet
+ * (or carried in by a backup) appear in Filters.
  */
 function displayCategories() {
-  const seen = new Set();
-  const out = [];
-  const push = (name) => {
-    const label = String(name || "").trim();
-    if (!label || seen.has(label)) return;
-    seen.add(label);
-    out.push(label);
-  };
-  push(renameCategory(state.decisions, ONE_OFFS));
-  for (const name of KNOWN_SHEET_CATEGORIES) {
-    if (name === "No category") continue;
-    push(renameCategory(state.decisions, name));
-  }
-  // Anything the statements use that is not in the built-in list, in the
-  // display form the charts use.
-  for (const row of state.parsedRows || []) {
-    const shown = normalizeCategory(row.category);
-    if (!shown || shown === "Uncategorized") continue;
-    push(renameCategory(state.decisions, shown));
-  }
-  // A category the visitor created by renaming one of the built-ins is already
-  // above; one created outright is not, so add those too.
-  for (const name of Object.values(state.decisions?.category || {})) {
-    push(name);
-  }
-  return out;
+  return categoryList({ rows: state.parsedRows, decisions: state.decisions });
 }
 
 function sidebarHtml() {
@@ -1510,40 +1486,6 @@ function analyzerTxList(rows, heading, listId, extra = {}) {
 
 /* ---------- decisions ---------- */
 
-const KNOWN_SHEET_CATEGORIES = [
-  // The two answers that are not ordinary spending sit together at the top:
-  // a one-off purchase (the case a visitor reaches for most) and money moved
-  // into a brokerage. Both are reachable in one tap from anywhere in the list.
-  "One-offs",
-  "Investing",
-  "Groceries",
-  "Restaurant",
-  "Gas",
-  "Merchandise",
-  "Amazon",
-  "Home improvement",
-  "Outdoor",
-  "Entertainment",
-  "Travel",
-  "Auto",
-  "Subscriptions",
-  "Services",
-  "Health",
-  "Insurance",
-  "Education",
-  "Fees & interest",
-  // The categories a bank account brings that a card statement rarely does. Rent
-  // belongs here rather than only in the statement's own rows: the sample pays
-  // its rent through Venmo, so "Rent" is a category the visitor needs to reach
-  // for a payment the bank filed as a wallet send.
-  "Rent",
-  "Utilities",
-  "Venmo & Zelle",
-  "Checks",
-  "Other",
-  "No category",
-];
-
 /**
  * Every category the sheet offers, plus the one this charge currently has.
  *
@@ -1552,7 +1494,11 @@ const KNOWN_SHEET_CATEGORIES = [
  * shows as selected rather than appearing to have no category at all.
  */
 function categoriesForSheet(current) {
-  return sheetCategories(displayCategories(), state.decisions, current);
+  return sheetCategoryList({
+    rows: state.parsedRows,
+    decisions: state.decisions,
+    current,
+  });
 }
 
 /** The categories switched off right now. */
@@ -1580,11 +1526,18 @@ async function commitDecisions(next, message, undo = null) {
  * They live inside the decisions record so they travel with the backup file
  * and survive a reload, but they are not a change to a charge, so the toast is
  * the only feedback and nothing joins the "Your changes" list.
+ *
+ * A switch is only worth storing while the category it names is still offered.
+ * The list is rebuilt here rather than read from the panel, because a category
+ * can be removed from under a switch — the last charge filed under it deleted,
+ * a rename undone — and a stored entry for a name nothing shows would keep
+ * counting as a change the visitor cannot find.
  */
 async function commitCategorySwitches(message) {
+  const names = displayCategories();
   const next = normalizeDecisions({
     ...state.decisions,
-    categories: normalizeSwitches(state.categorySwitches),
+    categories: pruneSwitches(state.categorySwitches, names),
   }).decisions;
   state.decisions = next;
   state.categorySwitches = normalizeSwitches(next.categories);
@@ -1721,6 +1674,11 @@ async function applySheet() {
   let next = state.decisions;
   const incoming = Number(row.amount) < 0 || String(row.direction || "") === "in";
   const repaying = draft.flow === "repayment" && String(draft.repaymentFor || "").trim();
+
+  // A category the visitor typed in the sheet is a category of their own: it is
+  // kept by name, so it is still offered (and still switchable) after a reload
+  // or a re-upload, not just on the charge it was filed on.
+  if (picked) next = addCategory(next, picked);
 
   if (draft.scopeToSeries && series) {
     // The repeating payment is the promise: one payee, one amount, one day of
@@ -1861,7 +1819,23 @@ async function fileRepaymentSeries(series, category) {
 async function renameCategoryTo(from, to) {
   const before = state.decisions;
   const next = setCategoryRename(state.decisions, from, to);
-  await commitDecisions(next, to ? `${from} is now called ${to}` : `${from} is back to its own name`, before);
+  // The switches are stored by display name, so a rename has to move the
+  // visitor's answer with the name; otherwise "Household" arrives switched on
+  // and "Merchandise" is left off for a category nothing shows any more.
+  state.categorySwitches = pruneSwitches(
+    renameInSwitches(state.categorySwitches, from, to || from),
+    categoryList({ rows: state.parsedRows, decisions: next }),
+  );
+  const saved = normalizeDecisions({ ...next, categories: state.categorySwitches }).decisions;
+  await commitDecisions(saved, to ? `${from} is now called ${to}` : `${from} is back to its own name`, before);
+}
+
+/** Add a category of the visitor's own from the "Your changes" list. */
+async function createCategory(name) {
+  const label = String(name || "").trim();
+  if (!label) return;
+  const before = state.decisions;
+  await commitDecisions(addCategory(state.decisions, label), `${label} added`, before);
 }
 
 function downloadDecisions() {
@@ -3043,10 +3017,17 @@ function bindOverlays(rows) {
         state.changesOpen = false;
         state.sheet = null;
         state.decisionsError = "";
-        renameCategoryTo(name, name);
+        createCategory(name);
         return;
       }
       if (!state.sheetDraft) return;
+      // The name is theirs the moment they type it, so it is kept then rather
+      // than only when Done is pressed: a sheet closed without saving still
+      // leaves the category they made, and it is in Filters straight away.
+      state.decisions = addCategory(state.decisions, name);
+      saveDecisions(state.decisions).then((saved) => {
+        if (saved.status === "error") state.decisionsError = saved.message || "";
+      });
       state.sheetDraft.picked = name;
       render();
     };
