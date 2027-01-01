@@ -109,10 +109,11 @@ def bank_rows() -> str:
     """A year of checking activity, with a running balance after every row.
 
     Deliberately the shapes the later steps have to handle: card payments to
-    three issuers, payroll deposits, rent, a Venmo send, and a transfer to
-    savings. Amounts are positive with a Debit/Credit type, the way the owner's
-    export writes them, and the balance is the account's balance after the row
-    once the rows are in date order — which is how a bank writes it.
+    three issuers, payroll deposits, rent, a Venmo send, a transfer to savings,
+    and a monthly contribution to a brokerage. Amounts are positive with a
+    Debit/Credit type, the way the owner's export writes them, and the balance
+    is the account's balance after the row once the rows are in date order —
+    which is how a bank writes it.
     """
     entries: list[tuple[str, str, str, float]] = []
 
@@ -144,6 +145,12 @@ def bank_rows() -> str:
         add(f"2026-{mm}-27", "VENMO PAYMENT TO MARCUS L", "Debit", 65.00 + (month % 4) * 5.00)
         # Interest lands at month end.
         add(f"2026-{mm}-28", "INTEREST PAYMENT", "Credit", 1.85)
+        # Money moved into a brokerage. Two shapes on purpose: an automatic
+        # contribution the broker's name alone identifies, and one the bank
+        # words as a retirement contribution with no firm named at all.
+        add(f"2026-{mm}-03", "ROBINHOOD SECURITIES", "Debit", 250.00)
+        add(f"2026-{mm}-14", "FIDELITY INVESTMENTS", "Debit", 300.00)
+        add(f"2026-{mm}-20", "ROTH IRA CONTRIBUTION", "Debit", 150.00)
 
     entries.sort(key=lambda entry: (entry[0], entry[1]))
     lines: list[str] = []

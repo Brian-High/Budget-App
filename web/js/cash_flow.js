@@ -1,7 +1,7 @@
 /** Cash flow: what came in, what went out, and what was left.
  *
  * Spending mode answers "where does my money go". Cash flow answers a different
- * question: "did I keep any of it". The two differ in three ways, and each one
+ * question: "did I keep any of it". The two differ in four ways, and each one
  * is a decision this module makes explicitly:
  *
  *   - Transfers never appear. A payment to a card and the move to savings are
@@ -12,16 +12,21 @@
  *     read as $200 of spending.
  *   - A card payment with no statement behind it is money out, because it left
  *     the account and nothing else explains it.
+ *   - Money moved into a brokerage is its own piece of money out, shown beside
+ *     the spending rather than inside it, and it counts as money kept: it is
+ *     still the visitor's, just somewhere else. That is what makes the savings
+ *     rate say "you kept 18%" instead of punishing them for saving.
  *
  * Pure data, no DOM. Mirrors cash_flow.py.
  */
 
 import { BANK, isBankRow } from "./bank_accounts.js";
-import { INCOME, REFUND, SPENDING, TRANSFER, flowForRow } from "./flow.js";
+import { INCOME, INVESTING, REFUND, SPENDING, TRANSFER, flowForRow } from "./flow.js";
 import { normalizeCategory } from "./plot_categories.js";
 
 export const IN = "in";
 export const OUT = "out";
+export const INVESTED = "invested";
 
 /** What the two halves of the chart are called. */
 export const SIDE_LABELS = { [IN]: "Money in", [OUT]: "Money out" };
@@ -38,6 +43,9 @@ export function cashSide(flow) {
   if (flow.kind === TRANSFER) return "";
   if (flow.kind === INCOME || flow.kind === REFUND) return IN;
   if (flow.kind === SPENDING) return OUT;
+  // Investing is money out of the account, but it gets its own piece of the
+  // chart rather than joining the spending.
+  if (flow.kind === INVESTING) return INVESTED;
   return "";
 }
 
@@ -135,6 +143,8 @@ function dateInRange(row, dateRange) {
  *   raw bank label ("Merchandise-Sporting Goods") reads like a card's
  *   ("Merchandise") and the switches match
  * @param {string|null} [options.month]  the month to expand
+ * @param {boolean} [options.investingInSpending]  count money invested as
+ *   money spent instead of money kept. Off by default: the Investing switch.
  * @returns {object} the model the view draws
  */
 export function buildCashFlowModel({
@@ -145,6 +155,7 @@ export function buildCashFlowModel({
   isOff = null,
   categoryFor = null,
   month = null,
+  investingInSpending = false,
 } = {}) {
   // One display category per row, so the switches and the grouping agree with
   // the rest of the app rather than inventing a second vocabulary.
@@ -159,7 +170,7 @@ export function buildCashFlowModel({
     if (!account) continue;
     if (keep && !keep.has(account)) continue;
     const flow = flowForRow(flows, row);
-    const side = cashSide(flow);
+    let side = cashSide(flow);
     if (!side) continue;
     const ym = monthOf(row.transaction_date);
     if (!ym) continue;
@@ -169,6 +180,10 @@ export function buildCashFlowModel({
     // rest of the app rather than quietly counting what the charts do not.
     const category = shown(row);
     if (isOff && isOff(category)) continue;
+    // With the Investing switch on, money moved into a brokerage is counted as
+    // money spent rather than money kept, so the out side matches the spending
+    // charts when the visitor asks it to.
+    if (side === INVESTED && investingInSpending) side = OUT;
 
     const amount = Math.abs(Number(row.amount) || 0);
     if (!amount) continue;
@@ -177,8 +192,10 @@ export function buildCashFlowModel({
       month: ym,
       in: 0,
       out: 0,
+      invested: 0,
       inCount: 0,
       outCount: 0,
+      investedCount: 0,
       refundIn: 0,
       rows: [],
     };
@@ -186,6 +203,9 @@ export function buildCashFlowModel({
       entry.in += amount;
       entry.inCount += 1;
       if (flow.kind === REFUND) entry.refundIn += amount;
+    } else if (side === INVESTED) {
+      entry.invested += amount;
+      entry.investedCount += 1;
     } else {
       entry.out += amount;
       entry.outCount += 1;
@@ -201,15 +221,21 @@ export function buildCashFlowModel({
     const entry = byMonth.get(ym);
     const income = entry ? entry.in : 0;
     const spending = entry ? entry.out : 0;
+    const invested = entry ? entry.invested : 0;
+    // Money kept is what did not go to a bill *or* to a brokerage: the money
+    // invested is still the visitor's, so it stays on the kept side.
+    const kept = income - spending;
     return {
       month: ym,
       label: monthName(ym),
       short: shortMonth(ym),
       in: income,
       out: spending,
-      net: income - spending,
+      invested,
+      net: kept,
       inCount: entry ? entry.inCount : 0,
       outCount: entry ? entry.outCount : 0,
+      investedCount: entry ? entry.investedCount : 0,
       refundIn: entry ? entry.refundIn : 0,
       hasData: Boolean(entry),
     };
@@ -217,9 +243,11 @@ export function buildCashFlowModel({
 
   const totalIn = bars.reduce((sum, bar) => sum + bar.in, 0);
   const totalOut = bars.reduce((sum, bar) => sum + bar.out, 0);
+  const totalInvested = bars.reduce((sum, bar) => sum + bar.invested, 0);
   const net = totalIn - totalOut;
   // The savings rate is net over income, and it is undefined when nothing came
-  // in: a month with no income has no rate, not a rate of zero.
+  // in: a month with no income has no rate, not a rate of zero. Money invested
+  // is part of the net, which is why it is not subtracted here.
   const savingsRate = totalIn > 0 ? net / totalIn : null;
 
   const selected = month && byMonth.has(month) ? month : null;
@@ -230,10 +258,11 @@ export function buildCashFlowModel({
     selectedDetail: selected ? monthDetail(byMonth.get(selected), selected) : null,
     totalIn,
     totalOut,
+    totalInvested,
     net,
     savingsRate,
     monthCount: bars.length,
-    peak: bars.reduce((max, bar) => Math.max(max, bar.in, bar.out), 0),
+    peak: bars.reduce((max, bar) => Math.max(max, bar.in, bar.out, bar.invested), 0),
     netPeak: bars.reduce((max, bar) => Math.max(max, Math.abs(bar.net)), 0),
     /** Which accounts contributed, for the caption. */
     accounts: [...new Set(counted.map((entry) => String(entry.row.card)))].sort(),
@@ -263,9 +292,11 @@ function monthDetail(entry, ym) {
     label: monthName(ym),
     in: entry.in,
     out: entry.out,
+    invested: entry.invested,
     net: entry.in - entry.out,
     inSources: group(IN),
     outCategories: group(OUT),
+    investedGroups: group(INVESTED),
     rows: entry.rows.map((item) => item.row),
     refundIn: entry.refundIn,
   };

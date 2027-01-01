@@ -126,10 +126,15 @@ test("the sample's year adds up", () => {
   // end: 24 × 2875.44 + 12 × 1.85.
   assert.ok(Math.abs(model.totalIn - (24 * 2875.44 + 12 * 1.85)) < 0.01, `in ${model.totalIn}`);
   // And the out side is the same total the spending charts show, because both
-  // read the same flows: every spending row, nothing else.
+  // read the same flows: every spending row, nothing else. Money invested is
+  // its own piece, not part of this.
   assert.ok(Math.abs(model.totalOut - 61742.37) < 0.01, `out ${model.totalOut}`);
+  // 12 months × (250 Robinhood + 300 Fidelity + 150 Roth IRA).
+  assert.ok(Math.abs(model.totalInvested - 8400) < 0.01, `invested ${model.totalInvested}`);
   assert.ok(Math.abs(model.net - (model.totalIn - model.totalOut)) < 1e-9);
   assert.ok(Math.abs(model.savingsRate - model.net / model.totalIn) < 1e-12);
+  // Investing is money kept, not money spent, so it is not subtracted twice.
+  assert.ok(model.net > 0, "saving into a brokerage is not a loss");
 });
 
 test("every month is present, in order, with a net", () => {

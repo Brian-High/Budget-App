@@ -22,6 +22,7 @@ import { CATEGORY_COLORS, categoryColor } from "../js/palette.js";
 import {
   ALWAYS_PRESENT_CATEGORIES,
   CORE_CATEGORIES,
+  INVESTING_CATEGORY,
   ONE_OFFS,
   aggregate,
   isOneOffs,
@@ -71,7 +72,8 @@ test("One-offs exists as a category, and its switch starts off", () => {
   assert.equal(isOneOffs("One-offs"), true);
   assert.equal(isOneOffs("one-offs"), false);
   assert.deepEqual(ALWAYS_PRESENT_CATEGORIES, [ONE_OFFS]);
-  assert.deepEqual(defaultOffCategories(), [ONE_OFFS]);
+  // Investing starts off too: it is money saved, not money spent.
+  assert.deepEqual(defaultOffCategories(), [ONE_OFFS, INVESTING_CATEGORY]);
   assert.equal(disabledCategories({ off: [], on: [] }).has(ONE_OFFS), true);
 });
 
@@ -207,10 +209,13 @@ test("switching One-offs off is the default, so it does not light the Filters do
 
 test("the exclusion line names what is left out, and is empty when nothing is", () => {
   assert.equal(excludedLine(disabledCategories(allCategoriesOn())), "");
-  assert.equal(excludedLine(disabledCategories({ off: [], on: [] })), "Excluding One-offs");
+  assert.equal(
+    excludedLine(disabledCategories({ off: [], on: [] })),
+    "Excluding Investing, One-offs",
+  );
   assert.equal(
     excludedLine(disabledCategories({ off: ["Travel"], on: [] })),
-    "Excluding One-offs, Travel",
+    "Excluding Investing, One-offs, Travel",
   );
   assert.equal(isCategoryOff(disabledCategories({ off: [], on: [] }), ONE_OFFS), true);
   assert.equal(isCategoryOff(disabledCategories(allCategoriesOn()), ONE_OFFS), false);

@@ -26,13 +26,23 @@ from matplotlib.figure import Figure
 from chart_layout import horizontal_bar_range, matplotlib_category_label, money_label
 from date_ranges import DateRange, add_date_range_arguments, range_from_args
 from merchant_rules import match_merchant_rule, refine_category
-from flow import INCOME, REFUND, TRANSFER
+from flow import INCOME, INVESTING, REFUND, TRANSFER
 
 DEFAULT_INPUT = Path(__file__).resolve().parent / "data" / "combined_transactions.csv"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "data" / "spending_by_category.png"
 
 # Always shown as their own series (even at $0; never folded into Other).
 CORE_CATEGORIES = ("Gas", "Groceries", "Restaurant")
+
+# Money moved into a brokerage. It is not spending, so its rows are filed here
+# and left out of the totals unless the caller asks for every row. The name is
+# the one the web app's Investing switch uses.
+INVESTING_CATEGORY = "Investing"
+
+# The categories the web app's switches leave off until the visitor turns them
+# on. This side has no switches, so it applies the same defaults and marks the
+# rows, which is what keeps its totals equal to the web app's on a first visit.
+_DEFAULT_OFF_CATEGORIES = frozenset({"One-offs", INVESTING_CATEGORY})
 
 # Exact raw label → display group (case-sensitive as stored)
 CATEGORY_EXACT: dict[str, str] = {
@@ -78,6 +88,11 @@ CATEGORY_EXACT: dict[str, str] = {
     "Check": "Checks",
     "Checks Paid": "Checks",
     "Paper Check": "Checks",
+    # A broker's own label for a contribution.
+    "Investments": "Investing",
+    "Investment": "Investing",
+    "Brokerage": "Investing",
+    "Retirement": "Investing",
 }
 
 # Substring / prefix rules for rich Amex-style labels (checked after exact)
@@ -126,6 +141,12 @@ CATEGORY_RULES: list[tuple[str, str]] = [
     ("paypal", "Venmo & Zelle"),
     ("check", "Checks"),
     ("cheque", "Checks"),
+    # Bank wording for a contribution, for the rows the flow reads as investing.
+    ("brokerage", "Investing"),
+    ("roth ira", "Investing"),
+    ("401k", "Investing"),
+    ("401(k)", "Investing"),
+    ("ira contribution", "Investing"),
 ]
 
 # Preferred legend / stack order (remaining groups sort by total spend)
@@ -152,6 +173,8 @@ GROUP_ORDER = [
     "Venmo & Zelle",
     "Checks",
     "Fees & interest",
+    # Last of the named groups, and off by default: it is not a cost of living.
+    "Investing",
     "Other",
     "Uncategorized",
 ]
@@ -176,6 +199,7 @@ GROUP_COLORS: dict[str, str] = {
     "Fees & interest": "#c7c7c7",
     "Other": "#9edae5",
     "Uncategorized": "#d62728",
+    "Investing": "#4aa540",
 }
 EXTRA_COLORS = [
     "#393b79",
@@ -278,15 +302,23 @@ def load_transactions(
         # The flow decides whether this row is spending at all. A transfer
         # between the owner's own accounts, income and a merchant refund are not
         # new spending, so they are left out of the category totals unless the
-        # caller wants every row (the transaction lists do).
+        # caller wants every row.
         flow = flows.flow_for(row) if flows is not None else None
-        if flow is not None and not include_non_spending:
-            if flow["kind"] in (INCOME, REFUND, TRANSFER):
-                continue
-            if flow.get("unmatched_payment"):
-                from flow import UNMATCHED_PAYMENT_CATEGORY
+        if flow is not None:
+            if flow["kind"] == INVESTING:
+                # Money moved into a brokerage is not a cost of living, so it is
+                # filed under Investing and marked off. The row stays, exactly
+                # as the web app keeps it for the Investing switch: this side
+                # has no switches, so the default — out of the totals — is the
+                # whole behaviour.
+                category = INVESTING_CATEGORY
+            elif not include_non_spending:
+                if flow["kind"] in (INCOME, REFUND, TRANSFER):
+                    continue
+                if flow.get("unmatched_payment"):
+                    from flow import UNMATCHED_PAYMENT_CATEGORY
 
-                category = UNMATCHED_PAYMENT_CATEGORY
+                    category = UNMATCHED_PAYMENT_CATEGORY
 
         loaded.append(
             {
@@ -299,6 +331,11 @@ def load_transactions(
                 "description": description,
                 "flow": flow["kind"] if flow else "",
                 "flow_hint": (flow or {}).get("hint", ""),
+                # A switched-off category keeps its charge: it is marked here and
+                # left out of the arithmetic further down. This side has no
+                # switches, so the defaults apply, which is the same answer a
+                # first visit to the web app gives.
+                "category_off": category in _DEFAULT_OFF_CATEGORIES,
             }
         )
 
@@ -346,6 +383,9 @@ def aggregate(
         totals[cat] = 0.0
 
     for r in rows:
+        # A switched-off category is not part of any total, stack or average.
+        if r.get("category_off"):
+            continue
         cat = str(r["category"])
         month = str(r["month"])
         amount = float(r["amount"])

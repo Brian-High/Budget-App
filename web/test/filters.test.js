@@ -10,6 +10,7 @@ import {
 } from "../js/chart_filters.js";
 import { decodeCsvBytes } from "../js/csv.js";
 import { resolvePreset } from "../js/date_ranges.js";
+import { buildFlowModel } from "../js/flow.js";
 import { importStatementFiles } from "../js/import_mapping.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 import { loadTransactions } from "../js/plot_categories.js";
@@ -50,16 +51,23 @@ test("active-filter state includes any non-default range or a narrowed card sele
 test("sample date and card filters change the matching transaction count", () => {
   const rows = sampleRows();
   const cards = [...new Set(rows.map((row) => row.card))].sort();
-  const all = matchingSpendRows(rows, { cards: new Set(cards) });
+  // The flow model is what makes a card payment not spending, so the count is
+  // asked with it, as the app does.
+  const flows = buildFlowModel({ rows });
+  const all = matchingSpendRows(rows, { cards: new Set(cards), flows });
   const lastMonth = matchingSpendRows(rows, {
     cards: new Set(cards),
+    flows,
     dateRange: resolvePreset("last_month", "2026-12-24"),
   });
-  const withoutAmex = matchingSpendRows(rows, { cards: new Set(cards.filter((card) => card !== "Amex")) });
-  const none = matchingSpendRows(rows, { cards: new Set() });
-  // 829 = every parsed row including the 36 card payments, which are kept now
-  // and offered to the visitor as "not spending" rather than dropped silently.
-  assert.equal(all.length, 829);
+  const withoutAmex = matchingSpendRows(rows, {
+    cards: new Set(cards.filter((card) => card !== "Amex")),
+    flows,
+  });
+  const none = matchingSpendRows(rows, { cards: new Set(), flows });
+  // 793 = the three card statements' purchases: 829 parsed rows less the 36
+  // "payment received" credits, which are transfers.
+  assert.equal(all.length, 793);
   assert.ok(lastMonth.length > 0 && lastMonth.length < all.length);
   assert.ok(withoutAmex.length > 0 && withoutAmex.length < all.length);
   assert.equal(none.length, 0);
@@ -70,6 +78,7 @@ test("sample date and card filters change the matching transaction count", () =>
       normalize: true,
       useMerchantRules: true,
       dropVenmoPaybacks: false,
+      flows,
     }).length,
     withoutAmex.length,
   );

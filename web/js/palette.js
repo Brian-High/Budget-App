@@ -50,6 +50,9 @@ export const CATEGORY_COLORS = {
   "Venmo & Zelle": "#d892d8",
   Checks: "#acd2c1",
   "Card payment (no statement)": "#75d178",
+  // A deeper green than --good, and clear of Groceries (#44975a) by ΔE 20.7,
+  // so a stack segment reads as its own thing rather than as groceries.
+  Investing: "#4aa540",
 };
 
 export const CARD_COLORS = {

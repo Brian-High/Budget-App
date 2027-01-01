@@ -75,6 +75,8 @@ test("the month total is spending, with neither side of a payment in it", () => 
         flowForRow(flows, row)?.kind === "spending",
     )
     .reduce((sum, row) => sum + Number(row.amount), 0);
+  // Money moved into a brokerage is not spending, so the analyzer's month total
+  // is exactly the spending rows and nothing else.
   assert.ok(Math.abs(model.monthTotal - decemberCardSpending) < 1e-6);
   assert.ok(model.monthTotal > 0);
 });
