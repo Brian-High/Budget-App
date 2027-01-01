@@ -24,7 +24,9 @@ INCOME = "income"
 REFUND = "refund"
 TRANSFER = "transfer"
 INVESTING = "investing"
-FLOW_KINDS = (SPENDING, INCOME, REFUND, TRANSFER, INVESTING)
+# Money someone sent back for something the visitor paid for.
+REPAYMENT = "repayment"
+FLOW_KINDS = (SPENDING, INCOME, REFUND, TRANSFER, INVESTING, REPAYMENT)
 
 FLOW_LABELS = {
     SPENDING: "Spending",
@@ -32,6 +34,7 @@ FLOW_LABELS = {
     REFUND: "Refund",
     TRANSFER: "Transfer",
     INVESTING: "Investing",
+    REPAYMENT: "Repayment",
 }
 
 # How far apart two sides of one transfer may be posted, in days.
@@ -430,12 +433,15 @@ class FlowModel:
         return self.flows.get(_tx_key(row))
 
 
-def build_flow_model(rows=None, *, flow_for=None) -> FlowModel:
+def build_flow_model(rows=None, *, flow_for=None, repayment_for=None) -> FlowModel:
     """Every row's flow, plus the pairs that made two rows a transfer.
 
     ``flow_for`` may override a row's flow (the visitor's own answer). A decision
     wins over both passes, so a visitor can always correct the guess, and an
-    overridden row takes no part in matching.
+    overridden row takes no part in matching. A repayment is settled the same
+    way: it is money coming back, not the other half of a transfer, so letting
+    the matcher claim it would undo the visitor's answer. ``repayment_for`` says
+    which category it pays back.
     """
     rows = list(rows or [])
     flows: dict[str, dict] = {}
@@ -445,7 +451,18 @@ def build_flow_model(rows=None, *, flow_for=None) -> FlowModel:
         if flow_for is not None:
             override = str(flow_for(row) or "")
         if override in FLOW_KINDS:
-            flows[_tx_key(row)] = {"kind": override, "reason": "your choice", "decided": True}
+            target = ""
+            if override == REPAYMENT and repayment_for is not None:
+                target = str(repayment_for(row) or "")
+            flows[_tx_key(row)] = {
+                "kind": override,
+                "reason": "your choice",
+                "decided": True,
+                # Which category the money is coming back for. Every total reads
+                # this to know what to reduce; a repayment with no target
+                # reduces nothing.
+                "repayment_for": target,
+            }
         else:
             open_rows.append(row)
 
@@ -517,6 +534,7 @@ def build_flow_model(rows=None, *, flow_for=None) -> FlowModel:
         REFUND: 0,
         TRANSFER: 0,
         INVESTING: 0,
+        REPAYMENT: 0,
         "matched": 0,
         "unmatched": 0,
     }

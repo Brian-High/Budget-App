@@ -3,7 +3,7 @@
 import { matchMerchantRule, refineCategory } from "./merchant_rules.js";
 import { shouldDropVenmoPayback } from "./import_mapping.js";
 import { BANK, isBankRow } from "./bank_accounts.js";
-import { INCOME, INVESTING, REFUND, SPENDING, TRANSFER, UNMATCHED_PAYMENT_CATEGORY, flowForRow } from "./flow.js";
+import { INCOME, INVESTING, REFUND, REPAYMENT, SPENDING, TRANSFER, UNMATCHED_PAYMENT_CATEGORY, flowForRow } from "./flow.js";
 import { decisionFor, renameCategory } from "./decisions.js";
 import { defaultDisabledCategories, isCategoryOff } from "./category_toggles.js";
 import { CATEGORY_COLORS, SERIES_COLORS, categoryColor } from "./palette.js";
@@ -322,14 +322,23 @@ export function loadTransactions({
     const decided = decision.category ? renameCategory(decisions, decision.category) : "";
     let shown = decided || renameCategory(decisions, category);
 
-    // The flow decides whether this row is spending at all. A transfer between
-    // the owner's own accounts, income, and a refund are not new spending, so
-    // they are left out of the category totals unless the caller wants every
-    // row (the transaction lists do, so nothing disappears from them).
     const flow = flows ? flowForRow(flows, row) : null;
-    if (flow && !includeNonSpending) {
+    // A repayment is money coming back for something this visitor paid for. It
+    // is not spending of its own, so it does not get a category of its own:
+    // it lands in the category it repays, as a negative, and reduces that
+    // month the way a refund does. Without a target there is nothing to reduce,
+    // so it stays out rather than inventing a category for it.
+    const repays = flow && flow.kind === REPAYMENT ? String(flow.repaymentFor || "").trim() : "";
+    if (repays) {
+      shown = renameCategory(decisions, repays);
+    } else if (flow && !includeNonSpending) {
+      // The flow decides whether this row is spending at all. A transfer between
+      // the owner's own accounts, income, and a refund are not new spending, so
+      // they are left out of the category totals unless the caller wants every
+      // row (the transaction lists do, so nothing disappears from them).
       if (flow.kind === INCOME || flow.kind === REFUND) continue;
       if (flow.kind === TRANSFER) continue;
+      if (flow.kind === REPAYMENT) continue;
       // Money moved into a brokerage is filed as Investing and is not spending
       // unless the visitor's Investing switch says otherwise. The row is still
       // loaded and marked, so it stays listed, editable and countable when the
@@ -348,7 +357,7 @@ export function loadTransactions({
       card,
       month: String(txDate).slice(0, 7),
       date: txDate,
-      amount,
+      amount: repays ? -Math.abs(amount) : amount,
       category: shown,
       raw_category: rawCat,
       description,
@@ -357,6 +366,9 @@ export function loadTransactions({
       decided: Boolean(decision.category),
       flow: flow ? flow.kind : "",
       flowHint: flow?.hint || "",
+      // Money back against a category reads as a credit on that category, so
+      // the lists can show it as a negative line rather than as spending.
+      repaymentFor: repays,
       // A switched-off category keeps its charges: they are marked here and
       // left out of the arithmetic further down, so the lists can still show
       // them, dimmed, and still let the visitor edit them.

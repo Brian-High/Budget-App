@@ -61,6 +61,17 @@ DAY_COVERAGE = 0.6
 MIN_SHOWN_TOTAL = 240.0
 MIN_SHOWN_AMOUNT = 15.0
 
+#: Which way the money goes. A repayment is a series coming *in*.
+OUTGOING = "out"
+INCOMING = "in"
+
+#: The shares a repayment of a bill plausibly is: all of it, or a split.
+REPAYMENT_SHARES = (1, 2, 3, 4)
+
+#: How close a suggested repayment has to land to the bill it splits.
+SUGGESTION_DAYS = 10
+SUGGESTION_TOLERANCE = 0.15
+
 
 # --------------------------------------------------------------------------
 # the payee
@@ -133,6 +144,28 @@ def merchant_name(description: str | None) -> str:
         return str(description or "").strip()[:60] or "Unknown merchant"
     name = re.sub(r"\b[a-z]", lambda m: m.group(0).upper(), key.lower())
     return re.sub(r"\b(Usa|Us|Inc|Llc)\b", lambda m: m.group(0).upper(), name)
+
+
+_COUNTERPARTY = re.compile(r"\b(?:PAYMENT\s+)?(?:TO|FROM)\s+([A-Z][A-Z'.\- ]{1,40})$")
+
+
+def counterparty_name(description: str | None) -> str:
+    """The person on the other end of a wallet send, when the bank names them.
+
+    A wallet collapses to one payee on purpose — that is what makes "every
+    charge from Venmo" mean anything — but a repayment list that says "Venmo"
+    three times is not readable. The bank writes the name after "TO" or "FROM",
+    so this pulls it back out for display only; nothing is keyed on it.
+    """
+    text = _SPACES.sub(" ", str(description or "").upper()).strip()
+    match = _COUNTERPARTY.search(text)
+    if not match:
+        return ""
+    raw = _SPACES.sub(" ", match.group(1)).strip()
+    if len(raw) < 2:
+        return ""
+    name = re.sub(r"\b[a-z]", lambda m: m.group(0).upper(), raw.lower())
+    return re.sub(r"\b([A-Z])\.", lambda m: m.group(1) + ".", name)
 
 
 # --------------------------------------------------------------------------
@@ -415,17 +448,25 @@ def _series_id(payee_key: str, cadence: str, low: float, high: float, day: int) 
     return f"{payee_key}|{cadence}|{round(low * 100)}|{round(high * 100)}|{day}"
 
 
-def _make_series(payee_key: str, fit: dict) -> dict:
+def _make_series(payee_key: str, fit: dict, direction: str = OUTGOING) -> dict:
     amounts = sorted(entry.amount for entry in fit["entries"])
     typical = _median(amounts)
     amount_low = max(0.0, amounts[0] - rule_slack(amounts[0]))
     amount_high = amounts[-1] + rule_slack(amounts[-1])
     dates = sorted(entry.date for entry in fit["entries"])
     return {
-        "id": _series_id(payee_key, fit["cadence"], amount_low, amount_high, fit["day"]),
+        # The direction is part of the identity: a payee that both bills and pays
+        # back is two series, and a rule for one must not answer for the other.
+        "id": f"{direction}|{_series_id(payee_key, fit['cadence'], amount_low, amount_high, fit['day'])}",
         "payee_key": payee_key,
         "payee": merchant_name(payee_key),
+        # The name the bank gave, for a list that would otherwise say "Venmo"
+        # three times. Display only: nothing is keyed on it.
+        "counterparty": counterparty_name(fit["entries"][0].row.get("description"))
+        if direction == INCOMING
+        else "",
         "cadence": fit["cadence"],
+        "direction": direction,
         "amount": typical,
         "amount_low": amount_low,
         "amount_high": amount_high,
@@ -444,29 +485,44 @@ def _make_series(payee_key: str, fit: dict) -> dict:
 def detect_series(rows, *, flow_for: Callable[[dict], dict | None] | None = None) -> list[dict]:
     """Every repeating series in the rows, largest first.
 
-    ``flow_for`` is optional: pass the flow model and a row that is not spending
-    (a transfer, a paycheque, a card payment with no statement) is left out, so
-    the list is about expenses. Without it, every positive amount is a candidate.
+    ``flow_for`` is optional: pass the flow model and the rows are split by what
+    they are. An outgoing series is a bill — spending, and not a transfer or a
+    card payment with no statement. An incoming series is money arriving that is
+    not a transfer or a refund: a roommate's Venmo, a shared bill paid back. Both
+    are worth detecting, because a repayment comes back every month just as
+    reliably as the rent does.
+
+    Without ``flow_for`` the sign decides: an outflow is a bill, an inflow is
+    money coming in.
     """
-    by_payee: dict[str, list[_Entry]] = {}
+    by_payee: dict[tuple[str, str], list[_Entry]] = {}
     for row in rows or []:
         date = _iso(row.get("transaction_date") or row.get("date"))
         if not date:
             continue
-        amount = abs(float(row.get("amount") or 0))
+        raw = float(row.get("amount") or 0)
+        amount = abs(raw)
         if amount <= 0:
             continue
         if flow_for is not None:
             flow = flow_for(row)
-            if not flow or flow.get("kind") != "spending" or flow.get("unmatched_payment"):
+            if not flow:
                 continue
+            if flow.get("kind") == "spending" and not flow.get("unmatched_payment"):
+                direction = OUTGOING
+            elif flow.get("kind") in ("income", "repayment"):
+                direction = INCOMING
+            else:
+                continue
+        else:
+            direction = INCOMING if raw < 0 else OUTGOING
         key = merchant_key(row.get("description"))
         if not key:
             continue
-        by_payee.setdefault(key, []).append(_Entry(row, date, amount))
+        by_payee.setdefault((direction, key), []).append(_Entry(row, date, amount))
 
     out = []
-    for key, entries in by_payee.items():
+    for (direction, key), entries in by_payee.items():
         for cluster in _cluster_amounts(entries):
             if len(cluster["entries"]) < MIN_MONTHS:
                 continue
@@ -496,9 +552,14 @@ def detect_series(rows, *, flow_for: Callable[[dict], dict | None] | None = None
                     continue
                 if _day_coverage(fit, entries) < DAY_COVERAGE:
                     continue
-            out.append(_make_series(key, fit))
+            out.append(_make_series(key, fit, direction))
     out.sort(key=lambda series: (-series["amount"], series["payee"]))
     return out
+
+
+def row_direction(row) -> str:
+    """Which way a row's money goes, for matching it to a series of that direction."""
+    return INCOMING if float(row.get("amount") or 0) < 0 else OUTGOING
 
 
 def series_for_row(series, row) -> dict | None:
@@ -506,10 +567,15 @@ def series_for_row(series, row) -> dict | None:
     key = merchant_key(row.get("description"))
     amount = abs(float(row.get("amount") or 0))
     date = _iso(row.get("transaction_date") or row.get("date"))
+    direction = row_direction(row)
     if not key or not date:
         return None
     for candidate in series or []:
         if candidate["payee_key"] != key:
+            continue
+        # A payee that both bills and pays back is two series. The direction is
+        # what keeps a rule for the rent from answering for the repayment of it.
+        if candidate.get("direction", OUTGOING) != direction:
             continue
         if amount < candidate["amount_low"] or amount > candidate["amount_high"]:
             continue
@@ -531,6 +597,10 @@ def series_rule_from(series: dict) -> dict | None:
     return {
         "id": series["id"],
         "payee": series["payee_key"],
+        "direction": series.get("direction", OUTGOING),
+        # The person the bank named, so a change line can say "Venmo from J Kim"
+        # long after the charges it was read from are gone.
+        "counterparty": series.get("counterparty", ""),
         "cadence": series["cadence"] if series["cadence"] in CADENCES else MONTHLY,
         "amount_cents": round(float(series["amount"]) * 100),
         "low_cents": round(float(series["amount_low"]) * 100),
@@ -550,10 +620,13 @@ def series_rule_for(decisions, row) -> dict | None:
         return None
     cents = round(abs(float(row.get("amount") or 0)) * 100)
     date = _iso(row.get("transaction_date") or row.get("date"))
+    direction = row_direction(row)
     if not date:
         return None
     for rule_id, rule in rules.items():
         if not isinstance(rule, dict) or rule.get("payee") != key:
+            continue
+        if rule.get("direction", OUTGOING) != direction:
             continue
         if cents < int(rule.get("lowCents", rule.get("low_cents", 0))):
             continue
@@ -573,6 +646,8 @@ def saved_rule_id(decisions, series: dict) -> str:
     for rule_id, rule in rules.items():
         if not isinstance(rule, dict) or rule.get("payee") != series.get("payee_key"):
             continue
+        if rule.get("direction", OUTGOING) != series.get("direction", OUTGOING):
+            continue
         if int(rule.get("lowCents", 0)) > round(series["amount_high"] * 100):
             continue
         if int(rule.get("highCents", 0)) < round(series["amount_low"] * 100):
@@ -583,6 +658,58 @@ def saved_rule_id(decisions, series: dict) -> str:
             continue
         return rule_id
     return ""
+
+
+# --------------------------------------------------------------------------
+# the suggestion
+# --------------------------------------------------------------------------
+
+
+def repayment_suggestions(series) -> list[dict]:
+    """An incoming series that looks like a split of an outgoing one.
+
+    This is the owner's own situation: he pays the whole rent and his roommates
+    pay him back. The rent leaves on the 2nd at $1,850 and the Venmo arrives on
+    the 3rd at $925 — half, a day later. When an incoming series is a simple
+    fraction of a bill (half, a third, a quarter) and lands close to it, that is
+    worth *offering*, never applying: the visitor may well be paying that money
+    back out again, and only they know.
+
+    Deliberately strict, because a wrong suggestion is worse than none: the share
+    has to be exact within 15%, the day within ten, and the bill has to be worth
+    more than the repayment.
+    """
+    items = list(series or [])
+    bills = [entry for entry in items if entry.get("direction", OUTGOING) == OUTGOING]
+    incoming = [entry for entry in items if entry.get("direction") == INCOMING]
+    out = []
+    for credit in incoming:
+        best = None
+        for bill in bills:
+            if bill["amount"] <= credit["amount"]:
+                continue
+            ratio = bill["amount"] / credit["amount"]
+            share = next(
+                (
+                    candidate
+                    for candidate in REPAYMENT_SHARES
+                    if abs(ratio - candidate) / candidate <= SUGGESTION_TOLERANCE
+                ),
+                None,
+            )
+            if not share:
+                continue
+            days = abs(day_of_month(credit["first"]) - (bill.get("day") or 0))
+            if bill["cadence"] != BIWEEKLY and days > SUGGESTION_DAYS:
+                continue
+            # The closest fit wins: a bill this credit splits almost exactly beats
+            # one it only roughly divides.
+            miss = abs(ratio - share) / share
+            if best is None or miss < best["miss"] or (miss == best["miss"] and days < best["days"]):
+                best = {"series": credit, "bill": bill, "share": share, "days": days, "miss": miss}
+        if best is not None:
+            out.append(best)
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -631,6 +758,10 @@ def series_line(series: dict) -> str:
     """'Venmo · about $1,850 · around the 2nd · 12 payments'."""
     if not series:
         return ""
+    # Money coming in reads "from" the person, because that is how a repayment
+    # is said out loud: "Venmo from J Kim".
+    if series.get("direction") == INCOMING and series.get("counterparty"):
+        return f"{series['payee']} from {series['counterparty']} · {series_when(series)}"
     return f"{series['payee']} · {series_when(series)}"
 
 
@@ -644,7 +775,45 @@ def series_rule_label(series: dict) -> str:
         when = "once a year"
     else:
         when = f"around {day_label(series['day'])}"
-    return f"{series['payee']}, about {_money_whole(series['amount'])} {when}"
+    who = (
+        f"{series['payee']} from {series['counterparty']}"
+        if series.get("direction") == INCOMING and series.get("counterparty")
+        else series["payee"]
+    )
+    return f"{who}, about {_money_whole(series['amount'])} {when}"
+
+
+def share_label(share: int) -> str:
+    """'half', 'a third', 'all' — how much of a bill a repayment covers."""
+    return {1: "all", 2: "half", 3: "a third", 4: "a quarter"}.get(share, f"1/{share}")
+
+
+def rule_label(rule: dict) -> str:
+    """The same wording for a stored rule, which carries no count."""
+    if not rule:
+        return ""
+    if rule.get("cadence") == BIWEEKLY:
+        when = "every two weeks"
+    elif rule.get("cadence") == ANNUAL:
+        when = "once a year"
+    else:
+        when = f"around {day_label(int(rule.get('day') or 0))}"
+    who = merchant_name(rule.get("payee"))
+    if rule.get("direction") == INCOMING and rule.get("counterparty"):
+        who = f"{who} from {rule['counterparty']}"
+    amount = _money_whole(int(rule.get("amountCents", 0)) / 100)
+    target = (
+        f" → repayment for {rule['repaymentFor']}"
+        if rule.get("flow") == "repayment" and rule.get("repaymentFor")
+        else ""
+    )
+    return f"{who}, about {amount} {when}{target}"
+
+
+def repayment_label(category) -> str:
+    """'repayment for Rent' — what a repayment decision is, in three words."""
+    name = str(category or "").strip()
+    return f"repayment for {name}" if name else "a repayment"
 
 
 def is_worth_showing(series: dict) -> bool:
@@ -652,3 +821,27 @@ def is_worth_showing(series: dict) -> bool:
     amount = float(series.get("amount") or 0)
     count = float(series.get("count") or 0)
     return amount >= MIN_SHOWN_AMOUNT and amount * count >= MIN_SHOWN_TOTAL
+
+
+def list_series(series, decisions=None) -> list[dict]:
+    """The series worth a line in "Repeating payments".
+
+    Every bill is worth a line. Money *in* is not: a paycheque and a month of
+    interest are repeating and neither is something to file, so listing them
+    would bury the one line that matters. An incoming series earns a line only
+    when it looks like a repayment of a bill, or when the visitor has already
+    filed it as one.
+    """
+    suggested = {entry["series"]["id"] for entry in repayment_suggestions(series)}
+    out = []
+    for entry in series or []:
+        if not is_worth_showing(entry):
+            continue
+        if entry.get("direction", OUTGOING) == OUTGOING:
+            out.append(entry)
+            continue
+        rule_id = saved_rule_id(decisions, entry)
+        rule = ((decisions or {}).get("series") or {}).get(rule_id) if rule_id else None
+        if (rule or {}).get("flow") == "repayment" or entry["id"] in suggested:
+            out.append(entry)
+    return out

@@ -6,7 +6,7 @@
  */
 
 import { sortBarsDescending } from "./bar_order.js";
-import { INCOME, REFUND, TRANSFER } from "./flow.js";
+import { INCOME, REFUND, REPAYMENT, TRANSFER } from "./flow.js";
 
 /**
  * True when a charge is a card payment or transfer rather than spending.
@@ -22,10 +22,21 @@ export function isPaymentRow(row) {
   return flow === TRANSFER;
 }
 
-/** True when a row's own flow says it is not new spending. */
+/** True when a row's own flow says it is not new spending.
+ *
+ * A repayment is money back for something that *was* spending, so it is not
+ * new spending either — but it is part of the month's total, as a reduction.
+ * ``isNonSpendingFlow`` is asked by the callers that mean "leave this out
+ * entirely", so a repayment is excluded here and handled by the totals.
+ */
 export function isNonSpendingFlow(row) {
   const flow = String(row?.flow ?? "");
-  return flow === TRANSFER || flow === INCOME || flow === REFUND;
+  return flow === TRANSFER || flow === INCOME || flow === REFUND || flow === REPAYMENT;
+}
+
+/** True when a row is money back against a category the visitor paid for. */
+export function isRepayment(row) {
+  return String(row?.flow ?? "") === REPAYMENT && Boolean(String(row?.repaymentFor ?? "").trim());
 }
 
 export const ANALYZER_TABS = ["category", "merchant"];
@@ -269,7 +280,11 @@ export function buildSpendAnalyzerModel({
   // are not new spending, so they are not in this month's total or its
   // breakdown. The flow was decided once, when the statements were read; a row
   // that carries no flow (a caller passing raw rows) is counted as before.
-  const spendingRows = countedRows.filter((row) => !isNonSpendingFlow(row));
+  //
+  // A repayment is the exception: it is money back against a bill the visitor
+  // paid, so it is in the month as a negative. `loadTransactions` already wrote
+  // it under the category it repays, with a negative amount.
+  const spendingRows = countedRows.filter((row) => isRepayment(row) || !isNonSpendingFlow(row));
   const monthTotal = spendingRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
 
   const ranked = sortBarsDescending(toBreakdown(spendingRows, activeTab), "amount");

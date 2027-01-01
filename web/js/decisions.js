@@ -17,6 +17,13 @@
  * on, so if the bank rewords a description the decision can be re-linked
  * instead of silently forgotten.
  *
+ * A decision can also say a charge is a **repayment**: money someone sent back
+ * for something the visitor paid for. That is not a flow and not a category —
+ * it is both at once, because it says what the money was *and* which charge it
+ * belongs against. `repaymentFor` holds the category it repays; the row's flow
+ * becomes ``repayment`` so every total knows to treat it as a reduction rather
+ * than as income.
+ *
  * The order they are listed in is the order they win in: a charge's own
  * decision, then the repeating payment it belongs to, then its merchant. A
  * one-off edit is never overwritten by a rule the visitor saved for a series.
@@ -33,8 +40,9 @@ export const NOT_SPENDING = "not-spending";
 
 /** The flows a visitor can put a charge into by hand. A flow is what the row
  * *is* — spending, income, a refund, a transfer, money invested — and it
- * outranks the guess the statements support. */
-export const DECIDABLE_FLOWS = ["spending", "income", "refund", "transfer", "investing"];
+ * outranks the guess the statements support. ``repayment`` is here too: it is a
+ * flow the visitor can choose, and choosing it also asks what it repays. */
+export const DECIDABLE_FLOWS = ["spending", "income", "refund", "transfer", "investing", "repayment"];
 
 /** The two views the app opens in. Remembered, because a visitor who wants cash
  * flow wants it every time. */
@@ -124,7 +132,16 @@ export function normalizeDecisions(raw) {
     }
     const category = text(value.category, 60);
     const hidden = value.hidden === true;
-    const flow = DECIDABLE_FLOWS.includes(value.flow) ? value.flow : "";
+    let flow = DECIDABLE_FLOWS.includes(value.flow) ? value.flow : "";
+    let repaymentFor = flow === "repayment" ? text(value.repaymentFor, 60) : "";
+    // A repayment with no target would take the money out of income and put it
+    // nowhere, so it is not an answer. The flow is dropped and the charge falls
+    // back to what its statement said, which is safer than a row that silently
+    // counts as neither.
+    if (flow === "repayment" && !repaymentFor) {
+      flow = "";
+      repaymentFor = "";
+    }
     if (!category && !hidden && !flow) {
       dropped += 1;
       continue;
@@ -133,6 +150,9 @@ export function normalizeDecisions(raw) {
       category: category || "",
       hidden,
       flow,
+      // What a repayment pays back. Kept beside the flow because the pair is the
+      // whole answer: "this is money back, against Rent".
+      repaymentFor,
       merchant: text(value.merchant, 120),
       snapshot: cleanSnapshot(value.snapshot),
       at: text(value.at, 40),
@@ -148,7 +168,7 @@ export function normalizeDecisions(raw) {
     const category = text(value.category, 60);
     const low = cents(value.lowCents);
     const high = cents(value.highCents);
-    if (!payee || (!category && value.hidden !== true)) {
+    if (!payee || (!category && value.hidden !== true && value.flow !== "repayment")) {
       dropped += 1;
       continue;
     }
@@ -158,6 +178,13 @@ export function normalizeDecisions(raw) {
     }
     out.series[id] = {
       payee,
+      // Which way the money goes. A payee that both bills and pays back is two
+      // series, and the direction is what keeps a rule for the rent from
+      // answering for the repayment of it.
+      direction: value.direction === "in" ? "in" : "out",
+      // The person the bank named, so a change line can say "Venmo from J Kim"
+      // long after the charges it was read from are gone.
+      counterparty: text(value.counterparty, 60),
       cadence: ["monthly", "biweekly", "annual"].includes(value.cadence) ? value.cadence : "monthly",
       amountCents: cents(value.amountCents) || Math.round((low + high) / 2),
       lowCents: low,
@@ -165,6 +192,10 @@ export function normalizeDecisions(raw) {
       day: Math.min(31, Math.max(0, Number(value.day) || 0)),
       window: Math.min(31, Math.max(0, Number(value.window) || 0)),
       category: category || "",
+      // A series can be a repayment too: the roommate's Venmo comes back every
+      // month for the same half of the rent.
+      flow: DECIDABLE_FLOWS.includes(value.flow) ? value.flow : "",
+      repaymentFor: value.flow === "repayment" ? text(value.repaymentFor, 60) : "",
       hidden: value.hidden === true,
       at: text(value.at, 40),
     };
@@ -257,6 +288,11 @@ export function setTransactionDecision(decisions, row, patch = {}) {
     const flow = String(patch.flow || "");
     merged.flow = DECIDABLE_FLOWS.includes(flow) ? flow : "";
   }
+  // What a repayment pays back. It travels with the flow rather than beside it,
+  // because a repayment with no target is not an answer: it would take the money
+  // out of income and put it nowhere.
+  if ("repaymentFor" in patch) merged.repaymentFor = text(patch.repaymentFor, 60);
+  if (merged.flow !== "repayment") merged.repaymentFor = "";
   merged.merchant = current.merchant || merchantKey(row?.description);
   merged.snapshot = current.snapshot || snapshotOf(row);
   merged.at = stamp();
@@ -307,6 +343,8 @@ export function setSeriesDecision(decisions, series, patch = {}) {
   const id = text(series?.id, 160) || payee;
   const current = next.series[id] || {
     payee,
+    direction: series?.direction === "in" ? "in" : "out",
+    counterparty: text(series?.counterparty, 60),
     cadence: "monthly",
     amountCents: cents(series?.amountCents ?? Number(series?.amount) * 100),
     lowCents: cents(series?.lowCents ?? Number(series?.amountLow) * 100),
@@ -314,13 +352,24 @@ export function setSeriesDecision(decisions, series, patch = {}) {
     day: Number(series?.day) || 0,
     window: Number(series?.window) || 0,
     category: "",
+    flow: "",
+    repaymentFor: "",
     hidden: false,
     at: "",
   };
   const merged = { ...current, at: stamp() };
   if ("category" in patch) merged.category = text(patch.category, 60);
   if ("hidden" in patch) merged.hidden = patch.hidden === true;
-  if (merged.category || merged.hidden) next.series[id] = merged;
+  if ("flow" in patch) {
+    const flow = String(patch.flow || "");
+    merged.flow = DECIDABLE_FLOWS.includes(flow) ? flow : "";
+  }
+  if ("repaymentFor" in patch) merged.repaymentFor = text(patch.repaymentFor, 60);
+  if (merged.flow !== "repayment") merged.repaymentFor = "";
+  // A repayment series is an answer on its own: the roommate's Venmo comes back
+  // every month and there is no category to file it under, because it is money
+  // back rather than money spent.
+  if (merged.category || merged.hidden || merged.flow === "repayment") next.series[id] = merged;
   else delete next.series[id];
   return next;
 }
@@ -375,12 +424,26 @@ export function decisionFor(decisions, row) {
   const rule = seriesRuleFor(d, row);
   const merchant = key ? d.merchant?.[key] : null;
   const note = row?.tx_id ? d.note?.[row.tx_id] || "" : "";
+  // What the visitor said this money is. A charge's own answer wins, then the
+  // repeating payment it belongs to, then its merchant — the same order the
+  // category follows, so the two never disagree about who is in charge.
+  const flow = tx?.flow || rule?.flow || "";
+  const repaymentFor =
+    flow === "repayment"
+      ? tx?.flow === "repayment"
+        ? tx.repaymentFor
+        : rule?.flow === "repayment"
+          ? rule.repaymentFor
+          : ""
+      : "";
   return {
     category: tx?.category || rule?.category || merchant?.category || "",
     hidden: Boolean(tx?.hidden || rule?.hidden || merchant?.hidden),
     // A flow is per charge: "this one was a transfer" is about this row, not
     // every row from the merchant.
-    flow: tx?.flow || "",
+    flow,
+    // Which category a repayment pays back, for the row that is money back.
+    repaymentFor: repaymentFor || "",
     note,
     merchantKey: key,
     fromSeries: Boolean(!tx?.category && rule?.category),
@@ -388,6 +451,7 @@ export function decisionFor(decisions, row) {
     fromMerchant: Boolean(!tx?.category && !rule?.category && merchant?.category),
     hiddenFromMerchant: Boolean(!tx?.hidden && merchant?.hidden),
     hiddenFromSeries: Boolean(!tx?.hidden && rule?.hidden),
+    fromSeriesFlow: Boolean(!tx?.flow && rule?.flow),
   };
 }
 
@@ -420,6 +484,7 @@ export function listDecisions(decisions) {
       category: value.category,
       hidden: value.hidden,
       flow: value.flow || "",
+      repaymentFor: value.repaymentFor || "",
       merchant: value.merchant,
       snapshot: value.snapshot,
       note: d.note[id] || "",
@@ -431,6 +496,8 @@ export function listDecisions(decisions) {
       kind: "series",
       key: id,
       payee: value.payee,
+      direction: value.direction,
+      counterparty: value.counterparty,
       cadence: value.cadence,
       amountCents: value.amountCents,
       lowCents: value.lowCents,
@@ -438,6 +505,8 @@ export function listDecisions(decisions) {
       day: value.day,
       window: value.window,
       category: value.category,
+      flow: value.flow || "",
+      repaymentFor: value.repaymentFor || "",
       hidden: value.hidden,
       at: value.at,
     });
