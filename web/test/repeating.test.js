@@ -534,3 +534,29 @@ test("a series rule outranks a merchant rule without deleting it", () => {
   assert.equal(decisionFor(decisions, rentRow).category, "Rent");
   assert.equal(decisionFor(decisions, otherRow).category, "Venmo & Zelle");
 });
+
+test("a backup saved before series rules existed still loads", () => {
+  // A version-2 file has no `series` key. Bumping the version must not cost a
+  // visitor the changes they already had.
+  const old = {
+    app: "budget-app",
+    kind: "decisions",
+    version: 2,
+    decisions: {
+      tx: { t1: { category: "Groceries", hidden: false, merchant: "KROGER", at: "2026-01-01" } },
+      merchant: { "SHELL OIL": { category: "Gas", hidden: false, at: "2026-01-02" } },
+      category: { Merchandise: "Household" },
+      note: { t1: "split with Sam" },
+      categories: { off: ["One-offs"], on: [] },
+      view: "spending",
+    },
+  };
+  const back = importDecisions(old);
+  assert.equal(back.ok, true);
+  assert.equal(back.dropped, 0);
+  assert.deepEqual(back.decisions.series, {});
+  assert.equal(back.decisions.tx.t1.category, "Groceries");
+  assert.equal(back.decisions.note.t1, "split with Sam");
+  assert.deepEqual(back.decisions.categories.off, ["One-offs"]);
+  assert.equal(back.decisions.view, "spending");
+});
