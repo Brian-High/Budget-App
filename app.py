@@ -18,6 +18,13 @@ from pathlib import Path
 import streamlit as st
 
 from date_ranges import DateRange, resolve_date_range, resolve_preset
+from decisions import (
+    decision_for,
+    empty_decisions,
+    remove_decision,
+    set_series_decision,
+)
+from flow import build_flow_model
 from import_mapping import (
     NONE_LABEL,
     FileMapping,
@@ -41,6 +48,13 @@ from plot_spending import (
 )
 from plotly_categories import plot_categories_plotly, plot_category_averages_plotly
 from plotly_spending import plot_monthly_plotly
+from repeating import (
+    detect_series,
+    is_worth_showing,
+    saved_rule_id,
+    series_line,
+    series_rule_label,
+)
 from statement_memory import bump_memory_revision, sync_statement_memory
 
 PRESET_LABELS = {
@@ -703,6 +717,7 @@ def tab_by_category(filters: dict) -> None:
             use_merchant_rules=use_rules,
             date_range=date_range,
             drop_venmo_paybacks=False,
+            decisions=_decision_store(),
         )
         if not filters["keep_partial"] and not filters["ranged"]:
             rows = drop_edge_cats(rows)
@@ -897,6 +912,7 @@ def tab_category_averages(filters: dict) -> None:
             use_merchant_rules=use_rules,
             date_range=date_range,
             drop_venmo_paybacks=False,
+            decisions=_decision_store(),
         )
         if not filters["keep_partial"] and not filters["ranged"]:
             rows = drop_edge_cats(rows)
@@ -1142,6 +1158,92 @@ def main() -> None:
         tab_by_category(filters)
     else:
         tab_category_averages(filters)
+
+    repeating_payments_block(rows)
+
+
+def _decision_store() -> dict:
+    """The visitor's decisions, kept for this session.
+
+    The web app keeps these in the browser and lets them travel in a downloaded
+    file; this side keeps them in the session, with the same shape, so the same
+    rule means the same thing in both.
+    """
+    if "decisions" not in st.session_state:
+        st.session_state["decisions"] = empty_decisions()
+    return st.session_state["decisions"]
+
+
+def _flows_for(rows: list[dict]):
+    """Every row's flow, with the visitor's own answer taking part."""
+    decisions = _decision_store()
+    return build_flow_model(rows, flow_for=lambda row: decision_for(decisions, row)["flow"])
+
+
+def repeating_payments_block(rows: list[dict]) -> None:
+    """The payments that come back every month, and the way to file one.
+
+    Mirrors the web app's "Repeating payments" list. A series is one payee, one
+    amount and one day of the month, so filing the rent does not file every
+    other Venmo send — which is the whole reason this exists.
+    """
+    flows = _flows_for(rows)
+    series = detect_series(rows, flow_for=lambda row: flows.flow_for(row))
+    shown = [entry for entry in series if is_worth_showing(entry)]
+    st.divider()
+    st.subheader("Repeating payments")
+    if not shown:
+        st.caption(
+            "No repeating payments yet. Upload a few months of statements and a payment "
+            "that comes back every month shows up here."
+        )
+        return
+    st.caption(
+        "Tap one to give it a category. It is not every charge from that payee — "
+        "just this payment."
+    )
+    decisions = _decision_store()
+    labels = [series_line(entry) for entry in shown]
+    chosen = st.radio(
+        "Repeating payment",
+        options=range(len(shown)),
+        format_func=lambda index: labels[index],
+        key="repeating_pick",
+        label_visibility="collapsed",
+    )
+    entry = shown[chosen]
+    rule_id = saved_rule_id(decisions, entry)
+    current = decisions["series"].get(rule_id, {}).get("category", "") if rule_id else ""
+    categories = ["No category", *CORE_CATEGORIES, "Rent", "Utilities", "Venmo & Zelle", "Checks", "Other"]
+    if current and current not in categories:
+        categories.insert(1, current)
+    picked = st.selectbox(
+        "Category for this payment",
+        options=categories,
+        index=categories.index(current) if current in categories else 0,
+        key=f"repeating_category_{entry['id']}",
+    )
+    left, right = st.columns([1, 1])
+    with left:
+        if st.button("File this payment", type="primary", use_container_width=True):
+            next_decisions = set_series_decision(
+                decisions, entry, {"category": "" if picked == "No category" else picked}
+            )
+            st.session_state["decisions"] = next_decisions
+            st.success(
+                f"{series_rule_label(entry)} is {picked} from now on."
+                if picked != "No category"
+                else f"{series_rule_label(entry)} is not filed."
+            )
+            st.rerun()
+    with right:
+        if rule_id and st.button("Stop filing it", use_container_width=True):
+            st.session_state["decisions"] = remove_decision(decisions, "series", rule_id)
+            st.rerun()
+    st.caption(
+        f"Filed now: {current}." if current else "Not filed yet — it is counted under "
+        "whatever its merchant rule says."
+    )
 
 
 

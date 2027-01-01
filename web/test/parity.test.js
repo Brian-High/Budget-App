@@ -17,9 +17,19 @@ import {
   mappingIsComplete,
   suggestColumns,
 } from "../js/import_mapping.js";
-import { buildFlowModel, flowFromRow, issuerHints, looksLikeCardPayment } from "../js/flow.js";
+import { buildFlowModel, flowForRow, flowFromRow, issuerHints, looksLikeCardPayment } from "../js/flow.js";
 import { investmentName, looksLikeInvestment } from "../js/investing.js";
 import { loadRules, matchMerchantRule, normalizeDescription, setRules } from "../js/merchant_rules.js";
+import {
+  dayMatches,
+  dayOffset,
+  detectSeries,
+  isWorthShowing,
+  merchantKey,
+  merchantName,
+  seriesRuleFor,
+  seriesWhen,
+} from "../js/repeating.js";
 import { buildCashFlowModel } from "../js/cash_flow.js";
 import { defaultDisabledCategories } from "../js/category_toggles.js";
 import {
@@ -137,7 +147,7 @@ test("a bank statement imports the same way in both apps", () => {
   const text = [
     "Account Number,Transaction Description,Transaction Date,Transaction Type,Transaction Amount,Balance",
     "62913756,ACME CORP DIRECT DEP,2026-01-01,Credit,2875.44,6287.99",
-    "62913756,RENT PAYMENT PARK AVENUE APTS,2026-01-02,Debit,1850.00,4437.99",
+    "62913756,VENMO PAYMENT TO R ELLISON,2026-01-02,Debit,1850.00,4437.99",
     "62913756,CAPITAL ONE CARD PAYMENT,2026-01-08,Debit,616.55,3821.44",
     "62913756,INTEREST PAYMENT,2026-01-28,Credit,1.85,3823.29",
     "",
@@ -364,4 +374,73 @@ test("the flow model keys every row, even without a tx_id", () => {
   assert.equal(kinds.spending, fixture.flow.counts.spending);
   assert.equal(kinds.income, fixture.flow.counts.income);
   assert.equal(kinds.transfer, fixture.flow.counts.transfer);
+});
+
+test("repeating-payment detection matches Python", () => {
+  const rows = fixture.import.transactions;
+  const flows = buildFlowModel({ rows });
+  const series = detectSeries(rows, { flowFor: (row) => flowForRow(flows, row) });
+  const expected = fixture.repeating.series;
+  assert.equal(series.length, expected.length, "the same number of series");
+  series.forEach((entry, index) => {
+    const want = expected[index];
+    assert.equal(entry.payeeKey, want.payee_key, `payee ${index}`);
+    assert.equal(entry.payee, want.payee, `name ${index}`);
+    assert.equal(entry.cadence, want.cadence, `cadence ${index}`);
+    close(entry.amount, want.amount, 0.01);
+    close(entry.amountLow, want.amount_low, 0.01);
+    close(entry.amountHigh, want.amount_high, 0.01);
+    assert.equal(entry.day, want.day, `day ${index}`);
+    assert.equal(entry.window, want.window, `window ${index}`);
+    assert.equal(entry.count, want.count, `count ${index}`);
+    assert.equal(entry.months, want.months, `months ${index}`);
+    assert.equal(entry.first, want.first, `first ${index}`);
+    assert.equal(entry.last, want.last, `last ${index}`);
+    assert.equal(seriesWhen(entry), want.line, `wording ${index}`);
+    assert.equal(isWorthShowing(entry), want.shown, `shown ${index}`);
+  });
+  // The order the list draws them in, which is largest first.
+  assert.deepEqual(
+    series.filter(isWorthShowing).map((entry) => seriesWhen(entry)),
+    fixture.repeating.shown,
+  );
+});
+
+test("the payee key and the day window match Python", () => {
+  for (const row of fixture.repeating.payee_keys) {
+    assert.equal(merchantKey(row.description), row.key, row.description);
+    assert.equal(merchantName(row.description), row.name, row.description);
+  }
+  for (const row of fixture.repeating.day_window) {
+    assert.equal(dayMatches(row.date, row.day), row.matches, `${row.date} for the ${row.day}`);
+    close(dayOffset(row.date, row.day), row.offset, 1e-9);
+  }
+});
+
+test("a saved series rule covers the same charges in both apps", () => {
+  const rows = fixture.import.transactions;
+  const decisions = {
+    series: {
+      [fixture.repeating.rent_rule.id]: {
+        payee: "VENMO",
+        cadence: "monthly",
+        amountCents: 185000,
+        lowCents: 175750,
+        highCents: 194250,
+        day: 2,
+        window: 4,
+        category: fixture.repeating.rent_rule.category,
+      },
+    },
+  };
+  const covered = rows
+    .filter((row) => merchantKey(row.description) === "VENMO")
+    .map((row) => ({
+      date: row.transaction_date,
+      description: row.description,
+      amount: row.amount,
+      covered: Boolean(seriesRuleFor(decisions, row)),
+    }));
+  assert.deepEqual(covered, fixture.repeating.rent_matches);
+  assert.equal(covered.filter((row) => row.covered).length, 12);
 });

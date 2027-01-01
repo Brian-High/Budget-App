@@ -91,10 +91,21 @@ import {
   renameCategory,
   setCategoryRename,
   setMerchantDecision,
+  setSeriesDecision,
   setTransactionDecision,
   DECISION_VERSION,
   DECIDABLE_VIEWS,
 } from "./js/decisions.js";
+import {
+  detectSeries,
+  isWorthShowing,
+  savedRuleId,
+  seriesForRow,
+  seriesLine,
+  seriesRuleFor,
+  seriesRuleLabel,
+  seriesWhen,
+} from "./js/repeating.js";
 import { loadDecisions, saveDecisions, forgetDecisions } from "./js/decisions_store.js";
 import {
   changesListHtml,
@@ -102,6 +113,7 @@ import {
   flowNoticeHtml,
   flowReviewHtml,
   hiddenListHtml,
+  repeatingListHtml,
   sheetCategories,
   toastHtml,
 } from "./js/decisions_view.js";
@@ -221,6 +233,13 @@ const state = {
   undo: null,
   hiddenOpen: false,
   changesOpen: false,
+  // Repeating payments: the detected series, which one is being filed, and
+  // whether the list is open. Detected on every load, never stored: the rows
+  // are the evidence, and a stored copy would go stale the moment a statement
+  // is added.
+  series: [],
+  seriesOpen: false,
+  seriesSheet: null,
   // The flow review: which side of the matched/unmatched notice is open.
   flowReviewOpen: false,
   flows: null,
@@ -286,6 +305,7 @@ function parseRows() {
   if (!state.files.length) {
     state.importResult = null;
     state.flows = null;
+    state.series = [];
     return [];
   }
   const files = state.files.map((item) => [item.name, decodeCsvBytes(item.data)]);
@@ -304,6 +324,9 @@ function parseRows() {
     decisions: state.decisions,
     flowFor: (row) => decisionFor(state.decisions, row).flow,
   });
+  // The repeating payments in these rows. Read from the flows, so a card payment
+  // with no statement and a move to savings are not offered as bills.
+  state.series = detectSeries(rows, { flowFor: (row) => flowForRow(state.flows, row) });
   return rows;
 }
 
@@ -1496,6 +1519,14 @@ const KNOWN_SHEET_CATEGORIES = [
   "Insurance",
   "Education",
   "Fees & interest",
+  // The categories a bank account brings that a card statement rarely does. Rent
+  // belongs here rather than only in the statement's own rows: the sample pays
+  // its rent through Venmo, so "Rent" is a category the visitor needs to reach
+  // for a payment the bank filed as a wallet send.
+  "Rent",
+  "Utilities",
+  "Venmo & Zelle",
+  "Checks",
   "Other",
   "No category",
 ];
@@ -1614,7 +1645,13 @@ function openSheet(txId, { scopeToMerchant = false } = {}) {
   state.hiddenOpen = false;
   state.changesOpen = false;
   state.flowReviewOpen = false;
+  state.seriesSheet = null;
   state.sheet = txId;
+  // The repeating payment this charge belongs to, if any. A merchant-wide
+  // answer and a series answer are different promises, so opening a charge that
+  // belongs to a series starts on the series: "every charge from Venmo" is
+  // almost never what the visitor means.
+  const series = seriesForRow(state.series, row);
   state.sheetDraft = {
     // Start from the category the charge is shown under, so the list opens with
     // its current category selected rather than nothing chosen.
@@ -1628,7 +1665,15 @@ function openSheet(txId, { scopeToMerchant = false } = {}) {
     // it.
     flow: decision.flow || "",
     // A merchant row's action opens the sheet already scoped to the merchant.
-    scopeToMerchant: scopeToMerchant || decision.fromMerchant,
+    // A series rule outranks it, so the two are never both ticked.
+    //
+    // The series box is ticked only when a series rule is what is filing this
+    // charge now. Ticking it on every charge that happens to belong to a series
+    // would save a rule the visitor never asked for, and a rule outlives the
+    // charge it was made on.
+    scopeToMerchant: !series && (scopeToMerchant || decision.fromMerchant),
+    scopeToSeries: Boolean(series) && decision.fromSeries,
+    seriesId: series?.id || "",
     newCategory: "",
   };
   render();
@@ -1640,7 +1685,14 @@ function closeSheet() {
   state.hiddenOpen = false;
   state.changesOpen = false;
   state.flowReviewOpen = false;
+  state.seriesSheet = null;
   render();
+}
+
+/** The series a sheet draft is about, if any. */
+function draftSeries(draft) {
+  if (!draft?.seriesId) return null;
+  return state.series.find((entry) => entry.id === draft.seriesId) || null;
 }
 
 /** Apply the sheet's draft. */
@@ -1650,9 +1702,21 @@ async function applySheet() {
   if (!row || !draft) return;
   const picked = draft.picked === "No category" ? "" : draft.picked;
   const before = state.decisions;
+  const series = draftSeries(draft);
   let next = state.decisions;
 
-  if (draft.scopeToMerchant) {
+  if (draft.scopeToSeries && series) {
+    // The repeating payment is the promise: one payee, one amount, one day of
+    // the month. This charge's own answer is dropped so the rule is what it
+    // follows, rather than a one-off saved a moment ago quietly shadowing the
+    // rule the visitor just chose.
+    //
+    // A merchant-wide rule is deliberately left alone. The series outranks it
+    // for this payment, and the other charges from the same payee — the Venmo
+    // sends that are not the rent — keep whatever answer they already had.
+    next = setTransactionDecision(next, row, { category: "", hidden: false });
+    next = setSeriesDecision(next, series, { category: picked, hidden: draft.hidden });
+  } else if (draft.scopeToMerchant) {
     next = setMerchantDecision(next, row.description, { category: picked, hidden: draft.hidden });
     // A merchant-wide answer replaces any one-off that would shadow it.
     if (next.tx?.[row.tx_id]) {
@@ -1669,7 +1733,11 @@ async function applySheet() {
   next = setTransactionDecision(next, row, { note: draft.note });
 
   const flow = String(draft.flow || "");
-  const scope = draft.scopeToMerchant ? `every charge from ${merchantName(row.description)}` : "1 charge";
+  const scope = draft.scopeToSeries && series
+    ? seriesLine(series)
+    : draft.scopeToMerchant
+      ? `every charge from ${merchantName(row.description)}`
+      : "1 charge";
   const what = draft.hidden
     ? `Hid ${row.description} from totals`
     : flow === TRANSFER
@@ -1702,6 +1770,26 @@ async function toggleHidden(row) {
 async function restoreDecision(kind, key) {
   const before = state.decisions;
   await commitDecisions(removeDecision(state.decisions, kind, key), "Counted again", before);
+}
+
+/**
+ * File one repeating payment under a category.
+ *
+ * The rule is the series' own numbers, so it covers the charges already in the
+ * statements and next month's before there are three of them to detect
+ * anything from. Tapping a different category replaces the rule rather than
+ * stacking a second one on the same payment.
+ */
+async function fileSeries(series, category) {
+  const before = state.decisions;
+  const picked = category === "No category" ? "" : category;
+  const next = setSeriesDecision(state.decisions, series, { category: picked, hidden: false });
+  state.seriesSheet = null;
+  await commitDecisions(
+    next,
+    picked ? `Filed ${seriesRuleLabel(series)} as ${picked}` : `${seriesRuleLabel(series)} is not filed`,
+    before,
+  );
 }
 
 async function renameCategoryTo(from, to) {
@@ -2299,6 +2387,7 @@ function renderApp() {
         </div>
       </div>
       ${flowNoticeHtml({ model: state.flows, open: state.flowReviewOpen })}
+      ${repeatingSectionHtml()}
       ${decisionChipsHtml()}
       <div class="add-drawer ${state.addOpen ? "" : "hidden"}" id="add-drawer">
         ${uploadControls("add-more")}
@@ -2314,6 +2403,7 @@ function renderApp() {
   bindSidebar(rows);
   bindFlowNotice();
   bindModeSwitch();
+  bindRepeating();
   if (state.page === "Statements") {
     bindUpload("add-statements", async () => render());
     mountCoverage(document.getElementById("coverage-chart"), state.coverage);
@@ -2474,6 +2564,104 @@ function decisionChipsHtml() {
     </div>`;
 }
 
+/**
+ * The "Repeating payments" list, under the counters.
+ *
+ * It sits beside the filters and the changes because it is the same kind of
+ * thing: a short list of the payments that come back, where tapping one files
+ * it. Nothing here is a total, and nothing is applied until it is tapped.
+ */
+function repeatingSectionHtml() {
+  if (!state.series.some(isWorthShowing)) return "";
+  return repeatingListHtml({
+    series: state.series,
+    decisions: state.decisions,
+    open: state.seriesOpen,
+  });
+}
+
+/**
+ * The list lives on the page rather than in the overlay, so its two taps are
+ * bound here as well as in bindOverlays(). One fold-out, and one payment.
+ */
+function bindRepeating() {
+  document.querySelectorAll("[data-repeating-toggle]").forEach((el) => {
+    el.onclick = () => {
+      state.seriesOpen = !state.seriesOpen;
+      render();
+    };
+  });
+  document.querySelectorAll("[data-series-open]").forEach((el) => {
+    el.onclick = () => {
+      state.seriesSheet = el.dataset.seriesOpen;
+      state.seriesOpen = true;
+      state.toast = "";
+      render();
+    };
+  });
+}
+
+/**
+ * The sheet for one repeating payment, opened from the list.
+ *
+ * The same category list as the charge sheet and the same wording, because it
+ * is the same decision; what differs is the sentence under the title, which
+ * says what will be filed. A series that already has a rule opens on its
+ * category with a way to take it back, so nothing is a one-way door.
+ */
+function seriesSheetHtml() {
+  const series = state.series.find((entry) => entry.id === state.seriesSheet);
+  if (!series) return "";
+  const ruleId = savedRuleId(state.decisions, series);
+  const rule = ruleId ? state.decisions.series[ruleId] : null;
+  const current = rule?.category ? renameCategory(state.decisions, rule.category) : "";
+  const categories = categoriesForSheet(current);
+  return `
+  <div class="sheet-backdrop" data-sheet-close></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="series-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <div class="sheet-who">
+        <h3 id="series-title">${escapeHtml(series.payee)}</h3>
+        <p class="sheet-sub">${escapeHtml(seriesWhen(series))}</p>
+      </div>
+      <span class="sheet-amount">${escapeHtml(money(series.amount))}</span>
+    </div>
+    <p class="caption">This is one repeating payment, not every charge from ${escapeHtml(
+      series.payee,
+    )}. Filing it also files next month's, and the ones after.</p>
+
+    <p class="section-label">Category</p>
+    <div class="cat-list" role="listbox" aria-label="Category">
+      ${categories
+        .map(
+          (name, index) => `
+        <button type="button" class="cat-opt${name === current ? " current" : ""}" data-pick-series-category="${escapeHtml(
+          name,
+        )}" role="option" aria-selected="${name === current ? "true" : "false"}">
+          <span class="cat-opt-name"><span class="sheet-swatch" style="background:${escapeHtml(
+            colorForCategory(state.decisions, name, index),
+          )}"></span><span class="cat-opt-label">${escapeHtml(name)}</span></span>
+          <span class="cat-now">now</span>
+          <span class="cat-tick" aria-hidden="true">✓</span>
+        </button>`,
+        )
+        .join("")}
+    </div>
+
+    <div class="sheet-actions">
+      ${
+        rule
+          ? `<button type="button" class="ghost compact" data-series-clear="${escapeHtml(ruleId)}">${
+              rule.hidden ? "Count it again" : "Stop filing this payment"
+            }</button>`
+          : ""
+      }
+      <button type="button" class="primary" data-sheet-close>Done</button>
+    </div>
+  </section>`;
+}
+
 function sheetHtml() {
   if (state.flowReviewOpen) {
     return flowReviewHtml({ model: state.flows });
@@ -2488,6 +2676,9 @@ function sheetHtml() {
       categories: categoriesForSheet(""),
       decisions: state.decisions,
     });
+  }
+  if (state.seriesSheet) {
+    return seriesSheetHtml();
   }
   if (state.sheet) {
     const row = rowById(state.sheet);
@@ -2516,6 +2707,11 @@ function sheetHtml() {
       // show as chosen before Done is pressed, or the sheet reads as though the
       // tap did nothing.
       decidedFlow: "flow" in draft ? draft.flow || "" : decision.flow || "",
+      // The repeating payment this charge belongs to. A one-off edit wins over
+      // its rule, so the sheet says which one is in force.
+      series: draftSeries(draft),
+      scopeToSeries: Boolean(draft.scopeToSeries),
+      seriesRule: seriesRuleFor(state.decisions, row),
     });
   }
   return "";
@@ -2526,7 +2722,9 @@ function mountOverlays(rows) {
   if (!host) return;
   // A toast belongs to the page, not to a sheet: showing it over an open sheet
   // would cover the sheet's own buttons.
-  const sheetOpen = Boolean(state.sheet || state.hiddenOpen || state.changesOpen || state.flowReviewOpen);
+  const sheetOpen = Boolean(
+    state.sheet || state.hiddenOpen || state.changesOpen || state.flowReviewOpen || state.seriesSheet,
+  );
   const toast = sheetOpen ? "" : toastHtml(state.toast);
   host.innerHTML = `${sheetHtml()}${toast}`;
   bindOverlays(rows);
@@ -2629,8 +2827,51 @@ function bindOverlays(rows) {
     scope.onchange = () => {
       if (!state.sheetDraft) return;
       state.sheetDraft.scopeToMerchant = scope.checked;
+      // The two scopes are different promises, so ticking one unticks the
+      // other rather than leaving the visitor to guess which wins.
+      if (scope.checked) state.sheetDraft.scopeToSeries = false;
+      render();
     };
   }
+  const seriesScope = host.querySelector("[data-scope-series]");
+  if (seriesScope) {
+    seriesScope.onchange = () => {
+      if (!state.sheetDraft) return;
+      state.sheetDraft.scopeToSeries = seriesScope.checked;
+      if (seriesScope.checked) state.sheetDraft.scopeToMerchant = false;
+      render();
+    };
+  }
+  // The repeating-payments list: open it, and open one of its payments.
+  host.querySelectorAll("[data-repeating-toggle]").forEach((el) => {
+    el.onclick = () => {
+      state.seriesOpen = !state.seriesOpen;
+      render();
+    };
+  });
+  host.querySelectorAll("[data-series-open]").forEach((el) => {
+    el.onclick = () => {
+      state.seriesSheet = el.dataset.seriesOpen;
+      state.seriesOpen = true;
+      state.toast = "";
+      render();
+    };
+  });
+  host.querySelectorAll("[data-pick-series-category]").forEach((el) => {
+    el.onclick = () => {
+      const series = state.series.find((entry) => entry.id === state.seriesSheet);
+      if (!series) return;
+      fileSeries(series, el.dataset.pickSeriesCategory);
+    };
+  });
+  host.querySelectorAll("[data-series-clear]").forEach((el) => {
+    el.onclick = async () => {
+      const before = state.decisions;
+      const next = removeDecision(state.decisions, "series", el.dataset.seriesClear);
+      state.seriesSheet = null;
+      await commitDecisions(next, "That payment is not filed any more", before);
+    };
+  });
   const note = host.querySelector("[data-note-input]");
   if (note) {
     note.oninput = () => {

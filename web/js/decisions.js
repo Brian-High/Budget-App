@@ -6,8 +6,9 @@
  * the statements say. Keeping them apart means a new upload cannot undo a
  * decision, and forgetting the statements does not throw the decisions away.
  *
- * Four kinds, each with its own identity:
+ * Five kinds, each with its own identity:
  *   tx       one charge, by its stable transaction id
+ *   series   one repeating payment: payee, amount range and day window
  *   merchant every charge whose merchant name normalizes to the same key
  *   category a display rename ("Merchandise" reads "Household")
  *   note     free text on one charge
@@ -15,9 +16,17 @@
  * A transaction decision also carries the merchant key of the row it was made
  * on, so if the bank rewords a description the decision can be re-linked
  * instead of silently forgotten.
+ *
+ * The order they are listed in is the order they win in: a charge's own
+ * decision, then the repeating payment it belongs to, then its merchant. A
+ * one-off edit is never overwritten by a rule the visitor saved for a series.
  */
 
-export const DECISION_VERSION = 2;
+import { merchantKey, merchantName, seriesRuleFor } from "./repeating.js";
+
+export { merchantKey, merchantName };
+
+export const DECISION_VERSION = 3;
 
 /** What a decision can say about a charge. */
 export const NOT_SPENDING = "not-spending";
@@ -32,73 +41,22 @@ export const DECIDABLE_FLOWS = ["spending", "income", "refund", "transfer", "inv
 export const DECIDABLE_VIEWS = ["spending", "cashflow"];
 
 /** Kept short so the JSON a visitor downloads stays readable. */
-export const DECISION_KINDS = ["tx", "merchant", "category", "note"];
+export const DECISION_KINDS = ["tx", "series", "merchant", "category", "note"];
 
 function text(value, max = 120) {
   return String(value ?? "").trim().slice(0, max);
 }
 
-/**
- * The merchant a description belongs to.
- *
- * Bank descriptions carry a store number, a card-processor prefix and a
- * trailing phone number, all of which change between charges at the same
- * shop. Stripping them is what lets one decision cover every charge from a
- * merchant rather than one store number out of five.
- */
-/** Bank descriptions carry a store number, a card-processor prefix and a
- * trailing order code, all of which change between charges at the same shop.
- * Stripping them is what lets one decision cover every charge from a merchant
- * rather than one store number out of five. */
-export function merchantKey(description) {
-  const text = String(description ?? "")
-    .toUpperCase()
-    // Card-processor and wallet prefixes: TST*, SQ *, PAYPAL *, SP *, PP*.
-    .replace(/\b(TST\*|SQ ?\*|PAYPAL ?\*|SP ?\*|PP\*)\s*/g, " ")
-    // Store and terminal numbers, with or without a hash.
-    .replace(/#\s*\d+/g, " ")
-    // Phone numbers and other long digit runs, which banks tack on.
-    .replace(/[\d\-\s]{7,}/g, (run) => (run.replace(/\D/g, "").length >= 7 ? " " : run))
-    .replace(/\b\d{2,}\b/g, " ")
-    // Order and transaction codes: five or more characters mixing letters and
-    // digits, like the 2H4KL9 in "AMZN Mktp US*2H4KL9".
-    .replace(/\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,}\b/g, " ")
-    // Punctuation that varies between exports of the same merchant.
-    .replace(/[^A-Z0-9&'.\- ]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const cleaned = text.replace(/^(US|USA)\b\s*|\s*\b(US|USA)$/g, "").trim();
-  const key = cleaned || text;
-  return MERCHANT_ALIASES[key] || key;
-}
-
-/** Names that mean the same shop across exports and processors. */
-const MERCHANT_ALIASES = {
-  "AMZN MKTP": "AMAZON",
-  "AMZN MKTP US": "AMAZON",
-  "AMAZON MKTP": "AMAZON",
-  "AMAZON.COM": "AMAZON",
-  "AMAZON MARKETPLACE": "AMAZON",
-  "WHOLEFDS": "WHOLE FOODS",
-  "WHOLEFDS MKT": "WHOLE FOODS",
-  "WHOLE FOODS MARKET": "WHOLE FOODS",
-  "TRADER JOE'S": "TRADER JOE'S",
-};
-
-/** A readable merchant name for the UI, from a raw description. */
-export function merchantName(description) {
-  const key = merchantKey(description);
-  if (!key) return text(description, 60) || "Unknown merchant";
-  return key
-    .toLowerCase()
-    .replace(/\b[a-z]/g, (ch) => ch.toUpperCase())
-    .replace(/\b(Usa|Us|Inc|Llc)\b/g, (word) => word.toUpperCase());
+function cents(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(number) : 0;
 }
 
 function emptyStore() {
   return {
     version: DECISION_VERSION,
     tx: {},
+    series: {},
     merchant: {},
     category: {},
     note: {},
@@ -181,6 +139,37 @@ export function normalizeDecisions(raw) {
     };
   }
 
+  for (const [id, value] of Object.entries(raw.series || {})) {
+    if (typeof id !== "string" || !id || !value || typeof value !== "object") {
+      dropped += 1;
+      continue;
+    }
+    const payee = text(value.payee, 120);
+    const category = text(value.category, 60);
+    const low = cents(value.lowCents);
+    const high = cents(value.highCents);
+    if (!payee || (!category && value.hidden !== true)) {
+      dropped += 1;
+      continue;
+    }
+    if (high < low) {
+      dropped += 1;
+      continue;
+    }
+    out.series[id] = {
+      payee,
+      cadence: ["monthly", "biweekly", "annual"].includes(value.cadence) ? value.cadence : "monthly",
+      amountCents: cents(value.amountCents) || Math.round((low + high) / 2),
+      lowCents: low,
+      highCents: high,
+      day: Math.min(31, Math.max(0, Number(value.day) || 0)),
+      window: Math.min(31, Math.max(0, Number(value.window) || 0)),
+      category: category || "",
+      hidden: value.hidden === true,
+      at: text(value.at, 40),
+    };
+  }
+
   for (const [key, value] of Object.entries(raw.merchant || {})) {
     if (typeof key !== "string" || !key || !value || typeof value !== "object") {
       dropped += 1;
@@ -231,6 +220,7 @@ export function countDecisions(decisions) {
   const d = decisions || emptyStore();
   return (
     Object.keys(d.tx || {}).length +
+    Object.keys(d.series || {}).length +
     Object.keys(d.merchant || {}).length +
     Object.keys(d.category || {}).length +
     Object.keys(d.note || {}).length +
@@ -282,7 +272,13 @@ export function setTransactionDecision(decisions, row, patch = {}) {
   return next;
 }
 
-/** Record a change that covers every charge from one merchant. */
+/**
+ * Record a change that covers every charge from one merchant.
+ *
+ * This is the blunt answer: every Venmo send, every cheque. It is kept for the
+ * merchants where that is right, and a series rule is what to reach for when it
+ * is not.
+ */
 export function setMerchantDecision(decisions, description, patch = {}) {
   const next = normalizeDecisions(decisions).decisions;
   const key = merchantKey(description);
@@ -293,6 +289,39 @@ export function setMerchantDecision(decisions, description, patch = {}) {
   if ("hidden" in patch) merged.hidden = patch.hidden === true;
   if (merged.category || merged.hidden) next.merchant[key] = merged;
   else delete next.merchant[key];
+  return next;
+}
+
+/**
+ * Save a repeating payment as a rule.
+ *
+ * The rule is the series' own numbers — payee, amount range, day window — so it
+ * applies to next month's charge before there are three of them to detect
+ * anything from. Its id is the series' id, so tapping the same series twice
+ * replaces the rule rather than stacking a second one on top.
+ */
+export function setSeriesDecision(decisions, series, patch = {}) {
+  const next = normalizeDecisions(decisions).decisions;
+  const payee = text(series?.payeeKey, 120);
+  if (!payee) return next;
+  const id = text(series?.id, 160) || payee;
+  const current = next.series[id] || {
+    payee,
+    cadence: "monthly",
+    amountCents: cents(series?.amountCents ?? Number(series?.amount) * 100),
+    lowCents: cents(series?.lowCents ?? Number(series?.amountLow) * 100),
+    highCents: cents(series?.highCents ?? Number(series?.amountHigh) * 100),
+    day: Number(series?.day) || 0,
+    window: Number(series?.window) || 0,
+    category: "",
+    hidden: false,
+    at: "",
+  };
+  const merged = { ...current, at: stamp() };
+  if ("category" in patch) merged.category = text(patch.category, 60);
+  if ("hidden" in patch) merged.hidden = patch.hidden === true;
+  if (merged.category || merged.hidden) next.series[id] = merged;
+  else delete next.series[id];
   return next;
 }
 
@@ -333,26 +362,32 @@ export function renameCategory(decisions, category) {
 /**
  * The category and visibility a single charge ends up with.
  *
- * Precedence, most specific first: a decision on this charge, then a decision
- * on its merchant, then whatever the statements said. The same order the
- * sheet offers, so what the visitor picked is what they get.
+ * Precedence, most specific first: a decision on this charge, then the
+ * repeating payment it belongs to, then a decision on its merchant, then
+ * whatever the statements said. The same order the sheet offers, so what the
+ * visitor picked is what they get — and a one-off edit is never overwritten by
+ * a rule saved for the series around it.
  */
 export function decisionFor(decisions, row) {
   const d = decisions || emptyStore();
   const tx = row?.tx_id ? d.tx?.[row.tx_id] : null;
   const key = merchantKey(row?.description);
+  const rule = seriesRuleFor(d, row);
   const merchant = key ? d.merchant?.[key] : null;
   const note = row?.tx_id ? d.note?.[row.tx_id] || "" : "";
   return {
-    category: tx?.category || merchant?.category || "",
-    hidden: Boolean(tx?.hidden || merchant?.hidden),
+    category: tx?.category || rule?.category || merchant?.category || "",
+    hidden: Boolean(tx?.hidden || rule?.hidden || merchant?.hidden),
     // A flow is per charge: "this one was a transfer" is about this row, not
     // every row from the merchant.
     flow: tx?.flow || "",
     note,
     merchantKey: key,
-    fromMerchant: Boolean(!tx?.category && merchant?.category),
+    fromSeries: Boolean(!tx?.category && rule?.category),
+    seriesId: rule?.id || "",
+    fromMerchant: Boolean(!tx?.category && !rule?.category && merchant?.category),
     hiddenFromMerchant: Boolean(!tx?.hidden && merchant?.hidden),
+    hiddenFromSeries: Boolean(!tx?.hidden && rule?.hidden),
   };
 }
 
@@ -374,7 +409,8 @@ export function displayedCategory(decisions, row, normalize = null) {
   return renameCategory(decisions, normalised);
 }
 
-/** Every decision, flattened for the "Your changes" list, newest first. */export function listDecisions(decisions) {
+/** Every decision, flattened for the "Your changes" list, newest first. */
+export function listDecisions(decisions) {
   const d = normalizeDecisions(decisions).decisions;
   const rows = [];
   for (const [id, value] of Object.entries(d.tx)) {
@@ -387,6 +423,22 @@ export function displayedCategory(decisions, row, normalize = null) {
       merchant: value.merchant,
       snapshot: value.snapshot,
       note: d.note[id] || "",
+      at: value.at,
+    });
+  }
+  for (const [id, value] of Object.entries(d.series)) {
+    rows.push({
+      kind: "series",
+      key: id,
+      payee: value.payee,
+      cadence: value.cadence,
+      amountCents: value.amountCents,
+      lowCents: value.lowCents,
+      highCents: value.highCents,
+      day: value.day,
+      window: value.window,
+      category: value.category,
+      hidden: value.hidden,
       at: value.at,
     });
   }
@@ -478,6 +530,7 @@ export function importDecisions(payload) {
   const { decisions, dropped } = normalizeDecisions(source);
   const looksLikeDecisions =
     "tx" in source ||
+    "series" in source ||
     "merchant" in source ||
     "category" in source ||
     "note" in source ||

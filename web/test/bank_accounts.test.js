@@ -50,7 +50,7 @@ const OWNER_HEADER =
 
 const OWNER_ROWS = [
   ["62913756", "ACME CORP DIRECT DEP", "2026-01-01", "Credit", "2875.44", "6287.99"],
-  ["62913756", "RENT PAYMENT PARK AVENUE APTS", "2026-01-02", "Debit", "1850.00", "4437.99"],
+  ["62913756", "VENMO PAYMENT TO R ELLISON", "2026-01-02", "Debit", "1850.00", "4437.99"],
   ["62913756", "KROGER #118", "2026-01-05", "Debit", "90.45", "4347.54"],
   ["62913756", "CAPITAL ONE CARD PAYMENT", "2026-01-08", "Debit", "616.55", "3730.99"],
   ["62913756", "INTEREST PAYMENT", "2026-01-28", "Credit", "1.85", "3732.84"],
@@ -355,7 +355,7 @@ test("the sample bank statement has the shapes the later steps need", () => {
   }
   // Payroll, rent, a Venmo send and a transfer to savings.
   assert.ok(descriptions.includes("ACME CORP DIRECT DEP"));
-  assert.ok(descriptions.includes("RENT PAYMENT PARK AVENUE APTS"));
+  assert.ok(descriptions.includes("VENMO PAYMENT TO R ELLISON"));
   assert.ok(descriptions.some((text) => text.startsWith("VENMO")));
   assert.ok(descriptions.includes("TRANSFER TO SAVINGS"));
   // The balance is a running one, in the file's own order: each balance moves by
@@ -480,7 +480,7 @@ test("a bank account's spending rows now count, and its income does not", () => 
     "only money out counts; payroll and interest are income",
   );
   const descriptions = new Set(loaded.map((row) => row.description));
-  assert.ok(descriptions.has("RENT PAYMENT PARK AVENUE APTS"));
+  assert.ok(descriptions.has("VENMO PAYMENT TO R ELLISON"));
   assert.ok(descriptions.has("CITY WATER UTILITY"));
   assert.ok(!descriptions.has("ACME CORP DIRECT DEP"), "payroll is not spending");
   assert.ok(!descriptions.has("INTEREST PAYMENT"), "interest is not spending");

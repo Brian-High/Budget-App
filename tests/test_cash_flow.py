@@ -76,7 +76,7 @@ class SampleTotalsTests(unittest.TestCase):
         model = self.model
         self.assertEqual(model["month_count"], 12)
         self.assertAlmostEqual(model["total_in"], 24 * 2875.44 + 12 * 1.85, places=2)
-        self.assertAlmostEqual(model["total_out"], 61742.37, places=2)
+        self.assertAlmostEqual(model["total_out"], 62282.37, places=2)
         self.assertAlmostEqual(model["total_invested"], 8400.00, places=2)
         self.assertAlmostEqual(model["net"], model["total_in"] - model["total_out"], places=6)
         self.assertAlmostEqual(model["savings_rate"], model["net"] / model["total_in"], places=9)

@@ -246,7 +246,7 @@ test("money coming back out of a brokerage is not a contribution", () => {
 
 test("an ordinary bill is never investing, however it is worded", () => {
   for (const line of [
-    "RENT PAYMENT PARK AVENUE APTS",
+    "VENMO PAYMENT TO R ELLISON",
     "CITY WATER UTILITY",
     "VERIZON WIRELESS",
     "KROGER #118",
@@ -276,7 +276,7 @@ test("a bank debit to a brokerage is investing, and one from it is income", () =
   // Money arriving from a broker is a withdrawal: money coming back.
   assert.equal(flowFromRow(bank("ROBINHOOD SECURITIES", -250)).kind, "income");
   // And an ordinary bill is still spending.
-  assert.equal(flowFromRow(bank("RENT PAYMENT PARK AVENUE APTS", 1850)).kind, "spending");
+  assert.equal(flowFromRow(bank("VENMO PAYMENT TO R ELLISON", 1850)).kind, "spending");
 });
 
 test("the sample's brokerage contributions are detected, not guessed at", () => {
@@ -320,7 +320,7 @@ const CAPITAL_ONE_360 = [
   "3756,Withdrawal to ROBINHOOD,2026-03-25,Credit,100.00,4100.00",
   "3756,Debit Card Purchase - Cash App Cash App Ca,2026-03-04,Debit,18.00,3982.00",
   "3756,FIDELITY INSURANCE PREMIUM,2026-03-05,Debit,180.00,3802.00",
-  "3756,RENT PAYMENT PARK AVENUE APTS,2026-03-02,Debit,1850.00,1952.00",
+  "3756,VENMO PAYMENT TO R ELLISON,2026-03-02,Debit,1850.00,1952.00",
   "3756,ACME CORP DIRECT DEP,2026-03-01,Credit,2875.44,3802.44",
   "",
 ].join("\n");
@@ -363,7 +363,7 @@ test("a Capital One 360 statement's contributions are investing, from the Type c
   // that also sells insurance is a bill.
   assert.equal(flowForRow(model, find("Debit Card Purchase - Cash App Cash App Ca"))?.kind, "spending");
   assert.equal(flowForRow(model, find("FIDELITY INSURANCE PREMIUM"))?.kind, "spending");
-  assert.equal(flowForRow(model, find("RENT PAYMENT PARK AVENUE APTS"))?.kind, "spending");
+  assert.equal(flowForRow(model, find("VENMO PAYMENT TO R ELLISON"))?.kind, "spending");
 });
 
 test("the statement's contributions reach the cash flow as Invested", () => {
@@ -580,14 +580,14 @@ test("a charge filed as Investing is Investing wherever it is read", () => {
 
 test("a per-charge decision to invest reaches the cash flow", () => {
   const rows = sampleRows();
-  const target = rows.find((row) => row.description === "RENT PAYMENT PARK AVENUE APTS");
+  const target = rows.find((row) => row.description === "VENMO PAYMENT TO R ELLISON");
   const decisions = setTransactionDecision(emptyDecisions(), target, { category: INVESTING_CATEGORY });
   const flows = buildFlowModel({ rows });
   const categoryFor = (row) =>
     row.tx_id === target.tx_id ? INVESTING_CATEGORY : displayCategoryFor(row);
   const model = buildCashFlowModel({ rows, flows, categoryFor });
   assert.equal(model.totalInvested, 8400 + 1850);
-  assert.ok(Math.abs(model.totalOut - (61742.37 - 1850)) < 0.01);
+  assert.ok(Math.abs(model.totalOut - (62282.37 - 1850)) < 0.01);
   assert.equal(decisions.tx[target.tx_id].category, INVESTING_CATEGORY);
 });
 
