@@ -1051,37 +1051,49 @@ button.sa-year { color: var(--accent); }
 }
 .section-optional { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.7; }
 
+/* The category list is a wrap of chips, not a scroll box. A nested scroll
+   inside the sheet was a box inside a box: four categories were visible and the
+   rest needed a second, different scroll. A wrap shows every category at once,
+   and the sheet's own scroll is the only one. */
 .cat-list {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   border: 1px solid var(--line);
   border-radius: 12px;
-  /* The list scrolls on its own so Done and "Not spending" stay in reach
-     without scrolling the whole sheet. */
-  max-height: 11rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  padding: 0.6rem;
 }
 .cat-opt {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  width: 100%;
-  padding: 0.62rem 0.75rem;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid rgba(231, 236, 243, 0.06);
+  gap: 0.3rem;
+  /* A chip is as wide as its name, and never wider than the sheet. */
+  max-width: 100%;
+  padding: 0.42rem 0.6rem;
+  background: rgba(231, 236, 243, 0.05);
+  border: 1px solid transparent;
+  border-radius: 999px;
   text-align: left;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
+  line-height: 1.2;
 }
-.cat-opt:last-child { border-bottom: 0; }
-.cat-opt-name { display: inline-flex; align-items: center; gap: 0.45rem; }
-.cat-now { color: var(--muted); font-size: 0.72rem; }
+.cat-opt-name { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.cat-opt-label { overflow-wrap: anywhere; }
+.cat-now { color: var(--muted); font-size: 0.7rem; }
 .cat-tick { color: var(--accent); opacity: 0; font-weight: 700; }
-.cat-opt.picked { background: rgba(125, 211, 192, 0.12); font-weight: 600; }
+.cat-opt.picked {
+  background: rgba(125, 211, 192, 0.16);
+  border-color: rgba(125, 211, 192, 0.55);
+  font-weight: 600;
+}
 .cat-opt.picked .cat-tick { opacity: 1; }
+/* The charge's current category keeps its mark whether or not it is picked, so
+   it is findable in the wrap without hunting for the tick. */
+.cat-opt.current {
+  border-color: rgba(231, 236, 243, 0.28);
+}
 .cat-opt.current .cat-now { display: inline; }
+.cat-opt:not(.current) .cat-now { display: none; }
 .cat-new { color: var(--accent); }
 .sheet-swatch { width: 0.6rem; height: 0.6rem; border-radius: 2px; flex: none; display: inline-block; }
 

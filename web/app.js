@@ -282,24 +282,6 @@ async function filesFromList(fileList) {
   return records;
 }
 
-/**
- * The category a row is filed under, for every view that reads it directly.
- *
- * Money moved into a brokerage arrives with no category of its own — the bank
- * only knows the description — so the flow gives it one. Writing it onto the row
- * here is what makes the sheet's "current" category, the Filters switches and
- * the transaction lists say Investing, the same word the charts use.
- */
-function withFlowCategories(rows) {
-  for (const row of rows) {
-    const flow = flowForRow(state.flows, row);
-    if (flow?.kind !== INVESTING) continue;
-    if (String(row.category || "").trim()) continue;
-    row.category = INVESTING_CATEGORY;
-  }
-  return rows;
-}
-
 function parseRows() {
   if (!state.files.length) {
     state.importResult = null;
@@ -314,13 +296,15 @@ function parseRows() {
   const rows = assignTransactionIds(result.transactions);
   // What each row is, and which rows are two halves of one transfer. Built here
   // so every view reads the same answer, and so a decision on one row can take
-  // that row out of the matching for everything else.
+  // that row out of the matching for everything else. Detection runs afresh on
+  // every load, which is how a row saved before a firm was recognised picks the
+  // new answer up on reload.
   state.flows = buildFlowModel({
     rows,
     decisions: state.decisions,
     flowFor: (row) => decisionFor(state.decisions, row).flow,
   });
-  return withFlowCategories(rows);
+  return rows;
 }
 
 function currentRange() {
@@ -402,11 +386,20 @@ function trimsEdgeMonths(filters) {
  * ``displayCategoryFor`` reads the statement; this reads the decision first, so
  * a charge filed as Investing is Investing in the cash flow, in the caption and
  * in the switches — one answer everywhere, which is the promise the sheet makes.
+ *
+ * A row the detection read as money invested is filed as Investing even when
+ * the statement gave it no category, which is what the sheet's "current" chip,
+ * the Filters switch and the transaction lists read. The flow is rebuilt on
+ * every load, so a stored row picks a newly recognised firm up on reload.
  */
 function shownCategoryFor(row) {
   const decided = decisionFor(state.decisions, row).category;
   if (decided) return renameCategory(state.decisions, decided);
-  return displayCategoryFor(row);
+  const shown = displayCategoryFor(row);
+  // "Uncategorized" is not an answer: a bank that gives no category has told us
+  // nothing, so the flow's reading is the better one.
+  if (shown && shown !== "Uncategorized") return shown;
+  return flowForRow(state.flows, row)?.kind === INVESTING ? INVESTING_CATEGORY : shown;
 }
 
 function visibleSpendRows(rows, filters) {
@@ -1625,10 +1618,9 @@ function openSheet(txId, { scopeToMerchant = false } = {}) {
   state.sheetDraft = {
     // Start from the category the charge is shown under, so the list opens with
     // its current category selected rather than nothing chosen.
-    picked: renameCategory(
-      state.decisions,
-      decision.category || normalizeCategory(row.category) || "",
-    ),
+    picked: decision.category
+      ? renameCategory(state.decisions, decision.category)
+      : shownCategoryFor(row),
     hidden: decision.hidden,
     note: decision.note || "",
     // The visitor's own flow answer, if any. It is the draft's starting point,
@@ -2502,13 +2494,13 @@ function sheetHtml() {
     if (!row) return "";
     const decision = decisionFor(state.decisions, row);
     const draft = state.sheetDraft || {};
-    // A charge's own category comes from the statement, which is the bank's
-    // wording. Show the display category it maps to, so a bank label of
-    // "Insurance-..." reads as Insurance and matches a row in the list.
-    const assigned = renameCategory(
-      state.decisions,
-      decision.category || normalizeCategory(row.category) || "No category",
-    );
+    // The category the charge is shown under, through the same resolver the
+    // charts and the switches use. A bank label of "Insurance-..." reads as
+    // Insurance, and a row the detection read as money invested reads as
+    // Investing, so the chip marked "now" is the one the charts count.
+    const assigned = decision.category
+      ? renameCategory(state.decisions, decision.category)
+      : shownCategoryFor(row) || "No category";
     const importedFlow = flowForRow(state.flows, row);
     return editSheetHtml({
       row: { ...row, picked: draft.picked || "" },

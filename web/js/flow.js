@@ -174,8 +174,13 @@ export function flowFromRow(row) {
     if (looksLikeCardPayment(description)) return { kind: TRANSFER, reason: "card payment sent" };
     if (looksLikeOwnAccountMove(description)) return { kind: TRANSFER, reason: "own account move" };
     // Money leaving for a brokerage is not a bill and not a move between two
-    // accounts the app can see, so it gets its own kind.
-    if (looksLikeInvestment(description)) return { kind: INVESTING, reason: "money invested" };
+    // accounts the app can see, so it gets its own kind. The direction comes
+    // from the row, never from the description: a bank writes "Withdrawal to
+    // ROBINHOOD" for a contribution, where "withdrawal" means the money left
+    // checking.
+    if (looksLikeInvestment(description, { direction: OUT })) {
+      return { kind: INVESTING, reason: "money invested" };
+    }
     return { kind: SPENDING, reason: "money out" };
   }
 

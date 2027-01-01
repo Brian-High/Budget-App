@@ -171,10 +171,13 @@ export function buildCashFlowModel({
     if (keep && !keep.has(account)) continue;
     const flow = flowForRow(flows, row);
     let side = cashSide(flow);
-    // A row the visitor filed as Investing is money invested, whatever the
-    // statement's own wording suggested: the category is their answer, and the
-    // sheet offers it on every charge, one or all from a merchant.
+    // A row the visitor filed as a spending category is spending, whatever the
+    // detection read: their answer is the most specific thing there is. A row
+    // they filed as Investing is money invested. Only a row with no answer of
+    // its own takes the flow's reading. "Uncategorized" is not an answer.
     const category = shown(row);
+    const filed = Boolean(category) && category !== INVESTING_CATEGORY && category !== "Uncategorized";
+    if (side === INVESTED && filed) side = OUT;
     if (category === INVESTING_CATEGORY && side !== IN) side = INVESTED;
     if (!side) continue;
     const ym = monthOf(row.transaction_date);

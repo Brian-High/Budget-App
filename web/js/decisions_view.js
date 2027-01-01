@@ -126,15 +126,14 @@ export function editSheetHtml({
         }" data-pick-category="${escapeHtml(name)}" role="option" aria-selected="${
           name === row.picked ? "true" : "false"
         }">
-          <span class="cat-opt-name">${swatch(decisions, name, index)}${escapeHtml(name)}${
-            name === current ? `<span class="cat-now">now</span>` : ""
-          }</span>
+          <span class="cat-opt-name">${swatch(decisions, name, index)}<span class="cat-opt-label">${escapeHtml(name)}</span></span>
+          <span class="cat-now">now</span>
           <span class="cat-tick" aria-hidden="true">✓</span>
         </button>`,
         )
         .join("")}
       <button type="button" class="cat-opt cat-new" data-new-category>
-        <span class="cat-opt-name">＋ New category…</span>
+        <span class="cat-opt-name"><span class="cat-opt-label">＋ New category…</span></span>
       </button>
     </div>
     <div class="cat-new-row hidden" data-new-category-row>

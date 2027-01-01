@@ -341,6 +341,7 @@ def build_fixture() -> dict:
     investment_cases = [
         {
             "description": description,
+            "direction": "",
             "investing": looks_like_investment(description),
             "name": investment_name(description),
         }
@@ -363,6 +364,41 @@ def build_fixture() -> dict:
             "FIDELITY BROKERAGE FEE",
             "RENT PAYMENT PARK AVENUE APTS",
             "CITY WATER UTILITY",
+            # The wording a Capital One 360 export uses for money leaving
+            # checking, and the firms the owner named.
+            "Withdrawal to ROBINHOOD",
+            "ROBINHOOD DEBITS",
+            "Robinhood Funding",
+            "Withdrawal to Fidelity",
+            "SCHWAB BROKERAGE MONEYLINK",
+            "IBKR",
+            "CRYPTO.COM",
+            "Debit Card Purchase - Cash App Cash App Ca",
+        )
+    ]
+    # The same detection with the direction the bank's Type column supplies,
+    # which is what decides a "Withdrawal to ROBINHOOD" contribution.
+    investment_direction_cases = [
+        {
+            "description": description,
+            "direction": direction,
+            "investing": looks_like_investment(description, direction=direction),
+        }
+        for description, direction in (
+            ("Withdrawal to ROBINHOOD", "out"),
+            ("Withdrawal to Fidelity", "out"),
+            ("Withdrawal to ROBINHOOD", "in"),
+            ("ROBINHOOD SECURITIES", "in"),
+            ("FIDELITY", "out"),
+            ("FIDELITY", ""),
+            ("INVESTMENT ACCOUNT", "out"),
+            ("INVESTMENT ACCOUNT", ""),
+            ("ROBINHOOD SELL", "out"),
+            ("ROBINHOOD WITHDRAWAL", "out"),
+            ("ROBINHOOD WITHDRAWAL", ""),
+            ("VANGUARD SELL", "out"),
+            ("FIDELITY BROKERAGE FEE", "out"),
+            ("Debit Card Purchase - Cash App Cash App Ca", "out"),
         )
     ]
 
@@ -429,6 +465,7 @@ def build_fixture() -> dict:
                 )
             },
             "investment_cases": investment_cases,
+            "investment_direction_cases": investment_direction_cases,
         },
         "parse_date": dates,
         "parse_money": money,

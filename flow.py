@@ -214,8 +214,11 @@ def flow_from_row(row) -> tuple[str, str]:
         if looks_like_own_account_move(description):
             return TRANSFER, "own account move"
         # Money leaving for a brokerage is not a bill and not a move between two
-        # accounts the app can see, so it gets its own kind.
-        if looks_like_investment(description):
+        # accounts the app can see, so it gets its own kind. The direction comes
+        # from the row, never from the description: a bank writes "Withdrawal to
+        # ROBINHOOD" for a contribution, where "withdrawal" means the money left
+        # checking.
+        if looks_like_investment(description, direction=OUT):
             return INVESTING, "money invested"
         return SPENDING, "money out"
 
