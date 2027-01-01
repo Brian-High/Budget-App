@@ -83,6 +83,19 @@ class InventedCategoryTests(unittest.TestCase):
         self.assertEqual(decisions["tx"]["t1"]["category"], "Pets")
         self.assertEqual(decisions["known"], ["Pets"], "the name survives the charge being forgotten")
 
+    def test_a_repayment_against_an_invented_category_round_trips(self):
+        # "What it pays back" is a category picker like any other, so a category
+        # the visitor made has to be choosable there and survive the backup.
+        row = {"tx_id": "t1", "description": "VENMO PAYMENT FROM J KIM", "transaction_date": "2026-01-03", "amount": "-925.00"}
+        decisions = add_category(empty_decisions(), "Pets")
+        decisions = set_transaction_decision(decisions, row, {"flow": "repayment", "repaymentFor": "Pets"})
+        self.assertEqual(decisions["tx"]["t1"]["repaymentFor"], "Pets")
+
+        back = import_decisions(export_decisions(decisions))
+        self.assertTrue(back["ok"])
+        self.assertEqual(back["decisions"]["tx"]["t1"]["repaymentFor"], "Pets")
+        self.assertEqual(back["decisions"]["known"], ["Pets"], "the invented name travels with it")
+
 
 if __name__ == "__main__":
     unittest.main()

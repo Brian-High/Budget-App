@@ -307,3 +307,56 @@ test("a category invented in the sheet keeps its name through a rename", () => {
   assert.ok(names.includes("Pets"), "the invented name is back");
   assert.ok(!names.includes("Animals"));
 });
+
+test("the repayment picker lists the categories the sheet lists, custom ones included", async () => {
+  // "What it pays back" is a category picker like any other, so it reads the
+  // same list. A category the visitor made has to be choosable there too, or a
+  // repayment can only be filed against a built-in name.
+  const { editSheetHtml, repaymentTargetHtml } = await import("../js/decisions_view.js");
+  const decisions = addCategory(emptyDecisions(), "Pets");
+  const categories = sheetCategoryList({ rows: rows(), decisions, current: "Groceries" });
+
+  const picker = repaymentTargetHtml({ repaymentFor: "", categories });
+  assert.match(picker, /data-pick-repayment="Pets"/, "a custom category is a repayment target");
+  assert.match(picker, /data-pick-repayment="Rent"/, "and so is a built-in one");
+
+  const sheet = editSheetHtml({
+    row: {
+      tx_id: "t1",
+      description: "VENMO PAYMENT FROM J KIM",
+      transaction_date: "2026-01-03",
+      amount: "-925.00",
+      card: "Checking",
+      picked: "Groceries",
+    },
+    categories,
+    decisions,
+    current: "Groceries",
+    hidden: false,
+    note: "",
+    merchantCount: 1,
+    scopeToMerchant: false,
+    incoming: true,
+    decidedFlow: "repayment",
+  });
+  const targets = [...sheet.matchAll(/data-pick-repayment="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(targets.includes("Pets"), "the sheet's own picker offers it too");
+  // Exactly the sheet's list, in its order (the attribute is HTML-escaped).
+  const unescape = (name) => name.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  assert.deepEqual(targets.map(unescape), categories, "and offers exactly the sheet's list, in its order");
+});
+
+test("a repayment filed against a custom category survives the round trip", async () => {
+  const { exportDecisions, importDecisions, normalizeDecisions } = await import("../js/decisions.js");
+  const row = rows()[0];
+  let decisions = addCategory(emptyDecisions(), "Pets");
+  decisions = setTransactionDecision(decisions, row, { flow: "repayment", repaymentFor: "Pets" });
+  decisions = normalizeDecisions({ ...decisions, categories: disableCategory(allCategoriesOn(), "Pets") }).decisions;
+
+  const payload = JSON.parse(JSON.stringify(exportDecisions(decisions)));
+  const back = importDecisions(payload);
+  assert.equal(back.ok, true);
+  assert.equal(back.decisions.tx[row.tx_id].repaymentFor, "Pets");
+  // The target is a category the switch list still offers on the other side.
+  assert.ok(categoryList({ rows: rows(), decisions: back.decisions }).includes("Pets"));
+});
