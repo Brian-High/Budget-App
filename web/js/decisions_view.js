@@ -11,6 +11,7 @@ import { merchantName, merchantKey, NOT_SPENDING } from "./decisions.js";
 import { FLOW_LABELS, INCOME, INVESTING, TRANSFER } from "./flow.js";
 import { colorForCategory } from "./plot_categories.js";
 import { formatTxDate } from "./drilldown.js";
+import { seriesWhen, ruleLabel, isWorthShowing, savedRuleId } from "./repeating.js";
 
 /** Categories offered in the sheet: the built-in ones, then anything the
  * visitor's own statements use, so a rename or a new category is reachable. */
@@ -38,6 +39,78 @@ export function sheetCategories(known, decisions, current) {
  */
 function swatch(decisions, category, index = 0) {
   return `<span class="sheet-swatch" style="background:${escapeHtml(colorForCategory(decisions, category, index))}"></span>`;
+}
+
+/**
+ * The repeating-payment line in the edit sheet.
+ *
+ * Only shown when the charge belongs to a detected series. It is the middle
+ * answer between "this charge" and "every charge from this merchant", and the
+ * two are separate switches on purpose: a Venmo rent is one send out of two
+ * dozen, so ticking the merchant box would be the wrong answer and the sheet
+ * says which is which.
+ */
+export function seriesScopeHtml({ series, scopeToSeries = false, seriesRule = null, merchant = "" }) {
+  if (!series) return "";
+  const already = Boolean(seriesRule?.category);
+  const now = already ? ` · now ${seriesRule.category}` : "";
+  return `
+    <label class="scope scope-series">
+      <input type="checkbox" data-scope-series ${scopeToSeries ? "checked" : ""}>
+      <span>
+        <strong data-series-label>Use this category for this repeating payment</strong>
+        <span class="caption">${escapeHtml(`${seriesWhen(series)}${now}`)}. Not the other ${escapeHtml(
+          merchant,
+        )} charges.</span>
+      </span>
+    </label>`;
+}
+
+/**
+ * The "Repeating payments" list.
+ *
+ * One line per series: what it is, how much, when, how many, and where it is
+ * filed now. Tapping a line opens the same category sheet on the series, so
+ * there is one way to file a payment and one place to see what was filed.
+ *
+ * Deliberately short. A series is only listed when it is worth about $20 a
+ * month, because a list of every subscription-sized guess is noise rather than
+ * an answer — and the sheet still offers the series on the charge itself.
+ */
+export function repeatingListHtml({ series = [], decisions = null, open = false }) {
+  const shown = (series || []).filter(isWorthShowing);
+  const line = (entry) => {
+    const ruleId = savedRuleId(decisions, entry);
+    const rule = ruleId ? decisions.series[ruleId] : null;
+    const filed = rule?.category || "";
+    return `
+      <button type="button" class="repeating-row" data-series-open="${escapeHtml(entry.id)}">
+        <span class="repeating-what">
+          <span class="repeating-payee">${escapeHtml(entry.payee)}</span>
+          <span class="repeating-when">${escapeHtml(seriesWhen(entry))}</span>
+        </span>
+        <span class="repeating-where${filed ? " filed" : ""}">${filed ? escapeHtml(filed) : "Not filed yet"}</span>
+        <span class="repeating-more" aria-hidden="true">›</span>
+      </button>`;
+  };
+  return `
+    <div class="repeating${open ? " open" : ""}">
+      <button type="button" class="repeating-head" data-repeating-toggle aria-expanded="${open ? "true" : "false"}">
+        <span class="repeating-title">Repeating payments</span>
+        <span class="repeating-count">${shown.length ? `${shown.length}` : ""}</span>
+        <span class="repeating-chevron" aria-hidden="true">${open ? "Hide" : "See them"}</span>
+      </button>
+      ${
+        open
+          ? `${
+              shown.length
+                ? `<div class="repeating-rows">${shown.map(line).join("")}</div>
+                   <p class="caption repeating-note">Tap one to give it a category. It is not every charge from that payee — just this payment.</p>`
+                : `<p class="caption repeating-note">No repeating payments yet. Upload a few months of statements and a payment that comes back every month shows up here.</p>`
+            }`
+          : ""
+      }
+    </div>`;
 }
 
 /**
@@ -93,6 +166,9 @@ export function editSheetHtml({
   scopeToMerchant,
   flow = "",
   decidedFlow = "",
+  series = null,
+  scopeToSeries = false,
+  seriesRule = null,
 }) {
   const amount = Number(row.amount);
   const credit = amount < 0;
@@ -148,6 +224,8 @@ export function editSheetHtml({
         <span class="caption">${escapeHtml(countLine)}. Also applies to charges in future uploads.</span>
       </span>
     </label>
+
+    ${seriesScopeHtml({ series, scopeToSeries, seriesRule, merchant })}
 
     ${flowChoicesHtml({ flow, decidedFlow })}
 
@@ -215,19 +293,23 @@ export function changesListHtml({ rows, categories, decisions }) {  const body =
               : escapeHtml(row.category);
           const what = row.kind === "category"
             ? `${escapeHtml(row.key)} is shown as ${escapeHtml(row.category)}`
-            : row.kind === "merchant"
-              ? `${escapeHtml(merchantName(row.key))} → ${row.hidden ? "not spending" : escapeHtml(row.category)}`
-              : `${escapeHtml(row.snapshot?.date || "A charge")} · ${escapeHtml(
-                  row.snapshot?.description || "charge",
-                )}${row.snapshot?.amount ? ` · $${escapeHtml(row.snapshot.amount)}` : ""} → ${outcome}`;
+            : row.kind === "series"
+              ? `${escapeHtml(ruleLabel(row))} → ${row.hidden ? "not spending" : escapeHtml(row.category)}`
+              : row.kind === "merchant"
+                ? `${escapeHtml(merchantName(row.key))} → ${row.hidden ? "not spending" : escapeHtml(row.category)}`
+                : `${escapeHtml(row.snapshot?.date || "A charge")} · ${escapeHtml(
+                    row.snapshot?.description || "charge",
+                  )}${row.snapshot?.amount ? ` · $${escapeHtml(row.snapshot.amount)}` : ""} → ${outcome}`;
           const why =
-            row.kind === "merchant"
-              ? "Every charge from this merchant"
-              : row.kind === "category"
-                ? "Everywhere this category is shown"
-                : row.note
-                  ? `Note: ${escapeHtml(row.note)}`
-                  : "Just this one charge";
+            row.kind === "series"
+              ? "One repeating payment, not every charge from that payee"
+              : row.kind === "merchant"
+                ? "Every charge from this merchant"
+                : row.kind === "category"
+                  ? "Everywhere this category is shown"
+                  : row.note
+                    ? `Note: ${escapeHtml(row.note)}`
+                    : "Just this one charge";
           return `
         <div class="rule-row">
           <div>
