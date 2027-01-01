@@ -208,7 +208,7 @@ function monthSummaryHtml(detail) {
         <span class="cf-summary-month">${escapeHtml(detail.label)}</span>
         <span class="cf-summary-count">${escapeHtml(moneyWhole(detail.in))} in · ${escapeHtml(moneyWhole(detail.out))} out${invested ? ` · ${escapeHtml(moneyWhole(invested))} invested` : ""}</span>
       </span>
-      <span class="cf-summary-net ${detail.net < 0 ? "cf-net-down" : "cf-net-up"}">${escapeHtml(moneyWhole(detail.net))} kept <span aria-hidden="true">×</span></span>
+      <span class="cf-summary-net ${detail.net < 0 ? "cf-net-down" : "cf-net-up"}">${escapeHtml(moneyWhole(detail.net))} kept${invested ? `<span class="cf-summary-plus" title="The money invested is still yours, so it is part of what you kept">+ ${escapeHtml(moneyWhole(invested))}</span>` : ""} <span aria-hidden="true">×</span></span>
     </button>`;
 }
 

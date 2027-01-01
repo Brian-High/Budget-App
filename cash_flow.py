@@ -20,9 +20,6 @@ apply: One-offs and Investing are out of the spending.
 
 from __future__ import annotations
 
-from collections import defaultdict
-from datetime import date
-
 from flow import INCOME, INVESTING, REFUND, SPENDING, TRANSFER
 from plot_categories import INVESTING_CATEGORY
 
