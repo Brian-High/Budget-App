@@ -220,12 +220,15 @@ function monthSummaryHtml(detail) {
 function groupRow(group, total, side, { open, openHtml, rowsById }) {
   const pct = total > 0 ? (group.amount / total) * 100 : 0;
   const tone = side === IN ? "cf-in" : side === INVESTED ? "cf-invested" : "cf-out";
+  // A group that came back as a repayment reads as a negative: the money left
+  // and then came back, and showing it net is the point.
+  const amount = Number(group.amount) || 0;
   return `
     <div class="cf-group${open ? " open" : ""}" data-cf-group-wrap>
       <button type="button" class="cf-group-row" data-cf-group="${escapeHtml(group.name)}" data-cf-side="${side}" aria-expanded="${open ? "true" : "false"}">
         <span class="cf-group-name">${escapeHtml(group.name)}</span>
         <span class="cf-group-pct">${Math.round(pct)}%</span>
-        <span class="cf-group-amount ${tone}">${escapeHtml(moneyWhole(group.amount))}</span>
+        <span class="cf-group-amount ${tone}">${escapeHtml(moneyWhole(amount))}</span>
         <span aria-hidden="true" class="cf-group-more">›</span>
       </button>
       <div class="cf-group-body" ${open ? "" : "hidden"}>${open ? openHtml : ""}</div>
@@ -261,6 +264,7 @@ export function monthDetailHtml({ detail, openGroup = null, openHtml = "" }) {
       </div>
       ${monthSummaryHtml(detail)}
       ${detail.refundIn > 0 ? `<p class="caption cf-refund-note">${escapeHtml(moneyWhole(detail.refundIn))} of the money in was a refund, not new income.</p>` : ""}
+      ${detail.repaidOut > 0 ? `<p class="caption cf-repayment-note">${escapeHtml(moneyWhole(detail.repaidOut))} of the money out came back as a repayment, so it is off the total rather than in it.</p>` : ""}
 
       <p class="section-label">Where it came from</p>
       ${groupHtml(detail.inSources, detail.in, IN)}

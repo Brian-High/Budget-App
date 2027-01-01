@@ -7,13 +7,17 @@ import test from "node:test";
 import {
   BIWEEKLY,
   DAY_WINDOW,
+  INCOMING,
+  OUTGOING,
   detectSeries,
   dayLabel,
   dayMatches,
   dayOffset,
   isWorthShowing,
+  listSeries,
   merchantKey,
   merchantName,
+  repaymentSuggestions,
   savedRuleId,
   seriesForRow,
   seriesLine,
@@ -459,24 +463,30 @@ test("the list hides a series too small to be worth a line", () => {
 
 /* ---------- the sample ---------- */
 
-test("the sample's Venmo rent is a series, and so is the utilities split", () => {
+test("the sample's rent is a Cash App series, and the roommate's half is one too", () => {
   const { rows, flows } = sampleRows();
   const series = detectSeries(rows, { flowFor: (row) => flowForRow(flows, row) });
-  const venmo = series.filter((entry) => entry.payeeKey === "VENMO");
-  assert.equal(venmo.length, 2, "the rent and the split, not one merged series");
-  const rent = venmo.find((entry) => entry.amount > 1000);
-  const split = venmo.find((entry) => entry.amount < 1000);
+  const rent = series.find((entry) => entry.direction !== "in" && entry.payeeKey === "CASH APP");
+  const half = series.find((entry) => entry.direction === "in" && entry.amount === 925);
+  const split = series.find((entry) => entry.direction !== "in" && entry.payeeKey === "VENMO" && entry.amount < 1000);
+  assert.ok(rent, "the rent is a series");
   assert.equal(rent.count, 12);
   assert.equal(rent.amount, 1850);
   assert.equal(rent.day, 2);
+  assert.ok(half, "the roommate's half is an incoming series");
+  assert.equal(half.count, 12);
+  assert.equal(half.day, 3);
+  assert.equal(half.payeeKey, "VENMO");
   assert.equal(split.count, 12);
   assert.equal(split.amount, 45);
   assert.equal(split.day, 15);
-  // Nothing else in the sample is regular enough to be worth a line.
+  // The list is the bills, plus the money coming in that looks like a repayment.
+  // A paycheque and a month of interest are repeating and are not on it.
   assert.deepEqual(
-    series.filter(isWorthShowing).map((entry) => seriesLine(entry)),
+    listSeries(series).map((entry) => seriesLine(entry)),
     [
-      "Venmo · about $1,850 · around the 2nd · 12 payments",
+      "Cash App · about $1,850 · around the 2nd · 12 payments",
+      "Venmo from J Kim · about $925 · around the 3rd · 12 payments",
       "Verizon Wireless · about $95 · around the 11th · 12 payments",
       "City Water Utility · about $49 · around the 9th · 12 payments",
       "Venmo · about $45 · around the 15th · 12 payments",
@@ -484,10 +494,26 @@ test("the sample's Venmo rent is a series, and so is the utilities split", () =>
   );
 });
 
+test("the roommate's half is offered as a repayment, never applied", () => {
+  const { rows, flows } = sampleRows();
+  const series = detectSeries(rows, { flowFor: (row) => flowForRow(flows, row) });
+  const suggestions = repaymentSuggestions(series);
+  assert.equal(suggestions.length, 1, "one suggestion, for the one half");
+  const [hint] = suggestions;
+  assert.equal(hint.series.amount, 925);
+  assert.equal(hint.bill.payeeKey, "CASH APP");
+  assert.equal(hint.bill.amount, 1850);
+  assert.equal(hint.share, 2, "it is half the rent");
+  // Offering is not applying: nothing is filed until the visitor says so.
+  const decisions = emptyDecisions();
+  const covered = rows.filter((row) => seriesRuleFor(decisions, row) !== null);
+  assert.equal(covered.length, 0);
+});
+
 test("filing the sample's rent leaves the other Venmo sends alone", () => {
   const { rows, flows } = sampleRows();
   const series = detectSeries(rows, { flowFor: (row) => flowForRow(flows, row) });
-  const rent = series.find((entry) => entry.payeeKey === "VENMO" && entry.amount > 1000);
+  const rent = series.find((entry) => entry.payeeKey === "CASH APP");
   const decisions = setSeriesDecision(emptyDecisions(), rent, { category: "Rent" });
   const loaded = loadTransactions({
     rows,
@@ -495,24 +521,12 @@ test("filing the sample's rent leaves the other Venmo sends alone", () => {
     flows,
     decisions,
   });
-  const venmoRows = loaded.filter((row) => merchantKey(row.description) === "VENMO");
-  const rentRows = venmoRows.filter((row) => row.category === "Rent");
+  const rentRows = loaded.filter((row) => row.category === "Rent");
   assert.equal(rentRows.length, 12, "the rent is filed as Rent");
   assert.ok(rentRows.every((row) => row.amount === 1850));
-  const others = venmoRows.filter((row) => row.category !== "Rent");
-  assert.equal(others.length, 24, "the split and the friend are still Venmo & Zelle");
-  assert.ok(others.every((row) => row.category === "Venmo & Zelle"));
-});
-
-test("the rent rule does not touch a different payee at the same amount", () => {
-  const { rows, flows } = sampleRows();
-  const series = detectSeries(rows, { flowFor: (row) => flowForRow(flows, row) });
-  const rent = series.find((entry) => entry.payeeKey === "VENMO" && entry.amount > 1000);
-  const decisions = setSeriesDecision(emptyDecisions(), rent, { category: "Rent" });
-  for (const row of rows) {
-    if (merchantKey(row.description) === "VENMO") continue;
-    assert.equal(seriesRuleFor(decisions, row), null, row.description);
-  }
+  const venmoRows = loaded.filter((row) => merchantKey(row.description) === "VENMO");
+  assert.equal(venmoRows.length, 24, "the split and the friend are still Venmo & Zelle");
+  assert.ok(venmoRows.every((row) => row.category === "Venmo & Zelle"));
 });
 
 test("a series rule outranks a merchant rule without deleting it", () => {

@@ -353,9 +353,11 @@ test("the sample bank statement has the shapes the later steps need", () => {
   for (const issuer of ["CAPITAL ONE CARD PAYMENT", "DISCOVER PAYMENT", "AMEX EPAYMENT"]) {
     assert.ok(descriptions.includes(issuer), `no ${issuer} in the sample`);
   }
-  // Payroll, rent, a Venmo send and a transfer to savings.
+  // Payroll, rent through Cash App, a roommate's half back, a Venmo send and a
+  // transfer to savings.
   assert.ok(descriptions.includes("ACME CORP DIRECT DEP"));
-  assert.ok(descriptions.includes("VENMO PAYMENT TO R ELLISON"));
+  assert.ok(descriptions.includes("CASH APP*PARK AVENUE APTS RENT"));
+  assert.ok(descriptions.includes("VENMO PAYMENT FROM J KIM"));
   assert.ok(descriptions.some((text) => text.startsWith("VENMO")));
   assert.ok(descriptions.includes("TRANSFER TO SAVINGS"));
   // The balance is a running one, in the file's own order: each balance moves by
@@ -480,10 +482,13 @@ test("a bank account's spending rows now count, and its income does not", () => 
     "only money out counts; payroll and interest are income",
   );
   const descriptions = new Set(loaded.map((row) => row.description));
-  assert.ok(descriptions.has("VENMO PAYMENT TO R ELLISON"));
+  assert.ok(descriptions.has("CASH APP*PARK AVENUE APTS RENT"));
   assert.ok(descriptions.has("CITY WATER UTILITY"));
   assert.ok(!descriptions.has("ACME CORP DIRECT DEP"), "payroll is not spending");
   assert.ok(!descriptions.has("INTEREST PAYMENT"), "interest is not spending");
+  // The roommate's half is money in, and until the visitor files it as a
+  // repayment it is income: it is not spending on its own.
+  assert.ok(!descriptions.has("VENMO PAYMENT FROM J KIM"), "a credit is not spending");
   assert.ok(!descriptions.has("TRANSFER TO SAVINGS"), "a move to savings is a transfer");
   // With only the account uploaded, the payments have no card statement to
   // match, so they count as one lump each rather than vanishing. That is the

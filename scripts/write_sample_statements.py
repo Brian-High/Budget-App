@@ -115,12 +115,18 @@ def bank_rows() -> str:
     is the account's balance after the row once the rows are in date order —
     which is how a bank writes it.
 
-    Rent is paid through Venmo, which is the owner's own habit and the reason
-    repeating-payment grouping exists: three Venmo payments land every month —
-    the rent on the 2nd, a utilities split on the 15th, a send to a friend on
+    Rent is paid through Cash App, which is the owner's own habit, and a roommate
+    pays half of it back through Venmo a day or two later. Three Venmo payments
+    also leave every month — a utilities split on the 15th, a send to a friend on
     the 27th — and only the first two come back at the same amount on the same
     day. "Every charge from Venmo" would file all three together; the series
     list offers them one at a time.
+
+    The repayment is the case this sample exists for: the rent leaves at its full
+    amount, and the Venmo that comes back is money in that is not income. Filed
+    as a repayment for Rent, it takes Rent down to the half that was really the
+    visitor's, and it comes off the cash flow's out side rather than inflating
+    both sides of it.
     """
     entries: list[tuple[str, str, str, float]] = []
 
@@ -132,9 +138,12 @@ def bank_rows() -> str:
         # Payroll on the 1st and the 15th.
         add(f"2026-{mm}-01", "ACME CORP DIRECT DEP", "Credit", 2875.44)
         add(f"2026-{mm}-15", "ACME CORP DIRECT DEP", "Credit", 2875.44)
-        # Rent on the 2nd, sent to the landlord through Venmo. The same amount
-        # on the same day every month, which is what makes it a series.
-        add(f"2026-{mm}-02", "VENMO PAYMENT TO R ELLISON", "Debit", 1850.00)
+        # Rent on the 2nd, sent to the landlord through Cash App: the same
+        # amount on the same day every month, which is what makes it a series.
+        add(f"2026-{mm}-02", "CASH APP*PARK AVENUE APTS RENT", "Debit", 1850.00)
+        # A roommate's half back through Venmo, a day later. Money in, and the
+        # series the repayment rule is for.
+        add(f"2026-{mm}-03", "VENMO PAYMENT FROM J KIM", "Credit", 925.00)
         # A utilities split, also through Venmo, on the 15th. A different
         # amount on a different day, so it is a second series rather than part
         # of the rent.

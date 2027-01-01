@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { changesListHtml, editSheetHtml, repeatingListHtml, seriesScopeHtml } from "../js/decisions_view.js";
 import { emptyDecisions, listDecisions, setSeriesDecision } from "../js/decisions.js";
-import { detectSeries, seriesWhen } from "../js/repeating.js";
+import { detectSeries, listSeries, seriesLine, seriesWhen } from "../js/repeating.js";
 import { loadRules, setRules } from "../js/merchant_rules.js";
 
 const rulesPayload = JSON.parse(
@@ -89,7 +89,7 @@ test("the list names every series with its payee, amount, day and count", () => 
     ...detectSeries(monthly("VENMO PAYMENT TO R ELLISON", 1850)),
     ...detectSeries(monthly("VERIZON WIRELESS", 95, { day: 11 })),
   ];
-  const html = repeatingListHtml({ series, open: true });
+  const html = repeatingListHtml({ series: listSeries(series), open: true });
   assert.match(html, /Repeating payments/);
   assert.match(html, /Venmo/);
   assert.match(html, /about \$1,850 · around the 2nd · 12 payments/);
@@ -103,18 +103,18 @@ test("the list names every series with its payee, amount, day and count", () => 
 
 test("the list is folded away until it is opened", () => {
   const series = detectSeries(monthly("VENMO PAYMENT TO R ELLISON", 1850));
-  const closed = repeatingListHtml({ series, open: false });
+  const closed = repeatingListHtml({ series: listSeries(series), open: false });
   assert.match(closed, /data-repeating-toggle/);
   assert.match(closed, /See them/);
   assert.ok(!closed.includes("data-series-open"), "no rows while it is shut");
-  const opened = repeatingListHtml({ series, open: true });
+  const opened = repeatingListHtml({ series: listSeries(series), open: true });
   assert.match(opened, /Hide/);
   assert.match(opened, /data-series-open/);
 });
 
 test("the list hides a series too small to be worth a line", () => {
   const series = detectSeries(monthly("STARBUCKS 8821", 6.45));
-  const html = repeatingListHtml({ series, open: true });
+  const html = repeatingListHtml({ series: listSeries(series), open: true });
   assert.ok(!html.includes("data-series-open"), "a $6 coffee is not worth a line");
   assert.match(html, /No repeating payments yet/, "and the empty state explains itself");
 });
@@ -122,7 +122,7 @@ test("the list hides a series too small to be worth a line", () => {
 test("the list marks the series that already has a rule", () => {
   const series = detectSeries(monthly("VENMO PAYMENT TO R ELLISON", 1850));
   const decisions = setSeriesDecision(emptyDecisions(), series[0], { category: "Rent" });
-  const html = repeatingListHtml({ series, decisions, open: true });
+  const html = repeatingListHtml({ series: listSeries(series, decisions), decisions, open: true });
   assert.match(html, /class="repeating-where filed">Rent</);
   assert.ok(!html.includes("Not filed yet"));
 });
@@ -133,7 +133,7 @@ test("one filed series does not make its payee's other series look filed", () =>
   const rent = detectSeries(monthly("VENMO PAYMENT TO LANDLORD", 1200, { day: 1 }))[0];
   const split = detectSeries(monthly("VENMO PAYMENT TO ROOMMATE", 45, { day: 15 }))[0];
   const decisions = setSeriesDecision(emptyDecisions(), rent, { category: "Rent" });
-  const html = repeatingListHtml({ series: [rent, split], decisions, open: true });
+  const html = repeatingListHtml({ series: listSeries([rent, split], decisions), decisions, open: true });
   assert.match(html, /class="repeating-where filed">Rent</);
   assert.equal(html.match(/Not filed yet/g).length, 1, "the split is still unfiled");
 });
@@ -188,5 +188,5 @@ test("the app never offers the merchant answer as the series answer", () => {
   assert.match(open, /scopeToMerchant: !series && \(scopeToMerchant \|\| decision\.fromMerchant\)/);
   // And the series box is only pre-ticked when a series rule is filing it now.
   // A rule outlives the charge it was made on, so it is never saved by accident.
-  assert.match(open, /scopeToSeries: Boolean\(series\) && decision\.fromSeries/);
+  assert.match(open, /scopeToSeries: Boolean\(series\) && \(decision\.fromSeries \|\| decision\.fromSeriesFlow\)/);
 });

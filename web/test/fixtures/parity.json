@@ -3,8 +3,29 @@
   "repeating": {
     "series": [
       {
-        "payee_key": "VENMO",
-        "payee": "Venmo",
+        "payee_key": "ACME CORP DIRECT DEP",
+        "payee": "Acme Corp Direct Dep",
+        "counterparty": "",
+        "direction": "in",
+        "cadence": "biweekly",
+        "amount": 2875.44,
+        "amount_low": 2731.67,
+        "amount_high": 3019.21,
+        "day": 0,
+        "window": 4,
+        "count": 24,
+        "months": 12,
+        "first": "2026-01-01",
+        "last": "2026-12-15",
+        "line": "about $2,875 \u00b7 every two weeks \u00b7 24 payments",
+        "series_line": "Acme Corp Direct Dep \u00b7 about $2,875 \u00b7 every two weeks \u00b7 24 payments",
+        "shown": true
+      },
+      {
+        "payee_key": "CASH APP",
+        "payee": "Cash App",
+        "counterparty": "",
+        "direction": "out",
         "cadence": "monthly",
         "amount": 1850.0,
         "amount_low": 1757.5,
@@ -16,11 +37,33 @@
         "first": "2026-01-02",
         "last": "2026-12-02",
         "line": "about $1,850 \u00b7 around the 2nd \u00b7 12 payments",
+        "series_line": "Cash App \u00b7 about $1,850 \u00b7 around the 2nd \u00b7 12 payments",
+        "shown": true
+      },
+      {
+        "payee_key": "VENMO",
+        "payee": "Venmo",
+        "counterparty": "J Kim",
+        "direction": "in",
+        "cadence": "monthly",
+        "amount": 925.0,
+        "amount_low": 878.75,
+        "amount_high": 971.25,
+        "day": 3,
+        "window": 4,
+        "count": 12,
+        "months": 12,
+        "first": "2026-01-03",
+        "last": "2026-12-03",
+        "line": "about $925 \u00b7 around the 3rd \u00b7 12 payments",
+        "series_line": "Venmo from J Kim \u00b7 about $925 \u00b7 around the 3rd \u00b7 12 payments",
         "shown": true
       },
       {
         "payee_key": "VERIZON WIRELESS",
         "payee": "Verizon Wireless",
+        "counterparty": "",
+        "direction": "out",
         "cadence": "monthly",
         "amount": 95.0,
         "amount_low": 85.0,
@@ -32,11 +75,14 @@
         "first": "2026-01-11",
         "last": "2026-12-11",
         "line": "about $95 \u00b7 around the 11th \u00b7 12 payments",
+        "series_line": "Verizon Wireless \u00b7 about $95 \u00b7 around the 11th \u00b7 12 payments",
         "shown": true
       },
       {
         "payee_key": "CITY WATER UTILITY",
         "payee": "City Water Utility",
+        "counterparty": "",
+        "direction": "out",
         "cadence": "monthly",
         "amount": 49.2,
         "amount_low": 36.8,
@@ -48,11 +94,14 @@
         "first": "2026-01-09",
         "last": "2026-12-09",
         "line": "about $49 \u00b7 around the 9th \u00b7 12 payments",
+        "series_line": "City Water Utility \u00b7 about $49 \u00b7 around the 9th \u00b7 12 payments",
         "shown": true
       },
       {
         "payee_key": "VENMO",
         "payee": "Venmo",
+        "counterparty": "",
+        "direction": "out",
         "cadence": "monthly",
         "amount": 45.0,
         "amount_low": 35.0,
@@ -64,14 +113,275 @@
         "first": "2026-01-15",
         "last": "2026-12-15",
         "line": "about $45 \u00b7 around the 15th \u00b7 12 payments",
+        "series_line": "Venmo \u00b7 about $45 \u00b7 around the 15th \u00b7 12 payments",
         "shown": true
+      },
+      {
+        "payee_key": "INTEREST PAYMENT",
+        "payee": "Interest Payment",
+        "counterparty": "",
+        "direction": "in",
+        "cadence": "monthly",
+        "amount": 1.85,
+        "amount_low": 0.0,
+        "amount_high": 11.85,
+        "day": 28,
+        "window": 4,
+        "count": 12,
+        "months": 12,
+        "first": "2026-01-28",
+        "last": "2026-12-28",
+        "line": "about $2 \u00b7 around the 28th \u00b7 12 payments",
+        "series_line": "Interest Payment \u00b7 about $2 \u00b7 around the 28th \u00b7 12 payments",
+        "shown": false
       }
     ],
     "shown": [
+      "about $2,875 \u00b7 every two weeks \u00b7 24 payments",
       "about $1,850 \u00b7 around the 2nd \u00b7 12 payments",
+      "about $925 \u00b7 around the 3rd \u00b7 12 payments",
       "about $95 \u00b7 around the 11th \u00b7 12 payments",
       "about $49 \u00b7 around the 9th \u00b7 12 payments",
       "about $45 \u00b7 around the 15th \u00b7 12 payments"
+    ],
+    "listed": [
+      "Cash App \u00b7 about $1,850 \u00b7 around the 2nd \u00b7 12 payments",
+      "Venmo from J Kim \u00b7 about $925 \u00b7 around the 3rd \u00b7 12 payments",
+      "Verizon Wireless \u00b7 about $95 \u00b7 around the 11th \u00b7 12 payments",
+      "City Water Utility \u00b7 about $49 \u00b7 around the 9th \u00b7 12 payments",
+      "Venmo \u00b7 about $45 \u00b7 around the 15th \u00b7 12 payments"
+    ],
+    "suggestions": [
+      {
+        "series": "in|VENMO|monthly|87875|97125|3",
+        "bill": "CASH APP",
+        "bill_amount": 1850.0,
+        "share": 2,
+        "days": 1
+      }
+    ],
+    "repayment_rule": {
+      "id": "in|VENMO|monthly|87875|97125|3",
+      "repaymentFor": "Rent",
+      "label": "Venmo from J Kim, about $925 around the 3rd \u2192 repayment for Rent"
+    },
+    "repayment_matches": [
+      {
+        "date": "2026-01-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-01-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-01-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "70.00",
+        "covered": false
+      },
+      {
+        "date": "2026-02-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-02-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-02-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "75.00",
+        "covered": false
+      },
+      {
+        "date": "2026-03-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-03-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-03-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "80.00",
+        "covered": false
+      },
+      {
+        "date": "2026-04-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-04-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-04-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "65.00",
+        "covered": false
+      },
+      {
+        "date": "2026-05-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-05-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-05-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "70.00",
+        "covered": false
+      },
+      {
+        "date": "2026-06-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-06-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-06-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "75.00",
+        "covered": false
+      },
+      {
+        "date": "2026-07-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-07-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-07-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "80.00",
+        "covered": false
+      },
+      {
+        "date": "2026-08-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-08-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-08-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "65.00",
+        "covered": false
+      },
+      {
+        "date": "2026-09-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-09-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-09-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "70.00",
+        "covered": false
+      },
+      {
+        "date": "2026-10-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-10-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-10-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "75.00",
+        "covered": false
+      },
+      {
+        "date": "2026-11-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-11-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-11-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "80.00",
+        "covered": false
+      },
+      {
+        "date": "2026-12-03",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "covered": true
+      },
+      {
+        "date": "2026-12-15",
+        "description": "VENMO PAYMENT TO S PATEL",
+        "amount": "45.00",
+        "covered": false
+      },
+      {
+        "date": "2026-12-27",
+        "description": "VENMO PAYMENT TO MARCUS L",
+        "amount": "65.00",
+        "covered": false
+      }
     ],
     "payee_keys": [
       {
@@ -177,234 +487,90 @@
       }
     ],
     "rent_rule": {
-      "id": "VENMO|monthly|175750|194250|2",
+      "id": "out|CASH APP|monthly|175750|194250|2",
       "category": "Rent"
     },
     "rent_matches": [
       {
         "date": "2026-01-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-01-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-01-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "70.00",
-        "covered": false
       },
       {
         "date": "2026-02-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-02-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-02-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "75.00",
-        "covered": false
       },
       {
         "date": "2026-03-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-03-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-03-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "80.00",
-        "covered": false
       },
       {
         "date": "2026-04-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-04-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-04-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "65.00",
-        "covered": false
       },
       {
         "date": "2026-05-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-05-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-05-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "70.00",
-        "covered": false
       },
       {
         "date": "2026-06-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-06-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-06-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "75.00",
-        "covered": false
       },
       {
         "date": "2026-07-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-07-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-07-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "80.00",
-        "covered": false
       },
       {
         "date": "2026-08-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-08-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-08-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "65.00",
-        "covered": false
       },
       {
         "date": "2026-09-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-09-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-09-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "70.00",
-        "covered": false
       },
       {
         "date": "2026-10-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-10-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-10-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "75.00",
-        "covered": false
       },
       {
         "date": "2026-11-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-11-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-11-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "80.00",
-        "covered": false
       },
       {
         "date": "2026-12-02",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "covered": true
-      },
-      {
-        "date": "2026-12-15",
-        "description": "VENMO PAYMENT TO S PATEL",
-        "amount": "45.00",
-        "covered": false
-      },
-      {
-        "date": "2026-12-27",
-        "description": "VENMO PAYMENT TO MARCUS L",
-        "amount": "65.00",
-        "covered": false
       }
     ]
   },
   "cash_flow": {
-    "total_in": 69032.76000000001,
+    "total_in": 80132.76000000001,
     "total_out": 62282.37,
     "total_invested": 8400.0,
-    "net": 6750.390000000007,
-    "savings_rate": 0.09778531236473821,
+    "net": 17850.390000000007,
+    "savings_rate": 0.22276020444073066,
     "months": [
       "2026-01",
       "2026-02",
@@ -420,11 +586,11 @@
       "2026-12"
     ],
     "as_spent_total_out": 70682.37,
-    "as_spent_net": -1649.609999999986
+    "as_spent_net": 9450.390000000014
   },
   "flow": {
     "counts": {
-      "income": 36,
+      "income": 48,
       "spending": 889,
       "investing": 36,
       "transfer": 84
@@ -1367,10 +1533,10 @@
       "unrecognized": 0,
       "empty": 0,
       "errors": 0,
-      "rows_kept": 1045,
+      "rows_kept": 1057,
       "duplicates_removed": 0,
       "redundant_files": 0,
-      "final": 1045
+      "final": 1057
     },
     "reports": [
       {
@@ -1388,7 +1554,7 @@
         "accounts": [
           "Checking \u2022\u20223756"
         ],
-        "rows_kept": 216,
+        "rows_kept": 228,
         "columns_used": "Transaction Date \u2192 date, Transaction Description \u2192 description, Transaction Amount \u2192 amount, Account Number \u2192 last 4, Balance \u2192 balance, Transaction Type \u2192 type"
       },
       {
@@ -1449,7 +1615,7 @@
         "card_last4": "3756",
         "transaction_date": "2026-01-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
@@ -1499,6 +1665,19 @@
         "account_kind": "bank",
         "direction": "out",
         "balance": "4187.99"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-01-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "5112.99"
       },
       {
         "card": "Discover",
@@ -1571,7 +1750,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4097.54"
+        "balance": "5022.54"
       },
       {
         "card": "Discover",
@@ -1704,7 +1883,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4048.34"
+        "balance": "4973.34"
       },
       {
         "card": "Discover",
@@ -1777,7 +1956,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "3953.34"
+        "balance": "4878.34"
       },
       {
         "card": "Discover",
@@ -1880,7 +2059,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "3653.34"
+        "balance": "4578.34"
       },
       {
         "card": "Discover",
@@ -1923,7 +2102,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "6528.78"
+        "balance": "7453.78"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -1936,7 +2115,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6483.78"
+        "balance": "7408.78"
       },
       {
         "card": "Discover",
@@ -1979,7 +2158,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6428.38"
+        "balance": "7353.38"
       },
       {
         "card": "Discover",
@@ -2112,7 +2291,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6278.38"
+        "balance": "7203.38"
       },
       {
         "card": "Discover",
@@ -2185,7 +2364,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6260.08"
+        "balance": "7185.08"
       },
       {
         "card": "Discover",
@@ -2248,7 +2427,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5840.08"
+        "balance": "6765.08"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2261,7 +2440,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5440.08"
+        "balance": "6365.08"
       },
       {
         "card": "Journey",
@@ -2284,7 +2463,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5130.08"
+        "balance": "6055.08"
       },
       {
         "card": "Discover",
@@ -2317,7 +2496,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4630.08"
+        "balance": "5555.08"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2330,7 +2509,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4560.08"
+        "balance": "5485.08"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2343,7 +2522,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "4561.93"
+        "balance": "5486.93"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2356,7 +2535,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7437.37"
+        "balance": "8362.37"
       },
       {
         "card": "Journey",
@@ -2373,13 +2552,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-02-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5587.37"
+        "balance": "6512.37"
       },
       {
         "card": "Discover",
@@ -2422,7 +2601,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5337.37"
+        "balance": "6262.37"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-02-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "7187.37"
       },
       {
         "card": "Discover",
@@ -2495,7 +2687,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5240.77"
+        "balance": "7090.77"
       },
       {
         "card": "Discover",
@@ -2628,7 +2820,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5189.17"
+        "balance": "7039.17"
       },
       {
         "card": "Discover",
@@ -2701,7 +2893,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5094.17"
+        "balance": "6944.17"
       },
       {
         "card": "Discover",
@@ -2804,7 +2996,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "4794.17"
+        "balance": "6644.17"
       },
       {
         "card": "Discover",
@@ -2847,7 +3039,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7669.61"
+        "balance": "9519.61"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -2860,7 +3052,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7624.61"
+        "balance": "9474.61"
       },
       {
         "card": "Discover",
@@ -2903,7 +3095,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7565.91"
+        "balance": "9415.91"
       },
       {
         "card": "Discover",
@@ -3036,7 +3228,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7415.91"
+        "balance": "9265.91"
       },
       {
         "card": "Discover",
@@ -3109,7 +3301,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7396.16"
+        "balance": "9246.16"
       },
       {
         "card": "Discover",
@@ -3172,7 +3364,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6976.16"
+        "balance": "8826.16"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3185,7 +3377,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6576.16"
+        "balance": "8426.16"
       },
       {
         "card": "Journey",
@@ -3208,7 +3400,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6266.16"
+        "balance": "8116.16"
       },
       {
         "card": "Discover",
@@ -3241,7 +3433,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5766.16"
+        "balance": "7616.16"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3254,7 +3446,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5691.16"
+        "balance": "7541.16"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3267,7 +3459,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "5693.01"
+        "balance": "7543.01"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3280,7 +3472,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "8568.45"
+        "balance": "10418.45"
       },
       {
         "card": "Journey",
@@ -3297,13 +3489,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-03-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6718.45"
+        "balance": "8568.45"
       },
       {
         "card": "Discover",
@@ -3346,7 +3538,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6468.45"
+        "balance": "8318.45"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-03-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "9243.45"
       },
       {
         "card": "Discover",
@@ -3419,7 +3624,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6365.70"
+        "balance": "9140.70"
       },
       {
         "card": "Discover",
@@ -3552,7 +3757,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6318.90"
+        "balance": "9093.90"
       },
       {
         "card": "Discover",
@@ -3625,7 +3830,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6223.90"
+        "balance": "8998.90"
       },
       {
         "card": "Discover",
@@ -3728,7 +3933,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "5923.90"
+        "balance": "8698.90"
       },
       {
         "card": "Discover",
@@ -3771,7 +3976,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "8799.34"
+        "balance": "11574.34"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -3784,7 +3989,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8754.34"
+        "balance": "11529.34"
       },
       {
         "card": "Discover",
@@ -3827,7 +4032,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8692.34"
+        "balance": "11467.34"
       },
       {
         "card": "Discover",
@@ -3960,7 +4165,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8542.34"
+        "balance": "11317.34"
       },
       {
         "card": "Discover",
@@ -4033,7 +4238,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8525.49"
+        "balance": "11300.49"
       },
       {
         "card": "Discover",
@@ -4096,7 +4301,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8105.49"
+        "balance": "10880.49"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4109,7 +4314,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7705.49"
+        "balance": "10480.49"
       },
       {
         "card": "Journey",
@@ -4132,7 +4337,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7395.49"
+        "balance": "10170.49"
       },
       {
         "card": "Discover",
@@ -4165,7 +4370,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6895.49"
+        "balance": "9670.49"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4178,7 +4383,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "6815.49"
+        "balance": "9590.49"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4191,7 +4396,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "6817.34"
+        "balance": "9592.34"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4204,7 +4409,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "9692.78"
+        "balance": "12467.78"
       },
       {
         "card": "Journey",
@@ -4221,13 +4426,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-04-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7842.78"
+        "balance": "10617.78"
       },
       {
         "card": "Discover",
@@ -4270,7 +4475,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7592.78"
+        "balance": "10367.78"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-04-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "11292.78"
       },
       {
         "card": "Discover",
@@ -4343,7 +4561,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7508.48"
+        "balance": "11208.48"
       },
       {
         "card": "Discover",
@@ -4476,7 +4694,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7459.28"
+        "balance": "11159.28"
       },
       {
         "card": "Discover",
@@ -4549,7 +4767,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7364.28"
+        "balance": "11064.28"
       },
       {
         "card": "Discover",
@@ -4652,7 +4870,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7064.28"
+        "balance": "10764.28"
       },
       {
         "card": "Discover",
@@ -4695,7 +4913,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "9939.72"
+        "balance": "13639.72"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -4708,7 +4926,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9894.72"
+        "balance": "13594.72"
       },
       {
         "card": "Discover",
@@ -4751,7 +4969,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9829.42"
+        "balance": "13529.42"
       },
       {
         "card": "Discover",
@@ -4884,7 +5102,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9679.42"
+        "balance": "13379.42"
       },
       {
         "card": "Discover",
@@ -4957,7 +5175,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9661.12"
+        "balance": "13361.12"
       },
       {
         "card": "Discover",
@@ -5020,7 +5238,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9241.12"
+        "balance": "12941.12"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5033,7 +5251,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8841.12"
+        "balance": "12541.12"
       },
       {
         "card": "Journey",
@@ -5056,7 +5274,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8531.12"
+        "balance": "12231.12"
       },
       {
         "card": "Discover",
@@ -5089,7 +5307,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8031.12"
+        "balance": "11731.12"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5102,7 +5320,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "7966.12"
+        "balance": "11666.12"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5115,7 +5333,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "7967.97"
+        "balance": "11667.97"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5128,7 +5346,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10843.41"
+        "balance": "14543.41"
       },
       {
         "card": "Journey",
@@ -5145,13 +5363,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-05-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8993.41"
+        "balance": "12693.41"
       },
       {
         "card": "Discover",
@@ -5194,7 +5412,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8743.41"
+        "balance": "12443.41"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-05-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "13368.41"
       },
       {
         "card": "Discover",
@@ -5267,7 +5498,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8652.96"
+        "balance": "13277.96"
       },
       {
         "card": "Discover",
@@ -5400,7 +5631,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8601.36"
+        "balance": "13226.36"
       },
       {
         "card": "Discover",
@@ -5473,7 +5704,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8506.36"
+        "balance": "13131.36"
       },
       {
         "card": "Discover",
@@ -5576,7 +5807,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "8206.36"
+        "balance": "12831.36"
       },
       {
         "card": "Discover",
@@ -5619,7 +5850,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "11081.80"
+        "balance": "15706.80"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5632,7 +5863,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11036.80"
+        "balance": "15661.80"
       },
       {
         "card": "Discover",
@@ -5675,7 +5906,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10984.70"
+        "balance": "15609.70"
       },
       {
         "card": "Discover",
@@ -5808,7 +6039,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10834.70"
+        "balance": "15459.70"
       },
       {
         "card": "Discover",
@@ -5881,7 +6112,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10814.95"
+        "balance": "15439.95"
       },
       {
         "card": "Discover",
@@ -5944,7 +6175,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10394.95"
+        "balance": "15019.95"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -5957,7 +6188,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9994.95"
+        "balance": "14619.95"
       },
       {
         "card": "Journey",
@@ -5980,7 +6211,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9684.95"
+        "balance": "14309.95"
       },
       {
         "card": "Discover",
@@ -6013,7 +6244,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9184.95"
+        "balance": "13809.95"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6026,7 +6257,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9114.95"
+        "balance": "13739.95"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6039,7 +6270,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "9116.80"
+        "balance": "13741.80"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6052,7 +6283,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "11992.24"
+        "balance": "16617.24"
       },
       {
         "card": "Journey",
@@ -6069,13 +6300,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-06-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10142.24"
+        "balance": "14767.24"
       },
       {
         "card": "Discover",
@@ -6118,7 +6349,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9892.24"
+        "balance": "14517.24"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-06-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "15442.24"
       },
       {
         "card": "Discover",
@@ -6191,7 +6435,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9795.64"
+        "balance": "15345.64"
       },
       {
         "card": "Discover",
@@ -6324,7 +6568,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9748.84"
+        "balance": "15298.84"
       },
       {
         "card": "Discover",
@@ -6397,7 +6641,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9653.84"
+        "balance": "15203.84"
       },
       {
         "card": "Discover",
@@ -6500,7 +6744,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "9353.84"
+        "balance": "14903.84"
       },
       {
         "card": "Discover",
@@ -6543,7 +6787,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "12229.28"
+        "balance": "17779.28"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6556,7 +6800,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12184.28"
+        "balance": "17734.28"
       },
       {
         "card": "Discover",
@@ -6599,7 +6843,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12128.88"
+        "balance": "17678.88"
       },
       {
         "card": "Discover",
@@ -6732,7 +6976,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11978.88"
+        "balance": "17528.88"
       },
       {
         "card": "Discover",
@@ -6805,7 +7049,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11962.03"
+        "balance": "17512.03"
       },
       {
         "card": "Discover",
@@ -6868,7 +7112,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11542.03"
+        "balance": "17092.03"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6881,7 +7125,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11142.03"
+        "balance": "16692.03"
       },
       {
         "card": "Journey",
@@ -6904,7 +7148,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10832.03"
+        "balance": "16382.03"
       },
       {
         "card": "Discover",
@@ -6937,7 +7181,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10332.03"
+        "balance": "15882.03"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6950,7 +7194,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10257.03"
+        "balance": "15807.03"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6963,7 +7207,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "10258.88"
+        "balance": "15808.88"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -6976,7 +7220,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "13134.32"
+        "balance": "18684.32"
       },
       {
         "card": "Journey",
@@ -6993,13 +7237,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-07-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11284.32"
+        "balance": "16834.32"
       },
       {
         "card": "Discover",
@@ -7042,7 +7286,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11034.32"
+        "balance": "16584.32"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-07-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "17509.32"
       },
       {
         "card": "Discover",
@@ -7115,7 +7372,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10931.57"
+        "balance": "17406.57"
       },
       {
         "card": "Discover",
@@ -7248,7 +7505,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10882.37"
+        "balance": "17357.37"
       },
       {
         "card": "Discover",
@@ -7321,7 +7578,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10787.37"
+        "balance": "17262.37"
       },
       {
         "card": "Discover",
@@ -7424,7 +7681,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "10487.37"
+        "balance": "16962.37"
       },
       {
         "card": "Discover",
@@ -7467,7 +7724,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "13362.81"
+        "balance": "19837.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7480,7 +7737,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13317.81"
+        "balance": "19792.81"
       },
       {
         "card": "Discover",
@@ -7523,7 +7780,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13259.11"
+        "balance": "19734.11"
       },
       {
         "card": "Discover",
@@ -7656,7 +7913,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13109.11"
+        "balance": "19584.11"
       },
       {
         "card": "Discover",
@@ -7729,7 +7986,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13090.81"
+        "balance": "19565.81"
       },
       {
         "card": "Discover",
@@ -7792,7 +8049,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12670.81"
+        "balance": "19145.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7805,7 +8062,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12270.81"
+        "balance": "18745.81"
       },
       {
         "card": "Journey",
@@ -7828,7 +8085,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11960.81"
+        "balance": "18435.81"
       },
       {
         "card": "Discover",
@@ -7861,7 +8118,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11460.81"
+        "balance": "17935.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7874,7 +8131,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11380.81"
+        "balance": "17855.81"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7887,7 +8144,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "11382.66"
+        "balance": "17857.66"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -7900,7 +8157,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14258.10"
+        "balance": "20733.10"
       },
       {
         "card": "Journey",
@@ -7917,13 +8174,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-08-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12408.10"
+        "balance": "18883.10"
       },
       {
         "card": "Discover",
@@ -7966,7 +8223,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12158.10"
+        "balance": "18633.10"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-08-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "19558.10"
       },
       {
         "card": "Discover",
@@ -8039,7 +8309,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12073.80"
+        "balance": "19473.80"
       },
       {
         "card": "Discover",
@@ -8172,7 +8442,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12022.20"
+        "balance": "19422.20"
       },
       {
         "card": "Discover",
@@ -8245,7 +8515,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11927.20"
+        "balance": "19327.20"
       },
       {
         "card": "Discover",
@@ -8348,7 +8618,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "11627.20"
+        "balance": "19027.20"
       },
       {
         "card": "Discover",
@@ -8391,7 +8661,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14502.64"
+        "balance": "21902.64"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8404,7 +8674,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14457.64"
+        "balance": "21857.64"
       },
       {
         "card": "Discover",
@@ -8447,7 +8717,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14395.64"
+        "balance": "21795.64"
       },
       {
         "card": "Discover",
@@ -8580,7 +8850,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14245.64"
+        "balance": "21645.64"
       },
       {
         "card": "Discover",
@@ -8653,7 +8923,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14225.89"
+        "balance": "21625.89"
       },
       {
         "card": "Discover",
@@ -8716,7 +8986,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13805.89"
+        "balance": "21205.89"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8729,7 +8999,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13405.89"
+        "balance": "20805.89"
       },
       {
         "card": "Journey",
@@ -8752,7 +9022,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13095.89"
+        "balance": "20495.89"
       },
       {
         "card": "Discover",
@@ -8785,7 +9055,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12595.89"
+        "balance": "19995.89"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8798,7 +9068,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12530.89"
+        "balance": "19930.89"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8811,7 +9081,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "12532.74"
+        "balance": "19932.74"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -8824,7 +9094,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "15408.18"
+        "balance": "22808.18"
       },
       {
         "card": "Journey",
@@ -8841,13 +9111,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-09-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13558.18"
+        "balance": "20958.18"
       },
       {
         "card": "Discover",
@@ -8890,7 +9160,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13308.18"
+        "balance": "20708.18"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-09-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "21633.18"
       },
       {
         "card": "Discover",
@@ -8963,7 +9246,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13217.73"
+        "balance": "21542.73"
       },
       {
         "card": "Discover",
@@ -9096,7 +9379,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13170.93"
+        "balance": "21495.93"
       },
       {
         "card": "Discover",
@@ -9169,7 +9452,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13075.93"
+        "balance": "21400.93"
       },
       {
         "card": "Discover",
@@ -9272,7 +9555,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "12775.93"
+        "balance": "21100.93"
       },
       {
         "card": "Discover",
@@ -9315,7 +9598,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "15651.37"
+        "balance": "23976.37"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9328,7 +9611,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15606.37"
+        "balance": "23931.37"
       },
       {
         "card": "Discover",
@@ -9371,7 +9654,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15541.07"
+        "balance": "23866.07"
       },
       {
         "card": "Discover",
@@ -9504,7 +9787,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15391.07"
+        "balance": "23716.07"
       },
       {
         "card": "Discover",
@@ -9577,7 +9860,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15374.22"
+        "balance": "23699.22"
       },
       {
         "card": "Discover",
@@ -9640,7 +9923,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14954.22"
+        "balance": "23279.22"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9653,7 +9936,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14554.22"
+        "balance": "22879.22"
       },
       {
         "card": "Journey",
@@ -9676,7 +9959,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14244.22"
+        "balance": "22569.22"
       },
       {
         "card": "Discover",
@@ -9709,7 +9992,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13744.22"
+        "balance": "22069.22"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9722,7 +10005,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13674.22"
+        "balance": "21999.22"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9735,7 +10018,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "13676.07"
+        "balance": "22001.07"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -9748,7 +10031,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "16551.51"
+        "balance": "24876.51"
       },
       {
         "card": "Journey",
@@ -9765,13 +10048,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-10-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14701.51"
+        "balance": "23026.51"
       },
       {
         "card": "Discover",
@@ -9814,7 +10097,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14451.51"
+        "balance": "22776.51"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-10-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "23701.51"
       },
       {
         "card": "Discover",
@@ -9887,7 +10183,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14354.91"
+        "balance": "23604.91"
       },
       {
         "card": "Discover",
@@ -10020,7 +10316,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14305.71"
+        "balance": "23555.71"
       },
       {
         "card": "Discover",
@@ -10093,7 +10389,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14210.71"
+        "balance": "23460.71"
       },
       {
         "card": "Discover",
@@ -10196,7 +10492,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "13910.71"
+        "balance": "23160.71"
       },
       {
         "card": "Discover",
@@ -10239,7 +10535,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "16786.15"
+        "balance": "26036.15"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10252,7 +10548,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16741.15"
+        "balance": "25991.15"
       },
       {
         "card": "Discover",
@@ -10295,7 +10591,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16689.05"
+        "balance": "25939.05"
       },
       {
         "card": "Discover",
@@ -10428,7 +10724,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16539.05"
+        "balance": "25789.05"
       },
       {
         "card": "Discover",
@@ -10501,7 +10797,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16520.75"
+        "balance": "25770.75"
       },
       {
         "card": "Discover",
@@ -10564,7 +10860,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16100.75"
+        "balance": "25350.75"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10577,7 +10873,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15700.75"
+        "balance": "24950.75"
       },
       {
         "card": "Journey",
@@ -10600,7 +10896,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15390.75"
+        "balance": "24640.75"
       },
       {
         "card": "Discover",
@@ -10633,7 +10929,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14890.75"
+        "balance": "24140.75"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10646,7 +10942,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "14815.75"
+        "balance": "24065.75"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10659,7 +10955,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "14817.60"
+        "balance": "24067.60"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -10672,7 +10968,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "17693.04"
+        "balance": "26943.04"
       },
       {
         "card": "Journey",
@@ -10689,13 +10985,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-11-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15843.04"
+        "balance": "25093.04"
       },
       {
         "card": "Discover",
@@ -10738,7 +11034,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15593.04"
+        "balance": "24843.04"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-11-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "25768.04"
       },
       {
         "card": "Discover",
@@ -10811,7 +11120,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15490.29"
+        "balance": "25665.29"
       },
       {
         "card": "Discover",
@@ -10944,7 +11253,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15438.69"
+        "balance": "25613.69"
       },
       {
         "card": "Discover",
@@ -11017,7 +11326,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15343.69"
+        "balance": "25518.69"
       },
       {
         "card": "Discover",
@@ -11120,7 +11429,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15043.69"
+        "balance": "25218.69"
       },
       {
         "card": "Discover",
@@ -11163,7 +11472,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "17919.13"
+        "balance": "28094.13"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11176,7 +11485,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17874.13"
+        "balance": "28049.13"
       },
       {
         "card": "Discover",
@@ -11219,7 +11528,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17818.73"
+        "balance": "27993.73"
       },
       {
         "card": "Discover",
@@ -11352,7 +11661,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17668.73"
+        "balance": "27843.73"
       },
       {
         "card": "Discover",
@@ -11425,7 +11734,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17648.98"
+        "balance": "27823.98"
       },
       {
         "card": "Discover",
@@ -11488,7 +11797,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17228.98"
+        "balance": "27403.98"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11501,7 +11810,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16828.98"
+        "balance": "27003.98"
       },
       {
         "card": "Journey",
@@ -11524,7 +11833,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16518.98"
+        "balance": "26693.98"
       },
       {
         "card": "Discover",
@@ -11557,7 +11866,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16018.98"
+        "balance": "26193.98"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11570,7 +11879,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "15938.98"
+        "balance": "26113.98"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11583,7 +11892,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "15940.83"
+        "balance": "26115.83"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -11596,7 +11905,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "18816.27"
+        "balance": "28991.27"
       },
       {
         "card": "Journey",
@@ -11613,13 +11922,13 @@
         "card_last4": "3756",
         "transaction_date": "2026-12-02",
         "posted_date": "",
-        "description": "VENMO PAYMENT TO R ELLISON",
+        "description": "CASH APP*PARK AVENUE APTS RENT",
         "amount": "1850.00",
         "category": "",
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16966.27"
+        "balance": "27141.27"
       },
       {
         "card": "Discover",
@@ -11662,7 +11971,20 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16716.27"
+        "balance": "26891.27"
+      },
+      {
+        "card": "Checking \u2022\u20223756",
+        "card_last4": "3756",
+        "transaction_date": "2026-12-03",
+        "posted_date": "",
+        "description": "VENMO PAYMENT FROM J KIM",
+        "amount": "-925.00",
+        "category": "",
+        "source_file": "2026 Checking.csv",
+        "account_kind": "bank",
+        "direction": "in",
+        "balance": "27816.27"
       },
       {
         "card": "Discover",
@@ -11735,7 +12057,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16631.97"
+        "balance": "27731.97"
       },
       {
         "card": "Discover",
@@ -11868,7 +12190,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16585.17"
+        "balance": "27685.17"
       },
       {
         "card": "Discover",
@@ -11941,7 +12263,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16490.17"
+        "balance": "27590.17"
       },
       {
         "card": "Discover",
@@ -12044,7 +12366,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "16190.17"
+        "balance": "27290.17"
       },
       {
         "card": "Discover",
@@ -12087,7 +12409,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "19065.61"
+        "balance": "30165.61"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -12100,7 +12422,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "19020.61"
+        "balance": "30120.61"
       },
       {
         "card": "Discover",
@@ -12143,7 +12465,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18961.91"
+        "balance": "30061.91"
       },
       {
         "card": "Discover",
@@ -12276,7 +12598,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18811.91"
+        "balance": "29911.91"
       },
       {
         "card": "Discover",
@@ -12349,7 +12671,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18795.06"
+        "balance": "29895.06"
       },
       {
         "card": "Discover",
@@ -12412,7 +12734,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "18375.06"
+        "balance": "29475.06"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -12425,7 +12747,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17975.06"
+        "balance": "29075.06"
       },
       {
         "card": "Journey",
@@ -12448,7 +12770,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17665.06"
+        "balance": "28765.06"
       },
       {
         "card": "Discover",
@@ -12481,7 +12803,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17165.06"
+        "balance": "28265.06"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -12494,7 +12816,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "out",
-        "balance": "17100.06"
+        "balance": "28200.06"
       },
       {
         "card": "Checking \u2022\u20223756",
@@ -12507,7 +12829,7 @@
         "source_file": "2026 Checking.csv",
         "account_kind": "bank",
         "direction": "in",
-        "balance": "17101.91"
+        "balance": "28201.91"
       }
     ]
   },
@@ -12527,11 +12849,11 @@
     "final": 264
   },
   "categories": {
-    "rule_hits": 889,
+    "rule_hits": 901,
     "loaded_count": 925,
     "trimmed_count": 925,
     "categories": [
-      "Venmo & Zelle",
+      "Rent",
       "Groceries",
       "Restaurant",
       "Outdoor",
@@ -12540,6 +12862,7 @@
       "Home improvement",
       "Travel",
       "Utilities",
+      "Venmo & Zelle",
       "Entertainment",
       "Amazon"
     ],
@@ -12547,13 +12870,14 @@
       "Gas": 4204.490000000002,
       "Groceries": 16056.209999999994,
       "Restaurant": 4247.000000000001,
-      "Venmo & Zelle": 23610.0,
+      "Rent": 22200.0,
       "Entertainment": 1025.4,
       "Home improvement": 2089.03,
       "Subscriptions": 2348.129999999999,
       "Amazon": 1015.6600000000002,
       "Outdoor": 4208.849999999999,
       "Utilities": 1730.3999999999999,
+      "Venmo & Zelle": 1410.0,
       "Travel": 1747.2
     },
     "months": [
@@ -12574,18 +12898,19 @@
       "2026-01": {
         "Restaurant": 386.55,
         "Gas": 343.98999999999995,
-        "Venmo & Zelle": 1965.0,
+        "Rent": 1850.0,
         "Entertainment": 96.8,
         "Home improvement": 195.02000000000004,
         "Subscriptions": 201.42000000000002,
         "Groceries": 1285.59,
         "Amazon": 87.52000000000001,
         "Outdoor": 324.0,
-        "Utilities": 144.2
+        "Utilities": 144.2,
+        "Venmo & Zelle": 115.0
       },
       "2026-02": {
         "Home improvement": 197.32,
-        "Venmo & Zelle": 1970.0,
+        "Rent": 1850.0,
         "Subscriptions": 199.21999999999997,
         "Groceries": 1463.0100000000004,
         "Gas": 302.66,
@@ -12594,11 +12919,12 @@
         "Outdoor": 322.95,
         "Entertainment": 77.1,
         "Utilities": 146.6,
-        "Travel": 250.5
+        "Travel": 250.5,
+        "Venmo & Zelle": 120.0
       },
       "2026-03": {
         "Subscriptions": 207.78,
-        "Venmo & Zelle": 1975.0,
+        "Rent": 1850.0,
         "Groceries": 1454.6600000000003,
         "Gas": 393.99,
         "Amazon": 92.12,
@@ -12606,11 +12932,12 @@
         "Outdoor": 325.05,
         "Entertainment": 77.1,
         "Home improvement": 130.78,
-        "Utilities": 141.8
+        "Utilities": 141.8,
+        "Venmo & Zelle": 125.0
       },
       "2026-04": {
         "Groceries": 1248.06,
-        "Venmo & Zelle": 1960.0,
+        "Rent": 1850.0,
         "Gas": 392.98999999999995,
         "Amazon": 88.67,
         "Subscriptions": 189.89000000000001,
@@ -12619,11 +12946,12 @@
         "Entertainment": 77.1,
         "Travel": 249.45,
         "Home improvement": 128.48000000000002,
-        "Utilities": 144.2
+        "Utilities": 144.2,
+        "Venmo & Zelle": 110.0
       },
       "2026-05": {
         "Amazon": 90.97,
-        "Venmo & Zelle": 1965.0,
+        "Rent": 1850.0,
         "Restaurant": 394.7,
         "Outdoor": 405.0,
         "Entertainment": 97.64999999999999,
@@ -12632,11 +12960,12 @@
         "Gas": 341.84,
         "Home improvement": 197.32,
         "Utilities": 146.6,
+        "Venmo & Zelle": 115.0,
         "Travel": 248.4
       },
       "2026-06": {
         "Restaurant": 383.95000000000005,
-        "Venmo & Zelle": 1970.0,
+        "Rent": 1850.0,
         "Entertainment": 96.8,
         "Groceries": 1324.71,
         "Subscriptions": 200.27,
@@ -12644,11 +12973,12 @@
         "Home improvement": 193.87,
         "Outdoor": 324.0,
         "Amazon": 59.879999999999995,
-        "Utilities": 141.8
+        "Utilities": 141.8,
+        "Venmo & Zelle": 120.0
       },
       "2026-07": {
         "Groceries": 1468.01,
-        "Venmo & Zelle": 1975.0,
+        "Rent": 1850.0,
         "Subscriptions": 198.07,
         "Gas": 347.29,
         "Restaurant": 330.55,
@@ -12657,11 +12987,12 @@
         "Entertainment": 77.1,
         "Amazon": 57.58,
         "Utilities": 144.2,
-        "Travel": 250.5
+        "Travel": 250.5,
+        "Venmo & Zelle": 125.0
       },
       "2026-08": {
         "Gas": 393.99,
-        "Venmo & Zelle": 1960.0,
+        "Rent": 1850.0,
         "Groceries": 1348.6400000000006,
         "Restaurant": 325.2,
         "Home improvement": 198.47,
@@ -12669,11 +13000,12 @@
         "Outdoor": 325.05,
         "Entertainment": 77.1,
         "Amazon": 90.97,
-        "Utilities": 146.6
+        "Utilities": 146.6,
+        "Venmo & Zelle": 110.0
       },
       "2026-09": {
         "Restaurant": 353.25000000000006,
-        "Venmo & Zelle": 1965.0,
+        "Rent": 1850.0,
         "Gas": 351.80999999999995,
         "Home improvement": 195.02000000000004,
         "Subscriptions": 209.98,
@@ -12682,11 +13014,12 @@
         "Groceries": 1162.04,
         "Amazon": 87.52000000000001,
         "Travel": 249.45,
-        "Utilities": 141.8
+        "Utilities": 141.8,
+        "Venmo & Zelle": 115.0
       },
       "2026-10": {
         "Home improvement": 197.32,
-        "Venmo & Zelle": 1970.0,
+        "Rent": 1850.0,
         "Restaurant": 377.35,
         "Subscriptions": 185.48,
         "Outdoor": 405.0,
@@ -12695,11 +13028,12 @@
         "Amazon": 89.82000000000001,
         "Gas": 296.05999999999995,
         "Utilities": 144.2,
+        "Venmo & Zelle": 120.0,
         "Travel": 248.4
       },
       "2026-11": {
         "Subscriptions": 200.27,
-        "Venmo & Zelle": 1975.0,
+        "Rent": 1850.0,
         "Entertainment": 96.8,
         "Groceries": 1385.4599999999998,
         "Restaurant": 366.34999999999997,
@@ -12707,11 +13041,12 @@
         "Gas": 346.29,
         "Outdoor": 324.0,
         "Home improvement": 130.78,
-        "Utilities": 146.6
+        "Utilities": 146.6,
+        "Venmo & Zelle": 125.0
       },
       "2026-12": {
         "Groceries": 1448.4100000000003,
-        "Venmo & Zelle": 1960.0,
+        "Rent": 1850.0,
         "Subscriptions": 182.57999999999998,
         "Amazon": 88.67,
         "Restaurant": 339.00000000000006,
@@ -12720,14 +13055,15 @@
         "Entertainment": 77.1,
         "Home improvement": 128.48000000000002,
         "Utilities": 141.8,
-        "Travel": 250.5
+        "Travel": 250.5,
+        "Venmo & Zelle": 110.0
       }
     },
     "named": [
       "Groceries",
       "Restaurant",
       "Gas",
-      "Venmo & Zelle",
+      "Rent",
       "Outdoor",
       "Subscriptions",
       "Home improvement",
@@ -12735,6 +13071,7 @@
     ],
     "remainder": [
       "Utilities",
+      "Venmo & Zelle",
       "Entertainment",
       "Amazon"
     ],
@@ -12742,6 +13079,10 @@
       {
         "category": "Utilities",
         "total": 1730.4
+      },
+      {
+        "category": "Venmo & Zelle",
+        "total": 1410.0
       },
       {
         "category": "Entertainment",
@@ -12883,13 +13224,13 @@
     ]
   },
   "rule_report": {
-    "rule_hits": 889,
+    "rule_hits": 901,
     "transitions": [
       {
         "from": "Uncategorized",
-        "to": "Venmo & Zelle",
-        "count": 36,
-        "dollars": 23610.0
+        "to": "Rent",
+        "count": 12,
+        "dollars": 22200.0
       },
       {
         "from": "Merchandise",
@@ -12923,6 +13264,12 @@
       },
       {
         "from": "Uncategorized",
+        "to": "Venmo & Zelle",
+        "count": 24,
+        "dollars": 1410.0
+      },
+      {
+        "from": "Uncategorized",
         "to": "Groceries",
         "count": 12,
         "dollars": 1122.3
@@ -12938,12 +13285,6 @@
         "to": "Gas",
         "count": 12,
         "dollars": 701.1
-      },
-      {
-        "from": "Uncategorized",
-        "to": "Restaurant",
-        "count": 12,
-        "dollars": 219.60000000000002
       }
     ],
     "bank_totals": {
@@ -12960,7 +13301,7 @@
     "refined_totals": {
       "Restaurant": 4247.000000000001,
       "Gas": 4204.490000000002,
-      "Venmo & Zelle": 23610.0,
+      "Rent": 22200.0,
       "Entertainment": 1025.4,
       "Home improvement": 2089.03,
       "Investing": 8400.0,
@@ -12969,6 +13310,7 @@
       "Amazon": 1015.6600000000002,
       "Outdoor": 4208.849999999999,
       "Utilities": 1730.3999999999999,
+      "Venmo & Zelle": 1410.0,
       "Travel": 1747.2
     }
   },

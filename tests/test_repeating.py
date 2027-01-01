@@ -32,12 +32,16 @@ from import_mapping import import_statement_files
 from repeating import (
     BIWEEKLY,
     DAY_WINDOW,
+    INCOMING,
+    OUTGOING,
     day_label,
     day_matches,
     day_offset,
     detect_series,
     is_worth_showing,
+    list_series,
     merchant_key,
+    repayment_suggestions,
     saved_rule_id,
     series_for_row,
     series_line,
@@ -370,44 +374,70 @@ class RuleTests(unittest.TestCase):
 
 
 class SampleTests(unittest.TestCase):
-    def test_the_samples_venmo_rent_and_utilities_split_are_two_series(self):
+    def test_the_samples_rent_is_a_cash_app_series_and_the_half_is_one_too(self):
         _rows, _flows, series = sample_series()
-        venmo = [entry for entry in series if entry["payee_key"] == "VENMO"]
-        self.assertEqual(len(venmo), 2, "the rent and the split, not one merged series")
-        rent = next(entry for entry in venmo if entry["amount"] > 1000)
-        split = next(entry for entry in venmo if entry["amount"] < 1000)
+        rent = next(
+            entry for entry in series if entry.get("direction", OUTGOING) == OUTGOING and entry["payee_key"] == "CASH APP"
+        )
+        half = next(entry for entry in series if entry.get("direction") == INCOMING and entry["amount"] == 925)
+        split = next(
+            entry
+            for entry in series
+            if entry.get("direction", OUTGOING) == OUTGOING
+            and entry["payee_key"] == "VENMO"
+            and entry["amount"] < 1000
+        )
         self.assertEqual(rent["count"], 12)
         self.assertEqual(rent["amount"], 1850)
         self.assertEqual(rent["day"], 2)
+        self.assertEqual(half["count"], 12)
+        self.assertEqual(half["day"], 3)
+        self.assertEqual(half["payee_key"], "VENMO")
         self.assertEqual(split["count"], 12)
         self.assertEqual(split["amount"], 45)
         self.assertEqual(split["day"], 15)
+        # The list is the bills, plus the money coming in that looks like a
+        # repayment. A paycheque and a month of interest are repeating and are
+        # not on it.
         self.assertEqual(
-            [series_line(entry) for entry in series if is_worth_showing(entry)],
+            [series_line(entry) for entry in list_series(series)],
             [
-                "Venmo · about $1,850 · around the 2nd · 12 payments",
+                "Cash App · about $1,850 · around the 2nd · 12 payments",
+                "Venmo from J Kim · about $925 · around the 3rd · 12 payments",
                 "Verizon Wireless · about $95 · around the 11th · 12 payments",
                 "City Water Utility · about $49 · around the 9th · 12 payments",
                 "Venmo · about $45 · around the 15th · 12 payments",
             ],
         )
 
+    def test_the_roommates_half_is_offered_as_a_repayment_never_applied(self):
+        rows, _flows, series = sample_series()
+        hints = repayment_suggestions(series)
+        self.assertEqual(len(hints), 1, "one suggestion, for the one half")
+        hint = hints[0]
+        self.assertEqual(hint["series"]["amount"], 925)
+        self.assertEqual(hint["bill"]["payee_key"], "CASH APP")
+        self.assertEqual(hint["bill"]["amount"], 1850)
+        self.assertEqual(hint["share"], 2, "it is half the rent")
+        # Offering is not applying: nothing is filed until the visitor says so.
+        decisions = empty_decisions()
+        self.assertEqual([row for row in rows if series_rule_for(decisions, row) is not None], [])
+
     def test_filing_the_samples_rent_leaves_the_other_venmo_sends_alone(self):
         from plot_categories import load_transactions
 
         rows, flows, series = sample_series()
-        rent = next(entry for entry in series if entry["payee_key"] == "VENMO" and entry["amount"] > 1000)
+        rent = next(entry for entry in series if entry["payee_key"] == "CASH APP")
         decisions = set_series_decision(empty_decisions(), rent, {"category": "Rent"})
         loaded = load_transactions(
             rows=rows, normalize=True, use_merchant_rules=True, drop_venmo_paybacks=False, flows=flows, decisions=decisions
         )
-        venmo = [row for row in loaded if merchant_key(row["description"]) == "VENMO"]
-        filed = [row for row in venmo if row["category"] == "Rent"]
+        filed = [row for row in loaded if row["category"] == "Rent"]
         self.assertEqual(len(filed), 12, "the rent is filed as Rent")
         self.assertTrue(all(float(row["amount"]) == 1850 for row in filed))
-        others = [row for row in venmo if row["category"] != "Rent"]
-        self.assertEqual(len(others), 24, "the split and the friend are still Venmo & Zelle")
-        self.assertTrue(all(row["category"] == "Venmo & Zelle" for row in others))
+        venmo = [row for row in loaded if merchant_key(row["description"]) == "VENMO"]
+        self.assertEqual(len(venmo), 24, "the split and the friend are still Venmo & Zelle")
+        self.assertTrue(all(row["category"] == "Venmo & Zelle" for row in venmo))
 
 
 if __name__ == "__main__":
@@ -426,17 +456,18 @@ class AppWiringTests(unittest.TestCase):
         for expected in ("Repeating payments", "detect_series", "set_series_decision", "saved_rule_id"):
             self.assertIn(expected, body)
 
-    def test_the_block_finds_the_samples_four_series(self):
+    def test_the_block_finds_the_samples_five_listed_series(self):
         rows = sample_rows()
         flows = build_flow_model(rows)
         from flow import _tx_key
 
         series = detect_series(rows, flow_for=lambda row: flows.flows.get(_tx_key(row)))
-        shown = [series_line(entry) for entry in series if is_worth_showing(entry)]
+        shown = [series_line(entry) for entry in list_series(series)]
         self.assertEqual(
             shown,
             [
-                "Venmo · about $1,850 · around the 2nd · 12 payments",
+                "Cash App · about $1,850 · around the 2nd · 12 payments",
+                "Venmo from J Kim · about $925 · around the 3rd · 12 payments",
                 "Verizon Wireless · about $95 · around the 11th · 12 payments",
                 "City Water Utility · about $49 · around the 9th · 12 payments",
                 "Venmo · about $45 · around the 15th · 12 payments",
@@ -487,3 +518,141 @@ class PipelineTests(unittest.TestCase):
             load_transactions(
                 rows=rows, normalize=True, use_merchant_rules=True, drop_venmo_paybacks=False, decisions=decisions
             )
+
+
+class RepaymentTests(unittest.TestCase):
+    """Money coming back: it reduces what it paid for, and is not income."""
+
+    def _half(self):
+        rows = sample_rows()
+        half = next(row for row in rows if row["description"] == "VENMO PAYMENT FROM J KIM")
+        return rows, half
+
+    def test_a_repayment_carries_the_category_it_pays_back(self):
+        rows, half = self._half()
+        target = {**half, "tx_id": "tx-half"}
+        decisions = set_transaction_decision(
+            empty_decisions(), target, {"flow": "repayment", "repaymentFor": "Rent"}
+        )
+        decision = decision_for(decisions, target)
+        self.assertEqual(decision["flow"], "repayment")
+        self.assertEqual(decision["repaymentFor"], "Rent")
+        # A repayment is not a category: it is filed against the bill.
+        self.assertEqual(decision["category"], "")
+
+    def test_leaving_repayment_clears_the_target(self):
+        _rows, half = self._half()
+        target = {**half, "tx_id": "tx-half"}
+        decisions = set_transaction_decision(
+            empty_decisions(), target, {"flow": "repayment", "repaymentFor": "Rent"}
+        )
+        decisions = set_transaction_decision(decisions, target, {"flow": "income"})
+        self.assertEqual(decisions["tx"]["tx-half"]["repaymentFor"], "")
+        self.assertEqual(decision_for(decisions, target)["flow"], "income")
+
+    def test_a_repayment_with_no_target_is_dropped(self):
+        # It would take the money out of income and put it nowhere.
+        decisions, dropped = normalize_decisions({"tx": {"t1": {"flow": "repayment"}}})
+        self.assertNotIn("t1", decisions["tx"])
+        self.assertEqual(dropped, 1)
+
+    def test_a_repayment_survives_the_backup_round_trip(self):
+        _rows, half = self._half()
+        target = {**half, "tx_id": "tx-half"}
+        decisions = set_transaction_decision(
+            empty_decisions(), target, {"flow": "repayment", "repaymentFor": "Rent"}
+        )
+        back = import_decisions(export_decisions(decisions))
+        self.assertTrue(back["ok"])
+        self.assertEqual(back["decisions"]["tx"]["tx-half"]["repaymentFor"], "Rent")
+
+    def test_a_repayment_reduces_its_category_for_the_month(self):
+        from plot_categories import aggregate, load_transactions
+
+        rows, _half = self._half()
+        rows = [{**row, "tx_id": f"tx-{index}"} for index, row in enumerate(rows)]
+        # The series rule, not a one-off: a repayment comes back every month, so
+        # the rule is what covers all twelve.
+        series = detect_series(
+            rows, flow_for=lambda row: build_flow_model(rows).flow_for(row)
+        )
+        half = next(entry for entry in series if entry.get("direction") == INCOMING and entry["amount"] == 925)
+        decisions = set_series_decision(empty_decisions(), half, {"flow": "repayment", "repaymentFor": "Rent"})
+        flows = build_flow_model(
+            rows,
+            flow_for=lambda row: decision_for(decisions, row)["flow"],
+            repayment_for=lambda row: decision_for(decisions, row)["repaymentFor"],
+        )
+        loaded = load_transactions(
+            rows=rows, normalize=True, use_merchant_rules=True, drop_venmo_paybacks=False, flows=flows, decisions=decisions
+        )
+        rent = [row for row in loaded if row["category"] == "Rent"]
+        charges = [row for row in rent if row["amount"] > 0]
+        credits = [row for row in rent if row["amount"] < 0]
+        self.assertEqual(len(charges), 12)
+        self.assertEqual(len(credits), 12)
+        self.assertTrue(all(row["amount"] == -925 for row in credits))
+        self.assertTrue(all(row["repayment_for"] == "Rent" for row in credits))
+        _categories, totals, _months, _monthly = aggregate(loaded)
+        self.assertAlmostEqual(totals["Rent"], 12 * 925, places=2)
+
+    def test_repayments_beyond_the_category_net_to_a_credit(self):
+        from plot_categories import aggregate, load_transactions
+
+        rows, _half = self._half()
+        rows = [{**row, "tx_id": f"tx-{index}"} for index, row in enumerate(rows)]
+        credits = [row for row in rows if row["description"] == "VENMO PAYMENT FROM J KIM"]
+        rent = [row for row in rows if row["description"] == "CASH APP*PARK AVENUE APTS RENT"]
+        repay_ids = {row["tx_id"] for row in credits} | {row["tx_id"] for row in rent[:6]}
+        flows = build_flow_model(
+            rows,
+            flow_for=lambda row: "repayment" if row["tx_id"] in repay_ids else "",
+            repayment_for=lambda row: "Rent" if row["tx_id"] in repay_ids else "",
+        )
+        loaded = load_transactions(
+            rows=rows, normalize=True, use_merchant_rules=True, drop_venmo_paybacks=False, flows=flows
+        )
+        categories, totals, _months, _monthly = aggregate(loaded)
+        self.assertIn("Rent", categories, "the category is still there")
+        self.assertLess(totals["Rent"], 0, "negative, and still shown")
+
+    def test_an_incoming_series_can_be_filed_as_a_repayment(self):
+        _rows, _flows, series = sample_series()
+        half = next(entry for entry in series if entry.get("direction") == INCOMING and entry["amount"] == 925)
+        decisions = set_series_decision(empty_decisions(), half, {"flow": "repayment", "repaymentFor": "Rent"})
+        rule = decisions["series"][half["id"]]
+        self.assertEqual(rule["flow"], "repayment")
+        self.assertEqual(rule["repaymentFor"], "Rent")
+        self.assertEqual(rule["direction"], "in")
+        # A future charge with nothing to detect from: the rule still files it.
+        future = {
+            "tx_id": "future",
+            "transaction_date": "2027-01-04",
+            "description": "VENMO PAYMENT FROM J KIM",
+            "amount": "-925.00",
+            "card": "Checking",
+            "account_kind": "bank",
+        }
+        decision = decision_for(decisions, future)
+        self.assertEqual(decision["flow"], "repayment")
+        self.assertEqual(decision["repaymentFor"], "Rent")
+        self.assertTrue(decision["from_series_flow"])
+
+    def test_a_repayment_series_outranks_a_merchant_and_a_charge_outranks_both(self):
+        _rows, _flows, series = sample_series()
+        half = next(entry for entry in series if entry.get("direction") == INCOMING and entry["amount"] == 925)
+        credit = {
+            "tx_id": "tx-half",
+            "transaction_date": "2026-12-03",
+            "description": "VENMO PAYMENT FROM J KIM",
+            "amount": "-925.00",
+            "card": "Checking",
+            "account_kind": "bank",
+        }
+        decisions = set_series_decision(empty_decisions(), half, {"flow": "repayment", "repaymentFor": "Rent"})
+        decisions = set_merchant_decision(decisions, "VENMO PAYMENT FROM J KIM", {"hidden": True})
+        self.assertEqual(decision_for(decisions, credit)["flow"], "repayment")
+        self.assertEqual(decision_for(decisions, credit)["repaymentFor"], "Rent")
+        decisions = set_transaction_decision(decisions, credit, {"flow": "income"})
+        self.assertEqual(decision_for(decisions, credit)["flow"], "income")
+        self.assertEqual(decision_for(decisions, credit)["repaymentFor"], "")
