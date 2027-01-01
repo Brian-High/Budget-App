@@ -8,10 +8,10 @@
 
 import { escapeHtml, moneyExact } from "./tx_list.js";
 import { merchantName, merchantKey, NOT_SPENDING } from "./decisions.js";
-import { FLOW_LABELS, INCOME, INVESTING, TRANSFER } from "./flow.js";
+import { FLOW_LABELS, INCOME, INVESTING, REPAYMENT, TRANSFER } from "./flow.js";
 import { colorForCategory } from "./plot_categories.js";
 import { formatTxDate } from "./drilldown.js";
-import { seriesWhen, ruleLabel, isWorthShowing, savedRuleId } from "./repeating.js";
+import { seriesWhen, seriesLine, ruleLabel, isWorthShowing, savedRuleId, repaymentLabel } from "./repeating.js";
 
 /** Categories offered in the sheet: the built-in ones, then anything the
  * visitor's own statements use, so a rename or a new category is reachable. */
@@ -54,14 +54,26 @@ export function seriesScopeHtml({ series, scopeToSeries = false, seriesRule = nu
   if (!series) return "";
   const already = Boolean(seriesRule?.category);
   const now = already ? ` · now ${seriesRule.category}` : "";
+  // An incoming series is money back, so the sentence says "repayment" rather
+  // than offering to file it under a category of its own: there is nothing to
+  // file, because it reduces a bill rather than being one.
+  const incoming = series.direction === "in";
+  const title = incoming
+    ? "Use this for this repeating repayment"
+    : "Use this category for this repeating payment";
+  const alreadyRepays =
+    incoming && seriesRule?.flow === "repayment" && seriesRule?.repaymentFor
+      ? ` · now a repayment for ${seriesRule.repaymentFor}`
+      : "";
+  const tail = incoming
+    ? " Every one of these is money back, not income."
+    : `. Not the other ${merchant} charges.`;
   return `
     <label class="scope scope-series">
       <input type="checkbox" data-scope-series ${scopeToSeries ? "checked" : ""}>
       <span>
-        <strong data-series-label>Use this category for this repeating payment</strong>
-        <span class="caption">${escapeHtml(`${seriesWhen(series)}${now}`)}. Not the other ${escapeHtml(
-          merchant,
-        )} charges.</span>
+        <strong data-series-label>${escapeHtml(title)}</strong>
+        <span class="caption">${escapeHtml(`${seriesWhen(series)}${now}${alreadyRepays}`)}${escapeHtml(tail)}</span>
       </span>
     </label>`;
 }
@@ -76,18 +88,34 @@ export function seriesScopeHtml({ series, scopeToSeries = false, seriesRule = nu
  * Deliberately short. A series is only listed when it is worth about $20 a
  * month, because a list of every subscription-sized guess is noise rather than
  * an answer — and the sheet still offers the series on the charge itself.
+ * ``listSeries`` decides which ones qualify: every bill, and only the money
+ * coming in that looks like a repayment.
+ *
+ * A suggestion is offered, never applied. The line says what it looks like —
+ * "looks like half of Cash App" — and tapping it opens the sheet on the series
+ * so the visitor can decide. Guessing wrong here would quietly change the
+ * totals, which is the one thing the app must not do.
  */
-export function repeatingListHtml({ series = [], decisions = null, open = false }) {
-  const shown = (series || []).filter(isWorthShowing);
+export function repeatingListHtml({ series = [], decisions = null, open = false, suggestions = [] }) {
+  const suggested = new Map((suggestions || []).map((entry) => [entry.series.id, entry]));
   const line = (entry) => {
     const ruleId = savedRuleId(decisions, entry);
     const rule = ruleId ? decisions.series[ruleId] : null;
-    const filed = rule?.category || "";
+    const filed =
+      rule?.flow === "repayment" && rule.repaymentFor
+        ? repaymentLabel(rule.repaymentFor)
+        : rule?.category || "";
+    const hint = suggested.get(entry.id);
+    const suggestion = hint && !filed
+      ? `<span class="repeating-hint">Looks like ${escapeHtml(shareLabel(hint.share))} of ${escapeHtml(
+          hint.bill.payee,
+        )}</span>`
+      : "";
     return `
       <button type="button" class="repeating-row" data-series-open="${escapeHtml(entry.id)}">
         <span class="repeating-what">
-          <span class="repeating-payee">${escapeHtml(entry.payee)}</span>
-          <span class="repeating-when">${escapeHtml(seriesWhen(entry))}</span>
+          <span class="repeating-payee">${escapeHtml(seriesLine(entry))}</span>
+          ${suggestion}
         </span>
         <span class="repeating-where${filed ? " filed" : ""}">${filed ? escapeHtml(filed) : "Not filed yet"}</span>
         <span class="repeating-more" aria-hidden="true">›</span>
@@ -97,20 +125,29 @@ export function repeatingListHtml({ series = [], decisions = null, open = false 
     <div class="repeating${open ? " open" : ""}">
       <button type="button" class="repeating-head" data-repeating-toggle aria-expanded="${open ? "true" : "false"}">
         <span class="repeating-title">Repeating payments</span>
-        <span class="repeating-count">${shown.length ? `${shown.length}` : ""}</span>
+        <span class="repeating-count">${series.length ? `${series.length}` : ""}</span>
         <span class="repeating-chevron" aria-hidden="true">${open ? "Hide" : "See them"}</span>
       </button>
       ${
         open
           ? `${
-              shown.length
-                ? `<div class="repeating-rows">${shown.map(line).join("")}</div>
+              series.length
+                ? `<div class="repeating-rows">${series.map(line).join("")}</div>
                    <p class="caption repeating-note">Tap one to give it a category. It is not every charge from that payee — just this payment.</p>`
                 : `<p class="caption repeating-note">No repeating payments yet. Upload a few months of statements and a payment that comes back every month shows up here.</p>`
             }`
           : ""
       }
     </div>`;
+}
+
+/** "half", "a third", "all" — how much of a bill a repayment covers. */
+export function shareLabel(share) {
+  if (share === 1) return "all";
+  if (share === 2) return "half";
+  if (share === 3) return "a third";
+  if (share === 4) return "a quarter";
+  return `1/${share}`;
 }
 
 /**
@@ -122,17 +159,38 @@ export function repeatingListHtml({ series = [], decisions = null, open = false 
 /**
  * The flows a visitor can put a charge into by hand.
  *
- * Three: a transfer between the owner's own accounts, income, and money moved
- * into an investment. Spending is what a charge is unless something says
- * otherwise, so it is not offered as a button — clearing the choice is how a
- * visitor takes it back. A refund is already the card's own negative row.
+ * Three for a charge: a transfer between the owner's own accounts, income, and
+ * money moved into an investment. Spending is what a charge is unless something
+ * says otherwise, so it is not offered as a button — clearing the choice is how
+ * a visitor takes it back. A refund is already the card's own negative row.
+ *
+ * An incoming row gets one more: "This is a repayment". That is the owner's own
+ * case — he pays the whole rent and his roommates pay him back — and without it
+ * the Venmo reads as income, which inflates both sides of the cash flow and
+ * leaves Rent at the full amount. Choosing it opens the picker for what it
+ * repays, because a repayment with no target would take the money out of income
+ * and put it nowhere.
+ *
+ * @param {object} ctx
+ * @param {string} [ctx.flow]  what the statements say this is
+ * @param {string} [ctx.decidedFlow]  what the visitor said it is
+ * @param {boolean} [ctx.incoming]  money arriving, which is what a repayment is
+ * @param {string} [ctx.repaymentFor]  the category it repays, if chosen
+ * @param {Array<string>} [ctx.categories]  the categories to repay
  */
-export function flowChoicesHtml({ flow, decidedFlow }) {
+export function flowChoicesHtml({ flow, decidedFlow, incoming = false, repaymentFor = "", categories = [] }) {
   const choices = [
     [TRANSFER, "This is a transfer", "Money moved between your own accounts. Not spending."],
     [INCOME, "This is income", "Money you received. Not spending."],
     [INVESTING, "This is investing", "Money moved into a brokerage. Not spending, and counted as kept."],
   ];
+  if (incoming) {
+    choices.push([
+      REPAYMENT,
+      "This is a repayment",
+      "Someone paying you back. Subtracted from what it paid for.",
+    ]);
+  }
   return `
     <p class="section-label">What this is</p>
     <div class="flow-choices" role="group" aria-label="What this is">
@@ -152,6 +210,41 @@ export function flowChoicesHtml({ flow, decidedFlow }) {
             ? `As imported, this is ${escapeHtml((FLOW_LABELS[flow] || flow).toLowerCase())}.`
             : "As imported, this is spending."
       }</p>
+    </div>
+    ${decidedFlow === REPAYMENT ? repaymentTargetHtml({ repaymentFor, categories }) : ""}`;
+}
+
+/**
+ * What a repayment pays back.
+ *
+ * The same chip style as the category list, and no second scroll: the sheet has
+ * one scroll and this is part of it. The chips are the categories the visitor
+ * can already file a charge under, so "repayment for Rent" is the same word the
+ * charts use.
+ */
+export function repaymentTargetHtml({ repaymentFor = "", categories = [] }) {
+  const chosen = String(repaymentFor || "");
+  return `
+    <div class="repayment-target" data-repayment-target>
+      <p class="section-label">What it pays back</p>
+      <div class="cat-list" role="listbox" aria-label="What this repayment pays back">
+        ${(categories || [])
+          .map(
+            (name) => `
+          <button type="button" class="cat-opt${name === chosen ? " picked" : ""}" data-pick-repayment="${escapeHtml(
+            name,
+          )}" role="option" aria-selected="${name === chosen ? "true" : "false"}">
+            <span class="cat-opt-name"><span class="cat-opt-label">${escapeHtml(name)}</span></span>
+            <span class="cat-tick" aria-hidden="true">✓</span>
+          </button>`,
+          )
+          .join("")}
+      </div>
+      <p class="caption">${
+        chosen
+          ? `This money comes off ${escapeHtml(chosen)} for the month it landed in.`
+          : "Pick what this pays back. Until then it stays income."
+      }</p>
     </div>`;
 }
 
@@ -169,6 +262,8 @@ export function editSheetHtml({
   series = null,
   scopeToSeries = false,
   seriesRule = null,
+  incoming = false,
+  repaymentFor = "",
 }) {
   const amount = Number(row.amount);
   const credit = amount < 0;
@@ -227,7 +322,7 @@ export function editSheetHtml({
 
     ${seriesScopeHtml({ series, scopeToSeries, seriesRule, merchant })}
 
-    ${flowChoicesHtml({ flow, decidedFlow })}
+    ${flowChoicesHtml({ flow, decidedFlow, incoming, repaymentFor, categories })}
 
     <p class="section-label">Note <span class="section-optional">optional</span></p>
     <input class="note-input" type="text" data-note-input maxlength="280"
@@ -286,15 +381,23 @@ export function changesListHtml({ rows, categories, decisions }) {  const body =
         .map((row) => {
           // A flow the visitor set reads as what the charge is; a category as
           // what it is filed under; a hidden charge as not spending at all.
+          // A repayment reads as what it pays back, because "this is a
+          // repayment" on its own does not say which bill moved.
           const outcome = row.hidden
             ? "not spending"
-            : row.flow
-              ? `this is ${escapeHtml(FLOW_LABELS[row.flow] || row.flow)}`
-              : escapeHtml(row.category);
+            : row.flow === "repayment" && row.repaymentFor
+              ? escapeHtml(repaymentLabel(row.repaymentFor))
+              : row.flow
+                ? `this is ${escapeHtml(FLOW_LABELS[row.flow] || row.flow)}`
+                : escapeHtml(row.category);
           const what = row.kind === "category"
             ? `${escapeHtml(row.key)} is shown as ${escapeHtml(row.category)}`
             : row.kind === "series"
-              ? `${escapeHtml(ruleLabel(row))} → ${row.hidden ? "not spending" : escapeHtml(row.category)}`
+              ? // A repayment's target is already in the label, so it is not
+                // said a second time after the arrow.
+                row.flow === "repayment" && row.repaymentFor
+                ? escapeHtml(ruleLabel(row))
+                : `${escapeHtml(ruleLabel(row))} → ${row.hidden ? "not spending" : escapeHtml(row.category)}`
               : row.kind === "merchant"
                 ? `${escapeHtml(merchantName(row.key))} → ${row.hidden ? "not spending" : escapeHtml(row.category)}`
                 : `${escapeHtml(row.snapshot?.date || "A charge")} · ${escapeHtml(
@@ -302,14 +405,18 @@ export function changesListHtml({ rows, categories, decisions }) {  const body =
                   )}${row.snapshot?.amount ? ` · $${escapeHtml(row.snapshot.amount)}` : ""} → ${outcome}`;
           const why =
             row.kind === "series"
-              ? "One repeating payment, not every charge from that payee"
+              ? row.flow === "repayment"
+                ? "Money back every month, off that category"
+                : "One repeating payment, not every charge from that payee"
               : row.kind === "merchant"
                 ? "Every charge from this merchant"
                 : row.kind === "category"
                   ? "Everywhere this category is shown"
-                  : row.note
-                    ? `Note: ${escapeHtml(row.note)}`
-                    : "Just this one charge";
+                  : row.flow === "repayment"
+                    ? "Money back, subtracted from that category"
+                    : row.note
+                      ? `Note: ${escapeHtml(row.note)}`
+                      : "Just this one charge";
           return `
         <div class="rule-row">
           <div>

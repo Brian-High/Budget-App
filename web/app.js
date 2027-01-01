@@ -97,8 +97,11 @@ import {
   DECIDABLE_VIEWS,
 } from "./js/decisions.js";
 import {
+  counterpartyName,
   detectSeries,
   isWorthShowing,
+  listSeries,
+  repaymentSuggestions,
   savedRuleId,
   seriesForRow,
   seriesLine,
@@ -114,6 +117,7 @@ import {
   flowReviewHtml,
   hiddenListHtml,
   repeatingListHtml,
+  shareLabel,
   sheetCategories,
   toastHtml,
 } from "./js/decisions_view.js";
@@ -240,6 +244,9 @@ const state = {
   series: [],
   seriesOpen: false,
   seriesSheet: null,
+  // Incoming series that look like a split of a bill the visitor paid. Offered,
+  // never applied: a wrong guess here would quietly change the totals.
+  suggestions: [],
   // The flow review: which side of the matched/unmatched notice is open.
   flowReviewOpen: false,
   flows: null,
@@ -306,6 +313,7 @@ function parseRows() {
     state.importResult = null;
     state.flows = null;
     state.series = [];
+    state.suggestions = [];
     return [];
   }
   const files = state.files.map((item) => [item.name, decodeCsvBytes(item.data)]);
@@ -323,10 +331,15 @@ function parseRows() {
     rows,
     decisions: state.decisions,
     flowFor: (row) => decisionFor(state.decisions, row).flow,
+    // Which category a repayment pays back, so the flow knows what to reduce.
+    repaymentFor: (row) => decisionFor(state.decisions, row).repaymentFor,
   });
   // The repeating payments in these rows. Read from the flows, so a card payment
   // with no statement and a move to savings are not offered as bills.
   state.series = detectSeries(rows, { flowFor: (row) => flowForRow(state.flows, row) });
+  // An incoming series that looks like a split of a bill. This is what makes
+  // "half the rent came back" one tap rather than a search.
+  state.suggestions = repaymentSuggestions(state.series);
   return rows;
 }
 
@@ -1664,6 +1677,8 @@ function openSheet(txId, { scopeToMerchant = false } = {}) {
     // so saving without touching the flow keeps the answer rather than clearing
     // it.
     flow: decision.flow || "",
+    // A repayment's target, so re-opening a charge shows what it pays back.
+    repaymentFor: decision.repaymentFor || "",
     // A merchant row's action opens the sheet already scoped to the merchant.
     // A series rule outranks it, so the two are never both ticked.
     //
@@ -1672,7 +1687,7 @@ function openSheet(txId, { scopeToMerchant = false } = {}) {
     // would save a rule the visitor never asked for, and a rule outlives the
     // charge it was made on.
     scopeToMerchant: !series && (scopeToMerchant || decision.fromMerchant),
-    scopeToSeries: Boolean(series) && decision.fromSeries,
+    scopeToSeries: Boolean(series) && (decision.fromSeries || decision.fromSeriesFlow),
     seriesId: series?.id || "",
     newCategory: "",
   };
@@ -1704,6 +1719,8 @@ async function applySheet() {
   const before = state.decisions;
   const series = draftSeries(draft);
   let next = state.decisions;
+  const incoming = Number(row.amount) < 0 || String(row.direction || "") === "in";
+  const repaying = draft.flow === "repayment" && String(draft.repaymentFor || "").trim();
 
   if (draft.scopeToSeries && series) {
     // The repeating payment is the promise: one payee, one amount, one day of
@@ -1715,7 +1732,19 @@ async function applySheet() {
     // for this payment, and the other charges from the same payee — the Venmo
     // sends that are not the rent — keep whatever answer they already had.
     next = setTransactionDecision(next, row, { category: "", hidden: false });
-    next = setSeriesDecision(next, series, { category: picked, hidden: draft.hidden });
+    if (series.direction === "in") {
+      // Money coming back is not filed under a category of its own: it comes
+      // off the bill it pays for. The series carries the flow so next month's
+      // arrives already answered.
+      next = setSeriesDecision(next, series, {
+        category: "",
+        flow: repaying ? "repayment" : draft.flow || "",
+        repaymentFor: repaying ? draft.repaymentFor : "",
+        hidden: draft.hidden,
+      });
+    } else {
+      next = setSeriesDecision(next, series, { category: picked, hidden: draft.hidden });
+    }
   } else if (draft.scopeToMerchant) {
     next = setMerchantDecision(next, row.description, { category: picked, hidden: draft.hidden });
     // A merchant-wide answer replaces any one-off that would shadow it.
@@ -1729,7 +1758,13 @@ async function applySheet() {
     next = setTransactionDecision(next, row, { category: picked, hidden: draft.hidden });
   }
   // A flow is per charge, so it is never part of the merchant-wide answer.
-  next = setTransactionDecision(next, row, { flow: draft.flow || "" });
+  // The repayment target goes in the same write as the flow: a repayment with no
+  // target is not an answer, so writing them in two steps would drop the flow
+  // between the two calls.
+  next = setTransactionDecision(next, row, {
+    flow: draft.flow || "",
+    ...(draft.flow === "repayment" ? { repaymentFor: draft.repaymentFor || "" } : {}),
+  });
   next = setTransactionDecision(next, row, { note: draft.note });
 
   const flow = String(draft.flow || "");
@@ -1746,11 +1781,17 @@ async function applySheet() {
         ? `Marked ${row.description} income`
         : flow === INVESTING
           ? `Marked ${row.description} investing`
-          : picked
-            ? `Set ${scope} to ${picked}`
-            : draft.note
-              ? "Saved a note"
-              : `Updated ${row.description}`;
+          : flow === "repayment"
+            ? repaying
+              ? draft.scopeToSeries && series
+                ? `${seriesRuleLabel(series)} is a repayment for ${draft.repaymentFor} from now on`
+                : `Marked ${row.description} a repayment for ${draft.repaymentFor}`
+              : "Pick what this repayment pays back"
+            : picked
+              ? `Set ${scope} to ${picked}`
+              : draft.note
+                ? "Saved a note"
+                : `Updated ${row.description}`;
   state.sheet = null;
   state.sheetDraft = null;
   await commitDecisions(next, what, before);
@@ -1788,6 +1829,31 @@ async function fileSeries(series, category) {
   await commitDecisions(
     next,
     picked ? `Filed ${seriesRuleLabel(series)} as ${picked}` : `${seriesRuleLabel(series)} is not filed`,
+    before,
+  );
+}
+
+/**
+ * File a repeating payment as money someone pays back.
+ *
+ * The rule carries the flow and what it pays back, so next month's charge
+ * arrives already answered — and answered as a reduction of the bill rather
+ * than as income, which is the difference the visitor asked for.
+ */
+async function fileRepaymentSeries(series, category) {
+  const target = String(category || "").trim();
+  if (!target) return;
+  const before = state.decisions;
+  const next = setSeriesDecision(state.decisions, series, {
+    category: "",
+    flow: "repayment",
+    repaymentFor: target,
+    hidden: false,
+  });
+  state.seriesSheet = null;
+  await commitDecisions(
+    next,
+    `${seriesRuleLabel(series)} is a repayment for ${target} from now on`,
     before,
   );
 }
@@ -2572,11 +2638,15 @@ function decisionChipsHtml() {
  * it. Nothing here is a total, and nothing is applied until it is tapped.
  */
 function repeatingSectionHtml() {
-  if (!state.series.some(isWorthShowing)) return "";
+  // Every bill, plus the money coming in that looks like a repayment. A
+  // paycheque is repeating and is not something to file, so it is left out.
+  const shown = listSeries(state.series, state.decisions);
+  if (!shown.length) return "";
   return repeatingListHtml({
-    series: state.series,
+    series: shown,
     decisions: state.decisions,
     open: state.seriesOpen,
+    suggestions: state.suggestions,
   });
 }
 
@@ -2615,30 +2685,51 @@ function seriesSheetHtml() {
   const ruleId = savedRuleId(state.decisions, series);
   const rule = ruleId ? state.decisions.series[ruleId] : null;
   const current = rule?.category ? renameCategory(state.decisions, rule.category) : "";
+  const repays = rule?.flow === "repayment" ? rule.repaymentFor || "" : "";
   const categories = categoriesForSheet(current);
+  const incoming = series.direction === "in";
+  const suggestion = (state.suggestions || []).find((entry) => entry.series.id === series.id);
+  // An incoming series is money back. Filing it as a category would be wrong —
+  // it is not spending — so the sheet offers what it repays instead, and says
+  // so when the amounts suggest an answer.
   return `
   <div class="sheet-backdrop" data-sheet-close></div>
   <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="series-title">
     <div class="sheet-grip" aria-hidden="true"></div>
     <div class="sheet-head">
       <div class="sheet-who">
-        <h3 id="series-title">${escapeHtml(series.payee)}</h3>
+        <h3 id="series-title">${escapeHtml(incoming && series.counterparty ? `${series.payee} from ${series.counterparty}` : series.payee)}</h3>
         <p class="sheet-sub">${escapeHtml(seriesWhen(series))}</p>
       </div>
       <span class="sheet-amount">${escapeHtml(money(series.amount))}</span>
     </div>
-    <p class="caption">This is one repeating payment, not every charge from ${escapeHtml(
-      series.payee,
-    )}. Filing it also files next month's, and the ones after.</p>
+    <p class="caption">${
+      incoming
+        ? `This is money coming in every month, not every charge from ${escapeHtml(
+            series.payee,
+          )}. If someone is paying you back, say what for and it comes off that instead of counting as income.`
+        : `This is one repeating payment, not every charge from ${escapeHtml(
+            series.payee,
+          )}. Filing it also files next month's, and the ones after.`
+    }</p>
+    ${
+      suggestion && !repays
+        ? `<p class="caption sheet-suggestion">Looks like ${escapeHtml(
+            shareLabel(suggestion.share),
+          )} of ${escapeHtml(suggestion.bill.payee)}. <button type="button" class="ghost compact" data-series-suggest="${escapeHtml(
+            suggestion.bill.payee,
+          )}">Use that</button></p>`
+        : ""
+    }
 
-    <p class="section-label">Category</p>
-    <div class="cat-list" role="listbox" aria-label="Category">
+    <p class="section-label">${incoming ? "What it pays back" : "Category"}</p>
+    <div class="cat-list" role="listbox" aria-label="${incoming ? "What this repayment pays back" : "Category"}">
       ${categories
         .map(
           (name, index) => `
-        <button type="button" class="cat-opt${name === current ? " current" : ""}" data-pick-series-category="${escapeHtml(
-          name,
-        )}" role="option" aria-selected="${name === current ? "true" : "false"}">
+        <button type="button" class="cat-opt${(incoming ? name === repays : name === current) ? " current" : ""}" data-${
+          incoming ? "pick-series-repayment" : "pick-series-category"
+        }="${escapeHtml(name)}" role="option" aria-selected="${(incoming ? name === repays : name === current) ? "true" : "false"}">
           <span class="cat-opt-name"><span class="sheet-swatch" style="background:${escapeHtml(
             colorForCategory(state.decisions, name, index),
           )}"></span><span class="cat-opt-label">${escapeHtml(name)}</span></span>
@@ -2707,6 +2798,10 @@ function sheetHtml() {
       // show as chosen before Done is pressed, or the sheet reads as though the
       // tap did nothing.
       decidedFlow: "flow" in draft ? draft.flow || "" : decision.flow || "",
+      // A repayment is only offered on money coming in: a charge cannot be
+      // someone paying you back.
+      incoming: Number(row.amount) < 0 || String(row.direction || "") === "in",
+      repaymentFor: "repaymentFor" in draft ? draft.repaymentFor || "" : decision.repaymentFor || "",
       // The repeating payment this charge belongs to. A one-off edit wins over
       // its rule, so the sheet says which one is in force.
       series: draftSeries(draft),
@@ -2864,6 +2959,24 @@ function bindOverlays(rows) {
       fileSeries(series, el.dataset.pickSeriesCategory);
     };
   });
+  // An incoming series is filed as what it pays back, not as a category: money
+  // coming back is not spending, so there is nothing to file it under.
+  host.querySelectorAll("[data-pick-series-repayment]").forEach((el) => {
+    el.onclick = () => {
+      const series = state.series.find((entry) => entry.id === state.seriesSheet);
+      if (!series) return;
+      fileRepaymentSeries(series, el.dataset.pickSeriesRepayment);
+    };
+  });
+  // "Use that": the suggestion is the answer, but the visitor is the one who
+  // says so. It opens the same flow, on the bill the suggestion named.
+  host.querySelectorAll("[data-series-suggest]").forEach((el) => {
+    el.onclick = () => {
+      const series = state.series.find((entry) => entry.id === state.seriesSheet);
+      if (!series) return;
+      fileRepaymentSeries(series, el.dataset.seriesSuggest);
+    };
+  });
   host.querySelectorAll("[data-series-clear]").forEach((el) => {
     el.onclick = async () => {
       const before = state.decisions;
@@ -2886,8 +2999,8 @@ function bindOverlays(rows) {
       render();
     };
   }
-  // "This is a transfer" / "This is income": the draft's flow, applied with the
-  // rest of the sheet so one Done saves the whole answer.
+  // "This is a transfer" / "This is income" / "This is a repayment": the draft's
+  // flow, applied with the rest of the sheet so one Done saves the whole answer.
   host.querySelectorAll("[data-pick-flow]").forEach((el) => {
     el.onclick = () => {
       if (!state.sheetDraft) return;
@@ -2895,6 +3008,17 @@ function bindOverlays(rows) {
       // Tapping the one already chosen turns it off, back to what the
       // statements say, so the answer is never a one-way door.
       state.sheetDraft.flow = state.sheetDraft.flow === picked ? "" : picked;
+      // A repayment with no target is not an answer, so choosing it clears the
+      // target and the picker asks. Leaving it clears the target too.
+      if (state.sheetDraft.flow !== "repayment") state.sheetDraft.repaymentFor = "";
+      render();
+    };
+  });
+  // What a repayment pays back.
+  host.querySelectorAll("[data-pick-repayment]").forEach((el) => {
+    el.onclick = () => {
+      if (!state.sheetDraft) return;
+      state.sheetDraft.repaymentFor = el.dataset.pickRepayment;
       render();
     };
   });

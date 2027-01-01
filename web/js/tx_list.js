@@ -56,18 +56,21 @@ function rowHtml(row, { showCategory, editable }) {
   // A charge in a switched-off category stays listed and stays editable; it is
   // only dimmed and labelled, so nothing vanishes without explanation.
   const off = Boolean(row.categoryOff);
+  // Money someone paid back: a negative line under the category it repays, so
+  // the net is clear beside the bill it came off.
+  const repayment = Boolean(row.repaymentFor);
   const id = escapeHtml(row.tx_id || "");
   const label = `Change ${desc} ${moneyExact(row.amount)}`;
   const openAttrs = editable
     ? ` data-tx-open="${id}" role="button" tabindex="0" aria-label="${escapeHtml(label)}"`
     : ` role="listitem"`;
-  return `<div class="tx-row${credit ? " tx-credit" : ""}${off ? " tx-off" : ""}${editable ? " tx-editable" : ""}"${openAttrs}>
+  return `<div class="tx-row${credit ? " tx-credit" : ""}${off ? " tx-off" : ""}${repayment ? " tx-repayment" : ""}${editable ? " tx-editable" : ""}"${openAttrs}>
       <span class="tx-date">${escapeHtml(date)}</span>
       <span class="tx-desc" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span>
       <span class="tx-meta">
         ${card ? `<span class="tx-card">${escapeHtml(card)}</span>` : ""}
         ${showCategory && category ? `<span class="tx-cat${row.decided ? " tx-cat-decided" : ""}">${escapeHtml(category)}</span>` : ""}
-        ${credit ? `<span class="tx-credit-tag">credit</span>` : ""}
+        ${repayment ? `<span class="tx-repayment-tag" title="Money back against ${escapeHtml(row.repaymentFor)}">repayment</span>` : credit ? `<span class="tx-credit-tag">credit</span>` : ""}
         ${off ? `<span class="tx-off-tag" title="This category is switched off, so the charge is not in the totals">category off</span>` : ""}
         ${noteHtml(row)}
       </span>
